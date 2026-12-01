@@ -7,8 +7,11 @@ import { formatUnits, parseUnits } from "viem";
 import type { AmmTrade } from "./amm-trade";
 import { getActivePrimaryCollateral } from "./collateral";
 import {
+  Psm3InsufficientLiquidityError,
   applySlippageToleranceDown,
   applySlippageToleranceUp,
+  fetchPsm3AvailableLiquidity,
+  fetchPsm3MaxAmountIn,
   isPsm3SwapToken,
   previewPsm3SwapExactIn,
   previewPsm3SwapExactOut,
@@ -52,6 +55,46 @@ function buildPsm3LegExactOut(
   };
 }
 
+/** Throws when the PSM3 cannot pay `amountOut` of sUSDS, reporting the limit in the collateral being spent. */
+async function assertCanBuySUsds(
+  client: PublicClient,
+  chainId: number,
+  collateralToken: Token,
+  primary: Token,
+  amountOut: bigint,
+): Promise<void> {
+  const available = await fetchPsm3AvailableLiquidity(client, chainId, primary.address);
+  if (amountOut <= available) {
+    return;
+  }
+  throw new Psm3InsufficientLiquidityError({
+    assetInSymbol: collateralToken.symbol,
+    assetOutSymbol: primary.symbol,
+    limit: await fetchPsm3MaxAmountIn(client, chainId, collateralToken.address, primary.address, available),
+    limitToken: collateralToken,
+  });
+}
+
+/** Throws when the PSM3 cannot pay `amountOut` of the collateral being received. */
+async function assertCanSellSUsds(
+  client: PublicClient,
+  chainId: number,
+  collateralToken: Token,
+  primary: Token,
+  amountOut: bigint,
+): Promise<void> {
+  const available = await fetchPsm3AvailableLiquidity(client, chainId, collateralToken.address);
+  if (amountOut <= available) {
+    return;
+  }
+  throw new Psm3InsufficientLiquidityError({
+    assetInSymbol: primary.symbol,
+    assetOutSymbol: collateralToken.symbol,
+    limit: available,
+    limitToken: collateralToken,
+  });
+}
+
 async function quoteBuyExactIn(
   client: PublicClient,
   chainId: number,
@@ -64,6 +107,7 @@ async function quoteBuyExactIn(
   const primary = getActivePrimaryCollateral(chainId);
   const amountIn = parseUnits(amount, collateralToken.decimals);
   const sUsdsOut = await previewPsm3SwapExactIn(client, chainId, collateralToken.address, primary.address, amountIn);
+  await assertCanBuySUsds(client, chainId, collateralToken, primary, sUsdsOut);
   const psm3Leg = buildPsm3LegExactIn(collateralToken.address, primary.address, amountIn, sUsdsOut, maxSlippage);
   const uniswapQuote = await fetchAmmQuote(
     client,
@@ -107,6 +151,7 @@ async function quoteBuyExactOut(
     maxSlippage,
   );
   const sUsdsNeeded = (uniswapQuote.trade as AmmTrade).maximumAmountIn();
+  await assertCanBuySUsds(client, chainId, collateralToken, primary, sUsdsNeeded);
   const usdcIn = await previewPsm3SwapExactOut(client, chainId, collateralToken.address, primary.address, sUsdsNeeded);
   const psm3Leg = buildPsm3LegExactOut(collateralToken.address, primary.address, sUsdsNeeded, usdcIn, maxSlippage);
   return {
@@ -147,6 +192,7 @@ async function quoteSellExactIn(
     collateralToken.address,
     sUsdsOut,
   );
+  await assertCanSellSUsds(client, chainId, collateralToken, primary, collateralOut);
   const psm3Leg = buildPsm3LegExactIn(primary.address, collateralToken.address, sUsdsOut, collateralOut, maxSlippage);
   return {
     ...uniswapQuote,
@@ -167,6 +213,7 @@ async function quoteSellExactOut(
 ): Promise<QuoteTradeResult> {
   const primary = getActivePrimaryCollateral(chainId);
   const collateralOut = parseUnits(amount, collateralToken.decimals);
+  await assertCanSellSUsds(client, chainId, collateralToken, primary, collateralOut);
   const sUsdsNeeded = await previewPsm3SwapExactOut(
     client,
     chainId,

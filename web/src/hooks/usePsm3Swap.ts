@@ -9,6 +9,8 @@ import {
   SupportedChain,
   buildPsm3SwapExactInExecution,
   fetchNeededApprovals,
+  fetchPsm3AvailableLiquidity,
+  fetchPsm3MaxAmountIn,
   getApprovals7702,
   getPsm3Address,
   previewPsm3SwapExactIn,
@@ -38,6 +40,25 @@ export function usePsm3Preview(
       }
       return previewPsm3SwapExactIn(publicClient, chainId, assetIn!, assetOut!, amountIn!);
     },
+  });
+}
+
+/** What the PSM3 can pay out of `assetOut` right now, and the `assetIn` amount that corresponds to it. */
+export function usePsm3Liquidity(chainId: SupportedChain, assetIn: Address | undefined, assetOut: Address | undefined) {
+  return useQuery({
+    queryKey: ["psm3Liquidity", chainId, assetIn, assetOut],
+    enabled: !!PSM3_ADDRESS[chainId] && !!assetIn && !!assetOut,
+    queryFn: async () => {
+      const publicClient = getPublicClient(config, { chainId });
+      if (!publicClient) {
+        throw new Error("Public client not available");
+      }
+      const availableOut = await fetchPsm3AvailableLiquidity(publicClient, chainId, assetOut!);
+      const maxAmountIn = await fetchPsm3MaxAmountIn(publicClient, chainId, assetIn!, assetOut!, availableOut);
+      return { availableOut, maxAmountIn };
+    },
+    // Other users drain and refill the PSM3 while the page is open.
+    refetchInterval: 30_000,
   });
 }
 
@@ -98,6 +119,7 @@ const usePsm3SwapLegacy = () => {
 
       queryClient.invalidateQueries({ queryKey: ["useTokenBalance"] });
       queryClient.invalidateQueries({ queryKey: ["psm3Preview"] });
+      queryClient.invalidateQueries({ queryKey: ["psm3Liquidity"] });
       return result;
     },
   });
@@ -149,6 +171,7 @@ async function psm3Swap7702(params: Psm3SwapParams, client: Client): Promise<unk
 
   queryClient.invalidateQueries({ queryKey: ["useTokenBalance"] });
   queryClient.invalidateQueries({ queryKey: ["psm3Preview"] });
+  queryClient.invalidateQueries({ queryKey: ["psm3Liquidity"] });
   return result;
 }
 

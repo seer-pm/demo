@@ -9,6 +9,7 @@ import { useConfig } from "wagmi";
 import {
   type CompleteSetQuoteResult,
   type Market,
+  Psm3InsufficientLiquidityError,
   type QuoteTradeResult,
   type Token,
   fetchAmmQuote,
@@ -246,7 +247,14 @@ export function useQuoteTrade(
     refetchInterval: QUOTE_REFETCH_INTERVAL,
   });
 
+  // A failed refetch keeps the last successful quote in `data`. The PSM3 cannot pay that quote once it
+  // runs short, so it is withheld from the trade form.
+  const isPsm3Short = directQuery.error instanceof Psm3InsufficientLiquidityError;
+
   const data = useMemo(() => {
+    if (isPsm3Short) {
+      return undefined;
+    }
     if (completeSetEnabled && completeSetQuery.data) {
       return completeSetQuery.data;
     }
@@ -254,7 +262,7 @@ export function useQuoteTrade(
       return toCompleteSetQuote(directQuery.data);
     }
     return undefined;
-  }, [completeSetEnabled, completeSetQuery.data, directQuery.data]);
+  }, [isPsm3Short, completeSetEnabled, completeSetQuery.data, directQuery.data]);
 
   return {
     ...directQuery,

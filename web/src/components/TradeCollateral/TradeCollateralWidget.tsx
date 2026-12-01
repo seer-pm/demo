@@ -1,13 +1,14 @@
 "use client";
 
+import { Alert } from "@/components/Alert";
 import Button from "@/components/Form/Button";
 import Input from "@/components/Form/Input";
 import { CollateralDropdown } from "@/components/Market/CollateralDropdown";
-import { usePsm3Preview, usePsm3Swap } from "@/hooks/usePsm3Swap";
+import { usePsm3Liquidity, usePsm3Preview, usePsm3Swap } from "@/hooks/usePsm3Swap";
 import { base, optimism } from "@/lib/chains";
 import { displayBalance } from "@/lib/utils";
 import { useTokenBalance, useTokensInfo } from "@seer-pm/react";
-import { PSM3_ADDRESS } from "@seer-pm/sdk";
+import { PSM3_ADDRESS, getPsm3LiquidityErrorMessage } from "@seer-pm/sdk";
 import { getActiveCollateralProfile } from "@seer-pm/sdk";
 import { GetTokenResult, SupportedChain, Token } from "@seer-pm/sdk";
 import clsx from "clsx";
@@ -129,6 +130,21 @@ export function TradeCollateralWidget({ chainId }: TradeCollateralWidgetProps) {
     canUsePsm3 ? amountInBigInt : undefined,
   );
 
+  const { data: liquidity } = usePsm3Liquidity(
+    chainId,
+    canUsePsm3 ? payToken!.address : undefined,
+    canUsePsm3 ? getToken!.address : undefined,
+  );
+  const liquidityError =
+    liquidity && payToken && getToken && previewAmountOut !== undefined && previewAmountOut > liquidity.availableOut
+      ? getPsm3LiquidityErrorMessage({
+          assetInSymbol: payToken.symbol,
+          assetOutSymbol: getToken.symbol,
+          limit: liquidity.maxAmountIn,
+          limitToken: payToken,
+        })
+      : undefined;
+
   const psm3Swap = usePsm3Swap();
 
   useEffect(() => {
@@ -226,6 +242,8 @@ export function TradeCollateralWidget({ chainId }: TradeCollateralWidgetProps) {
           </div>
         </div>
 
+        {liquidityError && <Alert type="error">{liquidityError}</Alert>}
+
         <Button
           variant="primary"
           type="button"
@@ -238,6 +256,7 @@ export function TradeCollateralWidget({ chainId }: TradeCollateralWidgetProps) {
             !getToken ||
             isPreviewFetching ||
             psm3Swap.isPending ||
+            !!liquidityError ||
             (payBalance !== undefined && amountInBigInt > payBalance)
           }
           isLoading={psm3Swap.isPending || isPreviewLoading || isPreviewFetching}

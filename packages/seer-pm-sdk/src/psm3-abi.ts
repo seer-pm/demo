@@ -1,5 +1,12 @@
 export const PSM3_ABI = [
   {
+    inputs: [],
+    name: "pocket",
+    outputs: [{ internalType: "address", name: "", type: "address" }],
+    stateMutability: "view",
+    type: "function",
+  },
+  {
     inputs: [
       { internalType: "address", name: "assetIn", type: "address" },
       { internalType: "address", name: "assetOut", type: "address" },

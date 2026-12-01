@@ -1,11 +1,29 @@
 import {
+  PSM3_ABI,
+  Psm3InsufficientLiquidityError,
+  TradeType,
   applySlippageToleranceDown,
   applySlippageToleranceUp,
   buildPsm3SwapExactOutExecution,
+  fetchPsm3AmmQuote,
+  fetchPsm3AvailableLiquidity,
   getPsm3Address,
+  getPsm3LiquidityErrorMessage,
   isPsm3SwapToken,
 } from "@seer-pm/sdk";
 import { TOKENS_BY_CHAIN } from "@seer-pm/sdk";
+import type { Token } from "@seer-pm/sdk";
+import {
+  type Address,
+  type PublicClient,
+  createPublicClient,
+  custom,
+  decodeFunctionData,
+  encodeFunctionResult,
+  erc20Abi,
+  isAddressEqual,
+  zeroAddress,
+} from "viem";
 import { base, optimism } from "viem/chains";
 import { describe, expect, it } from "vitest";
 
@@ -41,5 +59,92 @@ describe("psm3 helpers", () => {
     });
     expect(exec.to).toBe(getPsm3Address(base.id));
     expect(exec.data.startsWith("0x")).toBe(true);
+  });
+});
+
+const OP = TOKENS_BY_CHAIN[optimism.id];
+const POCKET: Address = "0x00000000000000000000000000000000000000aa";
+const USDC: Token = { address: OP.USDC, chainId: optimism.id, symbol: "USDC", decimals: 6 };
+const OUTCOME: Token = { address: zeroAddress, chainId: optimism.id, symbol: "YES", decimals: 18 };
+
+/** Serves the PSM3 and its balances, at a rate of 0.9 sUSDS per USDC. Any other call is an error. */
+function psm3Client(balances: { address: Address; holder: Address; balance: bigint }[]): PublicClient {
+  return createPublicClient({
+    chain: optimism,
+    transport: custom(
+      {
+        async request({ method, params }) {
+          if (method !== "eth_call") throw new Error(`Unexpected ${method}`);
+          const { to, data } = params[0];
+          if (isAddressEqual(to, getPsm3Address(optimism.id))) {
+            const call = decodeFunctionData({ abi: PSM3_ABI, data });
+            if (call.functionName === "pocket") {
+              return encodeFunctionResult({ abi: PSM3_ABI, functionName: "pocket", result: POCKET });
+            }
+            if (call.functionName === "previewSwapExactIn") {
+              const [assetIn, , amountIn] = call.args;
+              const result = isAddressEqual(assetIn, OP.USDC)
+                ? (amountIn * 10n ** 12n * 9n) / 10n
+                : (amountIn * 10n) / 9n / 10n ** 12n;
+              return encodeFunctionResult({ abi: PSM3_ABI, functionName: "previewSwapExactIn", result });
+            }
+          }
+          const { args } = decodeFunctionData({ abi: erc20Abi, data });
+          const entry = balances.find(
+            (b) => isAddressEqual(b.address, to) && isAddressEqual(b.holder, args?.[0] as Address),
+          );
+          if (!entry) throw new Error(`Unexpected balance read on ${to}`);
+          return encodeFunctionResult({ abi: erc20Abi, functionName: "balanceOf", result: entry.balance });
+        },
+      },
+      { retryCount: 0 },
+    ),
+  }) as PublicClient;
+}
+
+const quote = (client: PublicClient, amount: string, swapType: "buy" | "sell", tradeType: TradeType) =>
+  fetchPsm3AmmQuote(client, tradeType, optimism.id, undefined, amount, OUTCOME, USDC, swapType, "0.5");
+
+describe("psm3 liquidity", () => {
+  it("reads USDC from the pocket and sUSDS from the PSM3", async () => {
+    const client = psm3Client([
+      { address: OP.USDC, holder: POCKET, balance: 5n },
+      { address: OP.sUSDS, holder: getPsm3Address(optimism.id), balance: 7n },
+    ]);
+    expect(await fetchPsm3AvailableLiquidity(client, optimism.id, OP.USDC)).toBe(5n);
+    expect(await fetchPsm3AvailableLiquidity(client, optimism.id, OP.sUSDS)).toBe(7n);
+  });
+
+  it("truncates the limit so the amount shown can be swapped", () => {
+    expect(
+      getPsm3LiquidityErrorMessage({
+        assetInSymbol: "USDC",
+        assetOutSymbol: "sUSDS",
+        limit: 1148299n,
+        limitToken: USDC,
+      }),
+    ).toBe("Not enough sUSDS liquidity to swap from USDC. Current limit: 1.1482 USDC.");
+  });
+
+  it("rejects a buy the PSM3 cannot pay, with the limit in the collateral spent", async () => {
+    const client = psm3Client([{ address: OP.sUSDS, holder: getPsm3Address(optimism.id), balance: 9n * 10n ** 17n }]);
+    const error = await quote(client, "2", "buy", TradeType.EXACT_INPUT).catch((e) => e);
+    expect(error).toBeInstanceOf(Psm3InsufficientLiquidityError);
+    expect(error.message).toContain("Current limit: 1 USDC.");
+  });
+
+  it("does not reject a buy that uses exactly what the PSM3 holds", async () => {
+    const client = psm3Client([{ address: OP.sUSDS, holder: getPsm3Address(optimism.id), balance: 9n * 10n ** 17n }]);
+    // The AMM quote that follows the check is not served by this client, so it fails for another reason.
+    const error = await quote(client, "1", "buy", TradeType.EXACT_INPUT).catch((e) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(Psm3InsufficientLiquidityError);
+  });
+
+  it("rejects a sell the PSM3 cannot pay, with the limit in the collateral received", async () => {
+    const client = psm3Client([{ address: OP.USDC, holder: POCKET, balance: 120000n }]);
+    const error = await quote(client, "1", "sell", TradeType.EXACT_OUTPUT).catch((e) => e);
+    expect(error).toBeInstanceOf(Psm3InsufficientLiquidityError);
+    expect(error.message).toBe("Not enough USDC liquidity to swap from sUSDS. Current limit: 0.12 USDC.");
   });
 });
