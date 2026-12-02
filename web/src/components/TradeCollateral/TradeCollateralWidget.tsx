@@ -247,17 +247,17 @@ export function TradeCollateralWidget({ chainId }: TradeCollateralWidgetProps) {
           (chainId === optimism.id ? (
             // Spark drained the Optimism PSM3 on 2026-11-23; sUSDS moves through Sky's native bridge instead.
             <Alert type="error">
+              Not enough liquidity for a direct swap.{" "}
               <a
                 href={paths.superbridgeSUSDS(payToken?.symbol === "sUSDS" ? "toEthereum" : "toOptimism")}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline font-semibold"
+                className="text-purple-primary"
               >
-                Not enough liquidity for a direct swap. Bridge through the native bridge instead.
+                Bridge through the native bridge instead.
               </a>
-              {payToken?.symbol !== "sUSDS" && (
-                <p className="mt-1">Get sUSDS on Ethereum first: connect to Ethereum on this page and convert.</p>
-              )}
+              {payToken?.symbol !== "sUSDS" &&
+                " Get sUSDS on Ethereum first: connect to Ethereum on this page and convert."}
             </Alert>
           ) : (
             <Alert type="error">{liquidityError}</Alert>
