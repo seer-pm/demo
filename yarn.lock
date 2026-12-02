@@ -6514,15 +6514,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@seer-pm/lens@npm:^1.5.1":
-  version: 1.5.1
-  resolution: "@seer-pm/lens@npm:1.5.1"
+"@seer-pm/lens@npm:^1.6.0":
+  version: 1.6.0
+  resolution: "@seer-pm/lens@npm:1.6.0"
   peerDependencies:
     viem: ^2.0.0
   peerDependenciesMeta:
     viem:
       optional: true
-  checksum: 10c0/c0e5e0da42e22f7d16dd1253031a53b037f230b0d2a5ee585f3e6c651bbd9d1c7a6d8d9e18d871ff195a305defc40cecf943d15887d621271b19e8c0b24c4c2d
+  checksum: 10c0/152f9859b5ec736c2bacd9e29120d6da36eb2dab2f44d26db935b9da559b68a64af4090c214d393f1338f6ae10c001131426d1ff8103f4d05dd771be36f886f1
   languageName: node
   linkType: hard
 
@@ -6560,7 +6560,7 @@ __metadata:
     "@graphql-codegen/typescript-graphql-request": "npm:6.2.0"
     "@graphql-codegen/typescript-operations": "npm:^4.2.0"
     "@graphql-codegen/typescript-react-query": "npm:^6.1.0"
-    "@seer-pm/lens": "npm:^1.5.1"
+    "@seer-pm/lens": "npm:^1.6.0"
     "@uniswap/v3-sdk": "npm:^3.19.0"
     "@wagmi/cli": "npm:^2.1.22"
     graphql: "npm:16.11.0"
