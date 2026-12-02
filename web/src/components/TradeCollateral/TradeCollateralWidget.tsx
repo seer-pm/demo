@@ -6,6 +6,7 @@ import Input from "@/components/Form/Input";
 import { CollateralDropdown } from "@/components/Market/CollateralDropdown";
 import { usePsm3Liquidity, usePsm3Preview, usePsm3Swap } from "@/hooks/usePsm3Swap";
 import { base, optimism } from "@/lib/chains";
+import { paths } from "@/lib/paths";
 import { displayBalance } from "@/lib/utils";
 import { useTokenBalance, useTokensInfo } from "@seer-pm/react";
 import { PSM3_ADDRESS, getPsm3LiquidityErrorMessage } from "@seer-pm/sdk";
@@ -242,7 +243,25 @@ export function TradeCollateralWidget({ chainId }: TradeCollateralWidgetProps) {
           </div>
         </div>
 
-        {liquidityError && <Alert type="error">{liquidityError}</Alert>}
+        {liquidityError &&
+          (chainId === optimism.id ? (
+            // Spark drained the Optimism PSM3 on 2026-11-23; sUSDS moves through Sky's native bridge instead.
+            <Alert type="error">
+              <a
+                href={paths.superbridgeSUSDS(payToken?.symbol === "sUSDS" ? "toEthereum" : "toOptimism")}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline font-semibold"
+              >
+                Not enough liquidity for a direct swap. Bridge through the native bridge instead.
+              </a>
+              {payToken?.symbol !== "sUSDS" && (
+                <p className="mt-1">Get sUSDS on Ethereum first: connect to Ethereum on this page and convert.</p>
+              )}
+            </Alert>
+          ) : (
+            <Alert type="error">{liquidityError}</Alert>
+          ))}
 
         <Button
           variant="primary"
