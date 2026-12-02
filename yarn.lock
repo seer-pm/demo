@@ -6515,14 +6515,14 @@ __metadata:
   linkType: soft
 
 "@seer-pm/lens@npm:^1.6.0":
-  version: 1.6.1
-  resolution: "@seer-pm/lens@npm:1.6.1"
+  version: 1.6.2
+  resolution: "@seer-pm/lens@npm:1.6.2"
   peerDependencies:
     viem: ^2.0.0
   peerDependenciesMeta:
     viem:
       optional: true
-  checksum: 10c0/16cd3e8af91f8a748902e1debe7ec94ebf8488c8cc6192b99005a7f813acc8c606f450e3446f95f48ab22ad58043d1752c65232bbf3a6c492dd84c33673e1390
+  checksum: 10c0/7ad55091411206db2210058875ff1577aba7a4c720f40e20117e93c04453d2f704265a4a700c53b02cbe0fffb5fd3633a5dbfc8af074bad0b5a9362f4269b260
   languageName: node
   linkType: hard
 
