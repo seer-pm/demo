@@ -1,3 +1,4 @@
+import { isCollateralSwapOffered } from "@/lib/collateral-swaps";
 import { ArrowDropDown } from "@/lib/icons";
 import { paths } from "@/lib/paths";
 import { isTradingCreditsDisabled } from "@/lib/trading-credits";
@@ -51,9 +52,10 @@ function getCollateralOptions(market: Market, type: "buy" | "sell"): Address[] {
   }
 
   // TODO: allow to swap using multple alternative tokens
-  if (getActiveCollateralProfile(market.chainId).swap) {
-    options.push(...getActiveCollateralProfile(market.chainId).swap!.map((t) => t.address));
-  }
+  const swapTokens = getActiveCollateralProfile(market.chainId).swap ?? [];
+  options.push(
+    ...swapTokens.map((t) => t.address).filter((address) => isCollateralSwapOffered(market.chainId, address)),
+  );
 
   return options;
 }
