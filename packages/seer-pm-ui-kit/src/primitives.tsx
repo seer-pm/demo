@@ -57,6 +57,42 @@ export function Badge({ tone = "neutral", children, className }: { tone?: BadgeT
   );
 }
 
+/* ---------- Notice ---------- */
+
+export type NoticeTone = "neutral" | "info" | "warn" | "neg" | "pos";
+
+const NOTICE: Record<NoticeTone, { box: string; icon: string; name: "info" | "alert" | "check" }> = {
+  neutral: { box: "bg-surface-2", icon: "text-fg-2", name: "info" },
+  info: { box: "bg-info-soft", icon: "text-info", name: "info" },
+  warn: { box: "bg-warn-soft", icon: "text-warn", name: "alert" },
+  neg: { box: "bg-neg-soft", icon: "text-neg", name: "alert" },
+  pos: { box: "bg-pos-soft", icon: "text-pos", name: "check" },
+};
+
+/** A short message inside a panel: a hint, a warning or an error, with an optional bold first line */
+export function Notice({
+  tone = "neutral",
+  title,
+  children,
+  className,
+}: {
+  tone?: NoticeTone;
+  title?: ReactNode;
+  children?: ReactNode;
+  className?: string;
+}) {
+  const t = NOTICE[tone];
+  return (
+    <div role={tone === "neg" ? "alert" : undefined} className={cn("flex items-start gap-3 rounded-row px-4 py-3 text-caption text-fg", t.box, className)}>
+      <Icon name={t.name} size={16} className={cn("mt-0.5 shrink-0", t.icon)} />
+      <div className="min-w-0 [overflow-wrap:anywhere]">
+        {title && <p className="font-medium">{title}</p>}
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /* ---------- Chain ---------- */
 
 export const CHAINS: Record<number, { name: string; dot: string }> = {
