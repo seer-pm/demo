@@ -19,7 +19,7 @@ export function AppFooter({ appId, columns = SEER_FOOTER_COLUMNS, tagline = SEER
   return (
     <footer
       className={cn(
-        "mx-auto mt-16 max-w-[1280px] px-4 pt-8 pb-[calc(32px+env(safe-area-inset-bottom))] text-caption text-fg-2 md:px-8",
+        "mx-auto mt-16 w-full max-w-[1280px] px-4 pt-8 pb-[calc(32px+env(safe-area-inset-bottom))] text-caption text-fg-2 md:px-8",
         className,
       )}
     >
