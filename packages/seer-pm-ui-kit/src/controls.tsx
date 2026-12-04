@@ -86,10 +86,13 @@ export function Segmented<T extends string>({
   options,
   value,
   onChange,
+  block = false,
   className,
 }: {
   label: string;
   options: SegmentedOption<T>[];
+  /** Full width, the options sharing it equally */
+  block?: boolean;
   value: T;
   onChange: (value: T) => void;
   className?: string;
@@ -105,7 +108,7 @@ export function Segmented<T extends string>({
     (ref.current?.children[j] as HTMLElement | undefined)?.focus();
   };
   return (
-    <div ref={ref} role="radiogroup" aria-label={label} onKeyDown={onKey} className={cn("inline-flex gap-[3px] rounded-full bg-surface-2 p-[3px]", className)}>
+    <div ref={ref} role="radiogroup" aria-label={label} onKeyDown={onKey} className={cn(block ? "flex w-full" : "inline-flex", "gap-[3px] rounded-full bg-surface-2 p-[3px]", className)}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -117,6 +120,7 @@ export function Segmented<T extends string>({
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(o.value)}
             className={cn(
+              block && "flex-1",
               "h-[34px] min-w-11 cursor-pointer rounded-full px-3 text-caption font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-200 focus-visible:outline-offset-[-2px]",
               on ? "bg-surface text-fg shadow-elev-1" : "text-fg-2 hover:text-fg",
             )}
