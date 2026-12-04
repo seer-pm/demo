@@ -10,6 +10,18 @@ export {
   type ChartZoom,
   type ChartZoomOptions,
 } from "./chart";
+export {
+  Breadcrumbs,
+  FilterChip,
+  FilterGroup,
+  Segmented,
+  SortableTh,
+  tableClass,
+  tableWrapClass,
+  type Crumb,
+  type SegmentedOption,
+  type SortDir,
+} from "./controls";
 export { Icon, type IconName, type IconProps } from "./Icon";
 export {
   SEER_APPS,
