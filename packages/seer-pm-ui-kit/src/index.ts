@@ -40,6 +40,7 @@ export {
   ChainDot,
   DisclosureButton,
   MoreArrow,
+  Notice,
   PageTitle,
   SectionHeader,
   buttonClass,
@@ -47,7 +48,9 @@ export {
   type BadgeTone,
   type ButtonProps,
   type ButtonVariant,
+  type NoticeTone,
 } from "./primitives";
+export { DetailList, Sheet, type DetailRow, type SheetProps } from "./Sheet";
 export { THEME_STORAGE_KEY, ThemeScript, ThemeToggle, themeScript, useTheme, type Theme } from "./theme";
 export { cn } from "./cn";
 

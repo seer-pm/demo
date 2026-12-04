@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { SeerMark } from "./brand";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
 import { SEER_APPS, type LinkComponent, type SeerAppId } from "./links";
+import { Sheet } from "./Sheet";
 import { ThemeToggle, iconButton } from "./theme";
 
 export type NavItem = { label: string; href: string; current?: boolean };
@@ -42,7 +43,7 @@ export function AppHeader({
   className,
 }: AppHeaderProps) {
   const [scrolled, setScrolled] = useState(false);
-  const menu = useRef<HTMLDialogElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const seer = SEER_APPS.find((a) => a.id === "seer");
 
   useEffect(() => {
@@ -52,7 +53,7 @@ export function AppHeader({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const closeMenu = () => menu.current?.close();
+  const closeMenu = () => setMenuOpen(false);
 
   return (
     <>
@@ -98,31 +99,14 @@ export function AppHeader({
             )}
             {wallet && <div className="hidden md:block">{wallet}</div>}
             <ThemeToggle />
-            <button type="button" aria-label="Menu" onClick={() => menu.current?.showModal()} className={cn(iconButton, "lg:hidden")}>
+            <button type="button" aria-label="Menu" onClick={() => setMenuOpen(true)} className={cn(iconButton, "lg:hidden")}>
               <Icon name="menu" size={20} />
             </button>
           </div>
         </div>
       </header>
 
-      <dialog
-        ref={menu}
-        aria-label="Menu"
-        onClick={(e) => e.target === e.currentTarget && closeMenu()}
-        className={cn(
-          "fixed inset-x-0 top-auto bottom-0 m-0 max-h-[88dvh] w-full max-w-none overflow-auto overscroll-contain rounded-t-panel bg-overlay px-4 pt-2 pb-[calc(16px+env(safe-area-inset-bottom))] text-fg shadow-overlay",
-          "md:inset-x-auto md:bottom-6 md:left-1/2 md:w-[440px] md:-translate-x-1/2 md:rounded-panel",
-          "backdrop:bg-[var(--scrim)]",
-          "opacity-0 transition-[opacity,translate,display,overlay] transition-discrete duration-300 ease-[var(--ease-smooth-out)] open:opacity-100 starting:open:translate-y-6 starting:open:opacity-0",
-        )}
-      >
-        <span aria-hidden className="mx-auto mb-3 block h-1 w-9 rounded-full bg-surface-3" />
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <p className="text-body font-medium">{name} by Seer</p>
-          <button type="button" aria-label="Close menu" onClick={closeMenu} className={iconButton}>
-            <Icon name="x" size={20} />
-          </button>
-        </div>
+      <Sheet open={menuOpen} onClose={closeMenu} title={`${name} by Seer`} closeLabel="Close menu">
         {nav.length > 0 && (
           <nav aria-label={name} className="mb-4 grid gap-0.5">
             {nav.map((n) => (
@@ -162,7 +146,7 @@ export function AppHeader({
           })}
         </ul>
         {menuWallet}
-      </dialog>
+      </Sheet>
     </>
   );
 }

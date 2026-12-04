@@ -26,6 +26,8 @@
   ::selection { background: var(--selection-bg); color: var(--text); }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   ::placeholder { color: var(--text-2); opacity: 1; }
+  /* The page behind an open Sheet does not scroll */
+  html:has(dialog[open]:modal) { overflow: hidden; }
 }
 
 /* The page glow: the landing's aurora behind the top of a page, tinted with the product accent.
