@@ -1,0 +1,241 @@
+import { useCheck7702Support } from "@/hooks/useCheck7702Support";
+import { toastifyTx } from "@/lib/toastify";
+import { getLiquidityUrl, getSwaprPoolParams, marketSupportsSwaprLiquidity } from "@seer-pm/order-book";
+import {
+  OUTCOME_TOKEN_DECIMALS,
+  SWAPR_TICK_SPACING,
+  computeSwaprPositionAmounts,
+  getOutcomePriceAtTick,
+  getStartingPoolState,
+  probabilityRangeToTicks,
+} from "@seer-pm/order-book/v4";
+import { useTokenBalance, useTokensInfo } from "@seer-pm/react";
+import { useAddSwaprLiquidity, useSwaprPoolState } from "@seer-pm/react/hooks/useAddSwaprLiquidity";
+import { computeV4DerivedAmounts, useAddV4Liquidity } from "@seer-pm/react/hooks/useAddV4Liquidity";
+import {
+  useIsOrderBookPoolInitialized,
+  useOrderBookPoolParams,
+  useV4PoolState,
+} from "@seer-pm/react/hooks/useIsOrderBookPoolInitialized";
+import { type Market, getActivePrimaryCollateral, getPoolExplorerUrl } from "@seer-pm/sdk";
+import { useCallback, useMemo } from "react";
+import { formatUnits, parseUnits } from "viem";
+import { useAccount } from "wagmi";
+import { AddLiquidityForm, type AddLiquidityFormValues } from "./AddLiquidityForm";
+import { V4PositionsList } from "./V4PositionsList";
+
+interface AddLiquidityAdapterProps {
+  market: Market;
+  outcomeIndex: number;
+  closeModal: () => void;
+  hideReturnButton?: boolean;
+}
+
+/**
+ * In-app concentrated liquidity for an outcome pool: the Uniswap V4 order book pool on Ethereum,
+ * Optimism and Base, the Swapr (Algebra) pool on Gnosis. Both price outcomes 0 to 1 on 60-tick
+ * spacing, so the form and its range math are shared and only the pool reads and the mint differ.
+ */
+export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideReturnButton }: AddLiquidityAdapterProps) {
+  const { address } = useAccount();
+  const isSwapr = marketSupportsSwaprLiquidity(market);
+  const supports7702 = useCheck7702Support();
+
+  const v4PoolParams = useOrderBookPoolParams(market, outcomeIndex);
+  const v4PoolStatus = useIsOrderBookPoolInitialized(market, outcomeIndex);
+  const { data: v4PoolState } = useV4PoolState(market, outcomeIndex);
+  const addV4Liquidity = useAddV4Liquidity(toastifyTx, supports7702);
+
+  const swaprPoolState = useSwaprPoolState(market, outcomeIndex);
+  const addSwaprLiquidity = useAddSwaprLiquidity(toastifyTx, supports7702);
+
+  const poolParams = isSwapr ? getSwaprPoolParams(market, outcomeIndex) : v4PoolParams;
+  const isPoolStatusLoading = isSwapr ? swaprPoolState.isLoading : v4PoolStatus.isLoading;
+  const isPoolInitialized = isSwapr
+    ? swaprPoolState.data !== undefined && swaprPoolState.data !== null
+    : v4PoolStatus.data;
+  const poolState = isPoolInitialized ? (isSwapr ? swaprPoolState.data : v4PoolState) : undefined;
+  const isSubmitting = isSwapr ? addSwaprLiquidity.isPending : addV4Liquidity.isPending;
+
+  const outcomeTokenAddress = market.wrappedTokens[outcomeIndex];
+  const outcomeIsToken0 = poolParams?.outcomeIsToken0 ?? true;
+  const fallbackCollateral = getActivePrimaryCollateral(market.chainId);
+  const collateralAddress = poolParams
+    ? outcomeIsToken0
+      ? poolParams.token1
+      : poolParams.token0
+    : fallbackCollateral.address;
+
+  const { data: outcomeBalance = 0n } = useTokenBalance(address, outcomeTokenAddress, market.chainId);
+  const { data: collateralBalance = 0n } = useTokenBalance(address, collateralAddress, market.chainId);
+  const { data: tokensInfo = [] } = useTokensInfo([outcomeTokenAddress, collateralAddress], market.chainId);
+
+  const currentTick = poolState?.tick;
+  const currentPrice = useMemo(
+    () => (currentTick === undefined ? undefined : getOutcomePriceAtTick(currentTick, outcomeIsToken0)),
+    [currentTick, outcomeIsToken0],
+  );
+
+  const outcome = {
+    symbol: tokensInfo[0]?.symbol ?? "Outcome",
+    decimals: tokensInfo[0]?.decimals ?? OUTCOME_TOKEN_DECIMALS,
+    balance: outcomeBalance,
+  };
+  const collateral = {
+    symbol: tokensInfo[1]?.symbol ?? fallbackCollateral.symbol,
+    decimals: tokensInfo[1]?.decimals ?? fallbackCollateral.decimals,
+    balance: collateralBalance,
+  };
+  const token0Info = {
+    address: poolParams?.token0 ?? outcomeTokenAddress,
+    ...(outcomeIsToken0 ? outcome : collateral),
+  };
+  const token1Info = {
+    address: poolParams?.token1 ?? collateralAddress,
+    ...(outcomeIsToken0 ? collateral : outcome),
+  };
+
+  // Hooks stay above the early return so their order never changes between renders.
+  const computeDerived = useCallback(
+    (values: AddLiquidityFormValues, editedField: "amount0" | "amount1") => {
+      const amount0 =
+        editedField === "amount0" && values.amount0 ? parseUnits(values.amount0, token0Info.decimals) : undefined;
+      const amount1 =
+        editedField === "amount1" && values.amount1 ? parseUnits(values.amount1, token1Info.decimals) : undefined;
+      const initialPrice = isPoolInitialized ? undefined : values.initialPrice;
+      const poolSqrtPriceX96 = isPoolInitialized ? poolState?.sqrtPriceX96 : undefined;
+
+      let derived: { amount0: bigint; amount1: bigint };
+      if (isSwapr) {
+        const sqrtPriceX96 =
+          poolSqrtPriceX96 ??
+          (initialPrice === undefined
+            ? undefined
+            : getStartingPoolState(initialPrice, outcomeIsToken0, SWAPR_TICK_SPACING).sqrtPriceX96);
+        if (sqrtPriceX96 === undefined) {
+          throw new Error("initialPrice is required when pool is not initialized");
+        }
+        derived = computeSwaprPositionAmounts({
+          chainId: market.chainId,
+          token0: token0Info.address,
+          token1: token1Info.address,
+          sqrtPriceX96,
+          ...probabilityRangeToTicks(values.minPrice, values.maxPrice, outcomeIsToken0, SWAPR_TICK_SPACING),
+          amount0,
+          amount1,
+          token0Decimals: token0Info.decimals,
+          token1Decimals: token1Info.decimals,
+        });
+      } else {
+        derived = computeV4DerivedAmounts(market, outcomeIndex, {
+          minPrice: values.minPrice,
+          maxPrice: values.maxPrice,
+          amount0,
+          amount1,
+          initialPrice,
+          poolSqrtPriceX96,
+          token0Decimals: token0Info.decimals,
+          token1Decimals: token1Info.decimals,
+        });
+      }
+
+      return {
+        ...values,
+        amount0:
+          editedField === "amount0"
+            ? values.amount0
+            : derived.amount0 > 0n
+              ? formatUnits(derived.amount0, token0Info.decimals)
+              : "",
+        amount1:
+          editedField === "amount1"
+            ? values.amount1
+            : derived.amount1 > 0n
+              ? formatUnits(derived.amount1, token1Info.decimals)
+              : "",
+      };
+    },
+    [
+      market,
+      outcomeIndex,
+      isSwapr,
+      outcomeIsToken0,
+      isPoolInitialized,
+      poolState?.sqrtPriceX96,
+      token0Info.address,
+      token1Info.address,
+      token0Info.decimals,
+      token1Info.decimals,
+    ],
+  );
+
+  if (!poolParams) {
+    return null;
+  }
+
+  const handleSubmit = async (values: AddLiquidityFormValues) => {
+    if (!address) {
+      throw new Error("Connect your wallet");
+    }
+
+    const params = {
+      market,
+      outcomeIndex,
+      account: address,
+      minPrice: values.minPrice,
+      maxPrice: values.maxPrice,
+      amount0: parseUnits(values.amount0 || "0", token0Info.decimals),
+      amount1: parseUnits(values.amount1 || "0", token1Info.decimals),
+      ...(isPoolInitialized || values.initialPrice === undefined ? {} : { initialPrice: values.initialPrice }),
+    };
+
+    if (isSwapr) {
+      await addSwaprLiquidity.mutateAsync({
+        ...params,
+        token0Decimals: token0Info.decimals,
+        token1Decimals: token1Info.decimals,
+      });
+    } else {
+      await addV4Liquidity.mutateAsync(params);
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      {!isSwapr && (
+        <V4PositionsList
+          market={market}
+          outcomeIndex={outcomeIndex}
+          poolState={isPoolInitialized ? v4PoolState : null}
+          outcomeIsToken0={outcomeIsToken0}
+          token0={token0Info}
+          token1={token1Info}
+        />
+      )}
+      <AddLiquidityForm
+        chainId={market.chainId}
+        token0={token0Info}
+        token1={token1Info}
+        outcomeIsToken0={outcomeIsToken0}
+        currentPrice={currentPrice}
+        currentTick={currentTick}
+        isPoolInitialized={isPoolInitialized}
+        isPoolStatusLoading={isPoolStatusLoading}
+        poolLiquidity={poolState?.liquidity}
+        isSubmitting={isSubmitting}
+        onComputeDerivedAmount={computeDerived}
+        onSubmit={handleSubmit}
+        closeModal={closeModal}
+        hideReturnButton={hideReturnButton}
+        poolLabel={isSwapr ? "Swapr pool" : "Uniswap V4 pool"}
+        poolUrl={
+          isSwapr
+            ? swaprPoolState.data
+              ? getPoolExplorerUrl(market.chainId, swaprPoolState.data.pool)
+              : undefined
+            : getLiquidityUrl(market, outcomeIndex, { isPoolInitialized: Boolean(isPoolInitialized) })
+        }
+      />
+    </div>
+  );
+}

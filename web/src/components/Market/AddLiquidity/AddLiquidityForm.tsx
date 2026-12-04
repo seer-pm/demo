@@ -128,7 +128,9 @@ export interface AddLiquidityFormProps {
   onSubmit: (values: AddLiquidityFormValues) => Promise<void>;
   closeModal: () => void;
   hideReturnButton?: boolean;
-  uniswapPoolUrl?: string;
+  /** Names the pool in the form's intro, e.g. "Uniswap V4 pool". */
+  poolLabel: string;
+  poolUrl?: string;
 }
 
 export function AddLiquidityForm({
@@ -147,7 +149,8 @@ export function AddLiquidityForm({
   onSubmit,
   closeModal,
   hideReturnButton,
-  uniswapPoolUrl,
+  poolLabel,
+  poolUrl,
 }: AddLiquidityFormProps) {
   const [initialPrice, setInitialPrice] = useState("");
   const [minPrice, setMinPrice] = useState("0.01");
@@ -445,18 +448,13 @@ export function AddLiquidityForm({
     }
   }, [requiredTokens.amount0, requiredTokens.amount1]);
 
-  const uniswapPoolLink =
-    uniswapPoolUrl && uniswapPoolUrl !== "#" ? (
-      <a
-        href={uniswapPoolUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-purple-primary hover:underline"
-      >
-        Uniswap V4 pool
+  const poolLink =
+    poolUrl && poolUrl !== "#" ? (
+      <a href={poolUrl} target="_blank" rel="noopener noreferrer" className="text-purple-primary hover:underline">
+        {poolLabel}
       </a>
     ) : (
-      "Uniswap V4 pool"
+      poolLabel
     );
 
   return (
@@ -466,12 +464,9 @@ export function AddLiquidityForm({
       ) : (
         <p className="text-[14px] text-black-secondary">
           {isPoolInitialized ? (
-            <>Add liquidity to the existing {uniswapPoolLink}.</>
+            <>Add liquidity to the existing {poolLink}.</>
           ) : (
-            <>
-              Create the {uniswapPoolLink} and add initial liquidity. Set the starting price, position range, and
-              deposit.
-            </>
+            <>Create the {poolLink} and add initial liquidity. Set the starting price, position range, and deposit.</>
           )}
         </p>
       )}

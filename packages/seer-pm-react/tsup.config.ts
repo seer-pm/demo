@@ -1,7 +1,7 @@
 import { defineConfig } from "tsup";
 
-// The V4 hooks are separate entries so consumers that never touch the order book do not pull
-// @uniswap/* (via @seer-pm/order-book/v4) into their bundle through the main index.
+// The V4 and Swapr liquidity hooks are separate entries so consumers that never touch liquidity do
+// not pull @uniswap/* (via @seer-pm/order-book/v4) into their bundle through the main index.
 export default defineConfig({
   entry: [
     "src/index.ts",
@@ -11,6 +11,7 @@ export default defineConfig({
     "src/hooks/useManageV4LimitOrders.ts",
     "src/hooks/useUserV4Positions.ts",
     "src/hooks/useManageV4Positions.ts",
+    "src/hooks/useAddSwaprLiquidity.ts",
   ],
   format: ["cjs", "esm"],
   dts: true,

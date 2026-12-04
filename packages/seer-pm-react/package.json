@@ -47,6 +47,11 @@
       "types": "./dist/hooks/useManageV4Positions.d.ts",
       "import": "./dist/hooks/useManageV4Positions.mjs",
       "require": "./dist/hooks/useManageV4Positions.js"
+    },
+    "./hooks/useAddSwaprLiquidity": {
+      "types": "./dist/hooks/useAddSwaprLiquidity.d.ts",
+      "import": "./dist/hooks/useAddSwaprLiquidity.mjs",
+      "require": "./dist/hooks/useAddSwaprLiquidity.js"
     }
   },
   "files": [

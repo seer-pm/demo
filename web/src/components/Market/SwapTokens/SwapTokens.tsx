@@ -1,13 +1,13 @@
 import { Dropdown } from "@/components/Dropdown";
 import { useModal } from "@/hooks/useModal";
 import { useMarketTradeDraft, useTradeOrderType } from "@/hooks/useTradeFormDraft";
-import { getLiquidityUrl, marketSupportsOrderBook } from "@seer-pm/order-book";
+import { getLiquidityUrl, marketSupportsOrderBook, marketSupportsSwaprLiquidity } from "@seer-pm/order-book";
 import { isFillToEstimateEnabled } from "@seer-pm/sdk";
 import { Market } from "@seer-pm/sdk";
 import type { Token } from "@seer-pm/sdk";
 import { useState } from "react";
 import { Alert } from "../../Alert";
-import { AddLiquidityV4Adapter } from "../AddLiquidity/AddLiquidityV4Adapter";
+import { AddLiquidityAdapter } from "../AddLiquidity/AddLiquidityAdapter";
 import { OutcomeImage } from "../OutcomeImage";
 import { SwapTokensFillToEstimate } from "./SwapTokensFillToEstimate";
 import { SwapTokensLimitOrder } from "./SwapTokensLimitOrder";
@@ -58,11 +58,12 @@ export function SwapTokens({
   const outcomeText = market.outcomes[outcomeIndex];
   const isInvalidOutcome = market.type === "Generic" && outcomeIndex === market.wrappedTokens.length - 1;
   const showFillToEstimate = isFillToEstimateEnabled(market);
-  const useInAppLiquidity = marketSupportsOrderBook(market);
+  const supportsOrderBook = marketSupportsOrderBook(market);
+  const useInAppLiquidity = supportsOrderBook || marketSupportsSwaprLiquidity(market);
 
   const orderTypeOptions = [
     { text: "Market", value: "market" as const },
-    ...(useInAppLiquidity ? [{ text: "Limit order", value: "limit-order" as const }] : []),
+    ...(supportsOrderBook ? [{ text: "Limit order", value: "limit-order" as const }] : []),
     { text: "Fill-to-price", value: "limit" as const },
     ...(showFillToEstimate ? [{ text: "Fill-to-estimate", value: "fill-to-estimate" as const }] : []),
   ];
@@ -160,7 +161,12 @@ export function SwapTokens({
         <LiquidityModal
           title="Add Liquidity"
           content={
-            <AddLiquidityV4Adapter market={market} outcomeIndex={outcomeIndex} closeModal={closeLiquidityModal} />
+            <AddLiquidityAdapter
+              key={outcomeIndex}
+              market={market}
+              outcomeIndex={outcomeIndex}
+              closeModal={closeLiquidityModal}
+            />
           }
         />
       )}

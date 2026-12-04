@@ -8,7 +8,7 @@ import { formatDate } from "@/lib/date";
 import { CheckCircleIcon, EtherscanIcon, QuestionIcon, RightArrow } from "@/lib/icons";
 import { paths } from "@/lib/paths";
 import { displayBalance, isUndefined } from "@/lib/utils";
-import { getLiquidityUrl, marketSupportsOrderBook } from "@seer-pm/order-book";
+import { getLiquidityUrl, marketSupportsOrderBook, marketSupportsSwaprLiquidity } from "@seer-pm/order-book";
 import {
   NftPosition,
   PoolInfo,
@@ -46,12 +46,17 @@ import { OutcomeActivePanel } from "./OutcomeActivePanel";
 import { OutcomeImage } from "./OutcomeImage";
 import { getOutcomeActivePanelId } from "./outcomePanelId";
 
-const AddLiquidityV4Adapter = clientOnly(async () => {
-  const mod = await import("./AddLiquidity/AddLiquidityV4Adapter");
-  return mod.AddLiquidityV4Adapter;
+const AddLiquidityAdapter = clientOnly(async () => {
+  const mod = await import("./AddLiquidity/AddLiquidityAdapter");
+  return mod.AddLiquidityAdapter;
 });
 
-function AddLiquidityV4Fallback() {
+/** Markets whose liquidity is added from the in-app form: V4 order book pools, and Swapr pools on Gnosis. */
+function marketSupportsInAppLiquidity(market: Market) {
+  return marketSupportsOrderBook(market) || marketSupportsSwaprLiquidity(market);
+}
+
+function AddLiquidityFallback() {
   return (
     <output className="block space-y-5" aria-busy="true" aria-label="Loading liquidity form">
       <div className="shimmer-container w-[240px] h-[20px]" />
@@ -102,7 +107,7 @@ function poolRewardsInfo(pool: PoolInfo) {
   );
 }
 
-const V4_LIQUIDITY_FORM_ID = "v4-liquidity-form";
+const LIQUIDITY_FORM_ID = "liquidity-form";
 
 function AddLiquidityInfo({
   market,
@@ -149,17 +154,18 @@ function AddLiquidityInfo({
               <div className="flex justify-between items-center">
                 <div>{poolRewardsInfo(pool)}</div>
                 <div>
-                  {pool.dex === "UniV4" ? (
+                  {pool.dex === "UniV4" || (pool.dex === "Swapr" && marketSupportsSwaprLiquidity(market)) ? (
                     <button
                       type="button"
                       className="text-purple-primary flex items-center space-x-2"
                       onClick={() =>
                         document
-                          .getElementById(V4_LIQUIDITY_FORM_ID)
+                          .getElementById(LIQUIDITY_FORM_ID)
                           ?.scrollIntoView({ behavior: "smooth", block: "start" })
                       }
                     >
-                      <span>Manage in the V4 form</span> <RightArrow />
+                      <span>{pool.dex === "UniV4" ? "Manage in the V4 form" : "Add liquidity in the form"}</span>{" "}
+                      <RightArrow />
                     </button>
                   ) : (
                     <a
@@ -268,7 +274,7 @@ function AddLiquidityLinks({
   pools: PoolInfo[][];
   openLiquidityModal?: () => void;
 }) {
-  const useInAppLiquidity = marketSupportsOrderBook(market);
+  const useInAppLiquidity = marketSupportsInAppLiquidity(market);
 
   return (
     <>
@@ -564,7 +570,7 @@ export function Outcomes({ market, images, activeOutcome, onOutcomeChange }: Out
           const i = indexesOrderedByOdds ? indexesOrderedByOdds[j] : j;
           const openModalCallback =
             market.type !== "Futarchy" &&
-            (marketSupportsOrderBook(market) || (!isUndefined(pools[i]) && pools[i].length > 0))
+            (marketSupportsInAppLiquidity(market) || (!isUndefined(pools[i]) && pools[i].length > 0))
               ? openModal
               : undefined;
           const isActive = activeOutcome === i || (market.type === "Futarchy" && activeOutcome === i + 2);
@@ -668,21 +674,28 @@ export function Outcomes({ market, images, activeOutcome, onOutcomeChange }: Out
           );
         })}
         <Modal
-          title={marketSupportsOrderBook(market) ? "Liquidity" : "Add Liquidity"}
+          title={marketSupportsInAppLiquidity(market) ? "Liquidity" : "Add Liquidity"}
           content={
-            marketSupportsOrderBook(market) ? (
-              <div className="space-y-8" id={V4_LIQUIDITY_FORM_ID}>
-                {(pools[activeOutcome]?.length ?? 0) > 0 && (
-                  <Alert type="info" title="Uniswap V4">
-                    Add liquidity to the V4 pool below. Other pools are listed at the bottom.
-                  </Alert>
-                )}
-                <AddLiquidityV4Adapter
+            marketSupportsInAppLiquidity(market) ? (
+              <div className="space-y-8" id={LIQUIDITY_FORM_ID}>
+                {(pools[activeOutcome]?.length ?? 0) > 0 &&
+                  (marketSupportsSwaprLiquidity(market) ? (
+                    <Alert type="info" title="Swapr">
+                      Add liquidity to the Swapr pool below. Your positions and farming rewards are listed at the
+                      bottom.
+                    </Alert>
+                  ) : (
+                    <Alert type="info" title="Uniswap V4">
+                      Add liquidity to the V4 pool below. Other pools are listed at the bottom.
+                    </Alert>
+                  ))}
+                <AddLiquidityAdapter
+                  key={activeOutcome}
                   market={market}
                   outcomeIndex={activeOutcome}
                   closeModal={closeModal}
                   hideReturnButton={(pools[activeOutcome]?.length ?? 0) > 0}
-                  fallback={<AddLiquidityV4Fallback />}
+                  fallback={<AddLiquidityFallback />}
                 />
                 {(pools[activeOutcome]?.length ?? 0) > 0 && (
                   <AddLiquidityInfo
