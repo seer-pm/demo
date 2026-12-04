@@ -1,0 +1,8 @@
+/* @seer-pm/ui-kit for Tailwind 4. In the app's CSS, after `@import "tailwindcss";`:
+     @import "@seer-pm/ui-kit/styles.css";
+   @source lets Tailwind find the classes the kit's components use. */
+@import "./tokens.css";
+@import "./theme.css";
+@import "./base.css";
+
+@source "../";
