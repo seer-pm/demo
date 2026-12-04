@@ -1,23 +1,24 @@
 /**
- * Removes the Swapr (Algebra v1) liquidity a wallet holds on the outcomes of one market. It undoes
- * `add-other-chain-liquidity.ts` for one market of a chain of "Other" markets; the rest of the chain is
- * left untouched.
+ * Removes the Swapr (Algebra v1) liquidity a wallet holds on the outcomes of a chain of "Other" markets.
+ * It undoes `add-other-chain-liquidity.ts`, which pools every market of the chain in one run.
  *
- * POSITIONS: every position NFT the wallet owns on the `outcome/sDAI` pool of one of the market's
- * outcomes, found by enumerating the wallet's NFTs rather than read from an add run's state file. That
- * covers the seed positions an add run puts in empty pools, and positions from more than one run. Each
- * one is removed in a single position manager multicall: decrease all its liquidity, collect the tokens
- * and fees, burn the empty NFT.
+ * MARKETS: `--market` and every market below it. A market belongs to the chain when it hangs from the
+ * "Other" outcome of a market already in it, so the chain is read from the MarketFactory instead of an
+ * add run's state file. Pass the root to cover the whole chain; a market in the middle covers itself and
+ * what hangs from it, and leaves the markets above untouched.
+ *
+ * POSITIONS: every position NFT the wallet owns on the `outcome/sDAI` pool of one of those markets'
+ * outcomes, found by enumerating the wallet's NFTs. That covers the seed positions an add run puts in
+ * empty pools, and positions from more than one run. Each one is removed in a single position manager
+ * multicall: decrease all its liquidity, collect the tokens and fees, burn the empty NFT.
  *
  * The outcome tokens stay in the wallet. A merge needs an approval to the router for every outcome slot
- * (80 per market in a chain) and, outside the leaf market, the "Other" that was split into the next
- * market, while a single redeem after resolution recovers the winning outcome's value.
+ * (80 per market in a chain), while a single redeem after resolution recovers the winning outcome's value.
  *
- * MERGE (opt-in, --merge): the market merges as many complete sets as its scarcest outcome allows
- * (Invalid included). Merging a root market pays out sDAI; merging a child market pays out the parent
- * outcome it hangs from (the "Other" of the previous market in a chain), which stays in the wallet.
- * Traders moved the pool prices, so the outcomes come back in unequal amounts: what does not form a
- * complete set also stays in the wallet.
+ * MERGE (opt-in, --merge): each market merges as many complete sets as its scarcest outcome allows
+ * (Invalid included), from the leaf up. Merging a child market pays out the "Other" of its parent, which
+ * the parent's merge then takes; merging a root market pays out sDAI. Traders moved the pool prices, so
+ * the outcomes come back in unequal amounts: what does not form a complete set stays in the wallet.
  *
  * Every step reads the chain, so rerunning the script resumes an interrupted run. A run refuses to start
  * while the wallet has transactions in flight, which keeps it from repeating a merge that is already
@@ -30,7 +31,7 @@
  *     PRIVATE_KEY=0x... npx tsx scripts/remove-other-chain-liquidity.ts --market 0x... --execute
  *
  * Options:
- *   --market <address>      The market to remove the liquidity from. Required.
+ *   --market <address>      The top market to remove the liquidity from, usually the chain's root. Required.
  *   --owner <address>       Wallet to plan for in a dry run. Defaults to the PRIVATE_KEY account.
  *   --slippage <pct>        Tolerance for the amounts each position pays out. Default 1.
  *   --merge                 Also merge the complete sets the outcome tokens form. Off by default.
@@ -39,7 +40,7 @@
  */
 import { parseArgs } from "node:util";
 import { getMergeExecution, getRouterAddress } from "@seer-pm/sdk";
-import { marketAbi } from "@seer-pm/contracts-ts/market-factory";
+import { marketAbi, marketFactoryV1Abi, marketFactoryV1Address } from "@seer-pm/contracts-ts/market-factory";
 import {
   http,
   type Address,
@@ -61,6 +62,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { gnosis } from "viem/chains";
 
 const INVALID_OUTCOME = "Invalid";
+const OTHER_OUTCOME = "Other";
 const RPC = "https://rpc.gnosischain.com";
 const SDAI: Address = "0xaf204776c7245bF4147c2612BF6e5972Ee483701";
 const POSITION_MANAGER: Address = "0x91fd594c46d8b01e62dbdebed2401dde01817834";
@@ -74,7 +76,10 @@ const GAS_BUFFER_FIXED = 100_000n;
 const TX_GAS_CAP = 16_777_216n;
 const RECEIPT_TIMEOUT_MS = 30 * 60 * 1000;
 // Removals touch one NFT each, so they are simulated and sent in flight together, this many at a time.
-const PIPELINE = 20;
+const PIPELINE = 1;
+// Calldata bytes per multicall request. Reading the parent of every market the factory created fits in a
+// few requests at this size, where the default splits it into more than a public RPC accepts at once.
+const MULTICALL_BATCH_SIZE = 16_384;
 
 // Swapr's Algebra v1.9 position manager: `positions` has no fee field, unlike Uniswap v3's.
 const positionManagerAbi = parseAbi([
@@ -96,17 +101,23 @@ type Market = {
   tokens: Address[];
   // What a merge pays out: sDAI for a root market, the parent outcome for a child market.
   payout: { token: Address; name: string };
+  // The slot of the parent market this one hangs from. Meaningless for a root market.
+  parentOutcome: number;
+  // Position in the chain of the market this one hangs from. Unset for the market passed as --market.
+  parent?: number;
 };
 
 type OwnedPosition = {
   tokenId: bigint;
-  outcome: { name: string; token: Address };
+  outcome: { market: number; name: string; token: Address };
   outcomeIsToken0: boolean;
   liquidity: bigint;
 };
 
 type LpPosition = {
   tokenId: bigint;
+  // Position in the chain of the market the outcome belongs to.
+  market: number;
   outcome: string;
   outcomeToken: Address;
   outcomeIsToken0: boolean;
@@ -170,7 +181,42 @@ async function readMarket(id: Address): Promise<Market> {
     ]);
     payout = { token: parentToken, name: `"${parentName}" of ${parentMarket}` };
   }
-  return { id, names: [...names, INVALID_OUTCOME], tokens: wrapped.map(([token]) => token), payout };
+  return {
+    id,
+    names: [...names, INVALID_OUTCOME],
+    tokens: wrapped.map(([token]) => token),
+    payout,
+    parentOutcome: Number(parentOutcome),
+  };
+}
+
+/**
+ * `top` followed by every market below it, each one after the market it hangs from. Only markets hanging
+ * from an "Other" outcome count: those are the ones an add run splits into and pools.
+ */
+async function readChain(top: Address): Promise<Market[]> {
+  const all = await publicClient.readContract({
+    address: marketFactoryV1Address[gnosis.id],
+    abi: marketFactoryV1Abi,
+    functionName: "allMarkets",
+  });
+  // A child is created after its parent, so only the markets that follow `top` can hang from the chain.
+  const later = all.slice(all.findIndex((id) => id.toLowerCase() === top.toLowerCase()) + 1);
+  const parents = await publicClient.multicall({
+    allowFailure: false,
+    batchSize: MULTICALL_BATCH_SIZE,
+    contracts: later.map((id) => ({ address: id, abi: marketAbi, functionName: "parentMarket" }) as const),
+  });
+  const chain = [await readMarket(top)];
+  for (let m = 0; m < chain.length; m++) {
+    const other = chain[m].names.indexOf(OTHER_OUTCOME);
+    if (other === -1) continue;
+    const children = later.filter((_, i) => parents[i].toLowerCase() === chain[m].id.toLowerCase());
+    for (const child of await Promise.all(children.map(readMarket))) {
+      if (child.parentOutcome === other) chain.push({ ...child, parent: m });
+    }
+  }
+  return chain;
 }
 
 /** Position manager calls that empty a position and burn its NFT. */
@@ -190,10 +236,12 @@ function removeCalls(owner: Address, tokenId: bigint, liquidity: bigint, amount0
   return liquidity > 0n ? [decrease, collect, burn] : [collect, burn];
 }
 
-/** The wallet's positions on the market's pools, with what removing each one pays out right now. */
-async function readPositions(owner: Address, market: Market): Promise<LpPosition[]> {
+/** The wallet's positions on the markets' pools, with what removing each one pays out right now. */
+async function readPositions(owner: Address, chain: Market[]): Promise<LpPosition[]> {
   const outcomeByToken = new Map(
-    market.tokens.map((token, i) => [token.toLowerCase(), { name: market.names[i], token }] as const),
+    chain.flatMap((market, m) =>
+      market.tokens.map((token, i) => [token.toLowerCase(), { market: m, name: market.names[i], token }] as const),
+    ),
   );
   const count = await publicClient.readContract({
     address: POSITION_MANAGER,
@@ -203,6 +251,7 @@ async function readPositions(owner: Address, market: Market): Promise<LpPosition
   });
   const tokenIds = await publicClient.multicall({
     allowFailure: false,
+    batchSize: MULTICALL_BATCH_SIZE,
     contracts: [...Array(Number(count)).keys()].map(
       (i) =>
         ({
@@ -215,6 +264,7 @@ async function readPositions(owner: Address, market: Market): Promise<LpPosition
   });
   const reads = await publicClient.multicall({
     allowFailure: false,
+    batchSize: MULTICALL_BATCH_SIZE,
     contracts: tokenIds.map(
       (tokenId) =>
         ({ address: POSITION_MANAGER, abi: positionManagerAbi, functionName: "positions", args: [tokenId] }) as const,
@@ -261,6 +311,7 @@ async function simulateRemoval(
   });
   return {
     tokenId,
+    market: outcome.market,
     outcome: outcome.name,
     outcomeToken: outcome.token,
     outcomeIsToken0,
@@ -285,10 +336,11 @@ async function readBalances(owner: Address, market: Market): Promise<bigint[]> {
 /** Index of the slot with the smallest balance: it caps the complete sets a merge can take. */
 const scarcest = (balances: bigint[]) => balances.reduce((min, balance, i) => (balance < balances[min] ? i : min), 0);
 
-function printPlan(market: Market, positions: LpPosition[], balances: bigint[]) {
+function printPlan(chain: Market[], positions: LpPosition[], balances: bigint[][]) {
   if (positions.length) {
     console.table(
       positions.map((position) => ({
+        market: `M${position.market + 1}`,
         outcome: position.outcome.slice(0, 32),
         tokenId: position.tokenId.toString(),
         status: position.liquidity > 0n ? "" : "no liquidity",
@@ -298,21 +350,34 @@ function printPlan(market: Market, positions: LpPosition[], balances: bigint[]) 
     );
   }
   const collectedSdai = positions.reduce((total, position) => total + position.sdaiOut, 0n);
-  console.log(`Market: ${market.id}, ${market.names.length} outcome slots`);
+  chain.forEach((market, m) => {
+    const count = positions.filter((position) => position.market === m).length;
+    console.log(`M${m + 1}: ${market.id}, ${market.names.length} outcome slots, ${count} positions`);
+  });
   console.log(`Positions to remove: ${positions.length}, paying out ${formatEther(collectedSdai)} sDAI`);
   if (!args.merge) return;
 
-  const held = balances.map(
-    (balance, i) =>
-      balance +
-      positions
-        .filter((position) => position.outcomeToken.toLowerCase() === market.tokens[i].toLowerCase())
-        .reduce((total, position) => total + position.outcomeOut, 0n),
-  );
-  const limit = scarcest(held);
-  console.log(
-    `Merge: ${formatEther(held[limit])} complete sets (limited by ${market.names[limit]}), paying out ${market.payout.name}`,
-  );
+  // Leaf first: what a child merges comes back as its parent's "Other", which the parent's merge counts.
+  const merged: bigint[] = [];
+  for (let m = chain.length - 1; m >= 0; m--) {
+    const market = chain[m];
+    const held = balances[m].map(
+      (balance, i) =>
+        balance +
+        positions
+          .filter((position) => position.outcomeToken.toLowerCase() === market.tokens[i].toLowerCase())
+          .reduce((total, position) => total + position.outcomeOut, 0n) +
+        chain.reduce(
+          (total, child, c) => (child.parent === m && child.parentOutcome === i ? total + merged[c] : total),
+          0n,
+        ),
+    );
+    const limit = scarcest(held);
+    merged[m] = held[limit];
+    console.log(
+      `Merge M${m + 1}: ${formatEther(held[limit])} complete sets (limited by ${market.names[limit]}), paying out ${market.payout.name}`,
+    );
+  }
 }
 
 async function main() {
@@ -329,9 +394,10 @@ async function main() {
     throw new Error(`--owner ${args.owner} is not the PRIVATE_KEY account ${account.address}`);
   }
 
-  const market = await readMarket(args.market);
-  const positions = await readPositions(owner, market);
-  printPlan(market, positions, await readBalances(owner, market));
+  const chain = await readChain(args.market);
+  const positions = await readPositions(owner, chain);
+  const readChainBalances = () => Promise.all(chain.map((market) => readBalances(owner, market)));
+  printPlan(chain, positions, await readChainBalances());
 
   if (!args.execute) {
     console.log("\nDry run: pass --execute to remove the liquidity.");
@@ -412,54 +478,56 @@ async function main() {
           ),
         ],
       }),
-      label: `remove ${position.outcome} #${position.tokenId}`,
+      label: `remove M${position.market + 1} ${position.outcome} #${position.tokenId}`,
     })),
   );
 
-  // 2. Merge, sized from the live balances.
-  if (args.merge) {
+  // 2. Merges, each sized from the live balances. Leaf first, so a parent's merge takes the "Other" its
+  // children just paid out.
+  for (let m = chain.length - 1; args.merge && m >= 0; m--) {
+    const market = chain[m];
     const balances = await readBalances(account.address, market);
     const amount = balances[scarcest(balances)];
     if (amount === 0n) {
-      console.log("merge: nothing to merge");
-    } else {
-      const seerMarket = { id: market.id, type: "Generic" as const, chainId: gnosis.id };
-      const router = getRouterAddress(seerMarket);
-      const allowances = await publicClient.multicall({
-        allowFailure: false,
-        contracts: market.tokens.map(
-          (token) =>
-            ({ address: token, abi: erc20Abi, functionName: "allowance", args: [account.address, router] }) as const,
-        ),
-      });
-      await sendPipelined(
-        market.tokens
-          .map((token, i) => ({ token, name: market.names[i], allowance: allowances[i] }))
-          .filter(({ allowance }) => allowance < amount)
-          .map(({ token, name }) => ({
-            to: token,
-            data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [router, maxUint256] }),
-            label: `approve ${name}`,
-          })),
-      );
-      // Child markets were split with sDAI as the collateral argument, so they merge with it too.
-      const merge = getMergeExecution({ router, market: seerMarket, collateralToken: SDAI, amount });
-      const hash = await walletClient.sendTransaction({
-        to: merge.to,
-        data: merge.data,
-        gas: await gasFor(merge.to, merge.data),
-        maxPriorityFeePerGas,
-      });
-      console.log(`merge ${formatEther(amount)} sets into ${market.payout.name}: ${hash}`);
-      await waitFor(hash, "merge");
+      console.log(`merge M${m + 1}: nothing to merge`);
+      continue;
     }
+    const seerMarket = { id: market.id, type: "Generic" as const, chainId: gnosis.id };
+    const router = getRouterAddress(seerMarket);
+    const allowances = await publicClient.multicall({
+      allowFailure: false,
+      contracts: market.tokens.map(
+        (token) =>
+          ({ address: token, abi: erc20Abi, functionName: "allowance", args: [account.address, router] }) as const,
+      ),
+    });
+    await sendPipelined(
+      market.tokens
+        .map((token, i) => ({ token, name: market.names[i], allowance: allowances[i] }))
+        .filter(({ allowance }) => allowance < amount)
+        .map(({ token, name }) => ({
+          to: token,
+          data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [router, maxUint256] }),
+          label: `approve M${m + 1} ${name}`,
+        })),
+    );
+    // Child markets were split with sDAI as the collateral argument, so they merge with it too.
+    const merge = getMergeExecution({ router, market: seerMarket, collateralToken: SDAI, amount });
+    const hash = await walletClient.sendTransaction({
+      to: merge.to,
+      data: merge.data,
+      gas: await gasFor(merge.to, merge.data),
+      maxPriorityFeePerGas,
+    });
+    console.log(`merge M${m + 1}: ${formatEther(amount)} sets into ${market.payout.name}: ${hash}`);
+    await waitFor(hash, `merge M${m + 1}`);
   }
 
-  const [sdaiAfter, left] = await Promise.all([sdaiBalance(), readBalances(account.address, market)]);
-  const leftover = left.filter((balance) => balance > 0n);
+  const [sdaiAfter, left] = await Promise.all([sdaiBalance(), readChainBalances()]);
+  const leftover = left.flat().filter((balance) => balance > 0n);
   console.log(`\nDone: ${formatEther(sdaiAfter - sdaiBefore)} sDAI back to the wallet.`);
   console.log(
-    `Left in the wallet: ${leftover.length} of the market's outcome tokens, ${formatEther(leftover.reduce((a, b) => a + b, 0n))} in total.`,
+    `Left in the wallet: ${leftover.length} of the markets' outcome tokens, ${formatEther(leftover.reduce((a, b) => a + b, 0n))} in total.`,
   );
 }
 

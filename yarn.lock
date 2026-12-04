@@ -6550,15 +6550,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@seer-pm/lens@npm:^1.5.1":
-  version: 1.5.1
-  resolution: "@seer-pm/lens@npm:1.5.1"
+"@seer-pm/lens@npm:^1.6.0":
+  version: 1.6.2
+  resolution: "@seer-pm/lens@npm:1.6.2"
   peerDependencies:
     viem: ^2.0.0
   peerDependenciesMeta:
     viem:
       optional: true
-  checksum: 10c0/c0e5e0da42e22f7d16dd1253031a53b037f230b0d2a5ee585f3e6c651bbd9d1c7a6d8d9e18d871ff195a305defc40cecf943d15887d621271b19e8c0b24c4c2d
+  checksum: 10c0/7ad55091411206db2210058875ff1577aba7a4c720f40e20117e93c04453d2f704265a4a700c53b02cbe0fffb5fd3633a5dbfc8af074bad0b5a9362f4269b260
   languageName: node
   linkType: hard
 
@@ -6633,7 +6633,7 @@ __metadata:
     "@graphql-codegen/typescript-operations": "npm:^4.2.0"
     "@graphql-codegen/typescript-react-query": "npm:^6.1.0"
     "@seer-pm/contracts-ts": "npm:*"
-    "@seer-pm/lens": "npm:^1.5.1"
+    "@seer-pm/lens": "npm:^1.6.0"
     graphql: "npm:16.11.0"
     graphql-request: "npm:>=5.0.0"
     graphql-tag: "npm:>=2.0.0"

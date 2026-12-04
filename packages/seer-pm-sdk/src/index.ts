@@ -194,6 +194,10 @@ export {
   isPsm3SwapToken,
   previewPsm3SwapExactIn,
   previewPsm3SwapExactOut,
+  fetchPsm3AvailableLiquidity,
+  fetchPsm3MaxAmountIn,
+  getPsm3LiquidityErrorMessage,
+  Psm3InsufficientLiquidityError,
   buildPsm3SwapExactInExecution,
   buildPsm3SwapExactOutExecution,
   buildPsm3SwapExecution,
@@ -202,6 +206,27 @@ export {
   getPsm3Address,
 } from "./psm3";
 export { fetchPsm3AmmQuote } from "./psm3-composite-quote";
+export {
+  SKY_MAINNET_TOKENS,
+  USDS_PSM_WRAPPER_ADDRESS,
+  SKY_PSM_HALTED,
+  getSkyMainnetSymbol,
+  getUsdsOutForUsdc,
+  getUsdsInForUsdc,
+  getUsdcOutForUsds,
+  fetchSkyPsmFees,
+  quoteSkyMainnet,
+  fetchSkyMainnetLiquidity,
+  exceedsSkyMainnetLiquidity,
+  buildSkyMainnetSteps,
+} from "./sky-mainnet";
+export type {
+  SkyMainnetSymbol,
+  SkyPsmFees,
+  SkyMainnetQuote,
+  SkyMainnetLiquidity,
+  SkyMainnetStep,
+} from "./sky-mainnet";
 export {
   compareCompleteSetRoutes,
   MIN_COMPLETE_SET_SAVINGS_PERCENT,

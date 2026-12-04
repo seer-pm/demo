@@ -1,3 +1,4 @@
+import { isCollateralSwapOffered } from "@/lib/collateral-swaps";
 import { isTradingCreditsDisabled } from "@/lib/trading-credits";
 import type { SupportedChain, Token } from "@seer-pm/sdk";
 import { isTradingCredits } from "@seer-pm/sdk";
@@ -73,6 +74,11 @@ const useGlobalState = create<State & Action>()(
           swapType === "sell"
         ) {
           // Trading credits can only be used as a sell token in market orders, not as a buy token or in limit orders
+          return undefined;
+        }
+
+        if (preferredCollateral && !isCollateralSwapOffered(chainId, preferredCollateral.address)) {
+          // Chosen before swaps were switched off on this chain: fall back to the primary collateral.
           return undefined;
         }
 

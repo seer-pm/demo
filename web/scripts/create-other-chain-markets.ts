@@ -42,6 +42,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import {
+  generateTokenName,
   getCreateMarketExecution,
   getCreateMarketParams,
   MarketTypes,
@@ -167,11 +168,28 @@ function newState(): State {
   };
 }
 
+/**
+ * The SDK's token names, with a number replacing the end of any name more than one outcome in the
+ * market shares: names keep only 11 characters, so long outcomes that start alike collide, and a
+ * market rejects duplicate token names.
+ */
+function tokenNames(outcomes: string[]): string[] {
+  const names = outcomes.map(generateTokenName);
+  const seen = new Map<string, number>();
+  return names.map((name) => {
+    if (names.indexOf(name) === names.lastIndexOf(name)) return name;
+    const n = (seen.get(name) ?? 0) + 1;
+    seen.set(name, n);
+    return name.slice(0, 11 - String(n).length) + n;
+  });
+}
+
 function marketProps(state: State, index: number) {
   return {
     marketType: MarketTypes.CATEGORICAL,
     marketName: state.marketName,
     outcomes: state.chunks[index],
+    tokenNames: tokenNames(state.chunks[index]),
     openingTime: state.openingTime,
     chainId: state.chainId,
     minBond: BigInt(state.minBond),

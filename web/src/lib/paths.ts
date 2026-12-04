@@ -1,10 +1,10 @@
 import { lightGeneralizedTcrAddress } from "@seer-pm/contracts-ts/curate";
-import { TOKENS_BY_CHAIN } from "@seer-pm/sdk";
+import { SKY_MAINNET_TOKENS, TOKENS_BY_CHAIN } from "@seer-pm/sdk";
 import { isTradingCredits } from "@seer-pm/sdk";
 import { Market } from "@seer-pm/sdk";
 import type { SupportedChain } from "@seer-pm/sdk";
 import { Address, getAddress as ViemGetAddress, zeroAddress } from "viem";
-import { base, optimism } from "./chains";
+import { base, mainnet, optimism } from "./chains";
 
 const DOCS_URL = "https://docs.seer.pm";
 
@@ -67,6 +67,14 @@ export const paths = {
     "https://app.uniswap.org/swap?inputCurrency=ETH&outputCurrency=0x6B175474E89094C44Da98b954EedeAC495271d0F",
   xDAIBridge: (toChain = 100, toToken: Address = zeroAddress) =>
     `https://jumper.exchange/?fromChain=1&fromToken=0x6B175474E89094C44Da98b954EedeAC495271d0F&toChain=${toChain}&toToken=${toToken}`,
+  /** Superbridge, preset to move sUSDS over Sky's native bridge between Optimism and Ethereum. */
+  superbridgeSUSDS: (direction: "toEthereum" | "toOptimism") => {
+    const [fromChainId, fromToken, toChainId, toToken] =
+      direction === "toEthereum"
+        ? [optimism.id, TOKENS_BY_CHAIN[optimism.id].sUSDS, mainnet.id, SKY_MAINNET_TOKENS.sUSDS.address]
+        : [mainnet.id, SKY_MAINNET_TOKENS.sUSDS.address, optimism.id, TOKENS_BY_CHAIN[optimism.id].sUSDS];
+    return `https://superbridge.app/?fromChainId=${fromChainId}&toChainId=${toChainId}&fromTokenAddress=${fromToken}&toTokenAddress=${toToken}`;
+  },
   tokenImage: (address: Address, chainId: number) => {
     // TODO: use kleros list, add sUSDS on optimism and sDAI on mainnet
     if (chainId === base.id || chainId === optimism.id) {
@@ -79,6 +87,19 @@ export const paths = {
       }
 
       if (address.toLowerCase() === TOKENS_BY_CHAIN[chainId].USDC) {
+        return "https://assets.coingecko.com/coins/images/6319/standard/usdc.png";
+      }
+    }
+
+    if (chainId === mainnet.id) {
+      const lower = address.toLowerCase();
+      if (lower === SKY_MAINNET_TOKENS.sUSDS.address.toLowerCase()) {
+        return "https://assets.coingecko.com/coins/images/52721/standard/sUSDS_Coin.png";
+      }
+      if (lower === SKY_MAINNET_TOKENS.USDS.address.toLowerCase()) {
+        return "https://assets.coingecko.com/coins/images/39926/standard/usds.webp";
+      }
+      if (lower === SKY_MAINNET_TOKENS.USDC.address.toLowerCase()) {
         return "https://assets.coingecko.com/coins/images/6319/standard/usdc.png";
       }
     }
