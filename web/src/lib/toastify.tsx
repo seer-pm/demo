@@ -105,15 +105,21 @@ export const toastifyTx: TxNotifierFn = async (contractWrite, config) => {
         timeout: 20000, //20 seconds timeout, then we poll manually
       });
     } else {
-      const { receipts = [] } = await waitForCallsStatus(wagmiConfig, {
+      const { status, receipts = [] } = await waitForCallsStatus(wagmiConfig, {
         id: result.id,
       });
 
-      if (!receipts.length || !receipts[0].transactionHash) {
+      // A wallet that does not run the batch atomically reports a partial failure as `failure` with
+      // receipts that succeeded alongside the reverted one, so no single receipt speaks for the batch.
+      if (status !== "success" || receipts.some((r) => r.status === "reverted")) {
+        throw Object.assign(new Error("Transaction batch failed"), { shortMessage: "Transaction batch failed" });
+      }
+
+      if (!receipts.length || !receipts[receipts.length - 1].transactionHash) {
         throw new Error("No transaction hash found in call results");
       }
 
-      hash = receipts[0].transactionHash;
+      hash = receipts[receipts.length - 1].transactionHash;
 
       receipt = await waitForTransactionReceipt(wagmiConfig, {
         hash,

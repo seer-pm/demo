@@ -56,12 +56,16 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
   const poolStatus = isSwapr ? swaprPoolState : v4PoolState;
   // Without a successful read the pool may well exist, so it is not offered for creation: a failed
   // read shows an error, and a read not done yet (loading, or paused offline) shows as pending. Only a
-  // successful `null` means there is no pool.
-  const poolStatusFailed = poolStatus.isError && poolStatus.data === undefined;
+  // successful `null` means there is no pool. A failed refetch keeps its old data, but after a failed
+  // mint that data is the quote that just failed, so any read error stops the form until a retry works.
+  const poolStatusFailed = poolStatus.isError;
   const isPoolStatusLoading = poolStatus.data === undefined && !poolStatusFailed;
   const poolState = poolStatus.data ?? undefined;
   const isPoolInitialized = poolState !== undefined;
-  const isSubmitting = isSwapr ? addSwaprLiquidity.isPending : addV4Liquidity.isPending;
+  // The submit also waits while the pool is being reread (or the read is paused offline), so it never
+  // sends a quote that a pending refresh is about to replace.
+  const isSubmitting =
+    (isSwapr ? addSwaprLiquidity.isPending : addV4Liquidity.isPending) || poolStatus.isFetching || poolStatus.isPaused;
   const tickSpacing = isSwapr ? (swaprPoolState.data?.tickSpacing ?? SWAPR_TICK_SPACING) : V4_TICK_SPACING;
 
   const outcomeTokenAddress = market.wrappedTokens[outcomeIndex];

@@ -59,11 +59,17 @@ export async function sendExecutions(
   return lastHash as Hex;
 }
 
-/** EIP-1193 `userRejectedRequest`: the user cancelled in the wallet, so nothing was sent. */
+/**
+ * Codes for a request the user declined in the wallet, so nothing was sent: EIP-1193
+ * `userRejectedRequest` (4001) and EIP-5792 `atomicReadyWalletRejectedUpgrade` (5750), returned by
+ * `wallet_sendCalls` when the user turns down the account upgrade a batch needs.
+ */
+const USER_REJECTION_CODES = new Set([4001, 5750]);
+
 export function isUserRejection(error: unknown): boolean {
   let current: unknown = error;
   while (current && typeof current === "object") {
-    if ((current as { code?: unknown }).code === 4001) {
+    if (USER_REJECTION_CODES.has((current as { code?: unknown }).code as number)) {
       return true;
     }
     current = (current as { cause?: unknown }).cause;
