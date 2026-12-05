@@ -58,3 +58,15 @@ export async function sendExecutions(
 
   return lastHash as Hex;
 }
+
+/** EIP-1193 `userRejectedRequest`: the user cancelled in the wallet, so nothing was sent. */
+export function isUserRejection(error: unknown): boolean {
+  let current: unknown = error;
+  while (current && typeof current === "object") {
+    if ((current as { code?: unknown }).code === 4001) {
+      return true;
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}

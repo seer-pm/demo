@@ -74,6 +74,14 @@ export function computeSwaprPositionAmounts({
   };
 }
 
+/** A quote the mint cannot protect; raised before anything is sent, so there is nothing to requote. */
+export class LiquidityRangeTooNarrowError extends Error {
+  constructor() {
+    super("This price range is too narrow to protect the deposit against price moves. Widen the range.");
+    this.name = "LiquidityRangeTooNarrowError";
+  }
+}
+
 export type SwaprMintParams = SwaprPositionParams & {
   amount0: bigint;
   amount1: bigint;
@@ -107,14 +115,17 @@ export function getSwaprMintAmounts({
     amount0Min: BigInt(min.amount0.toString()),
     amount1Min: BigInt(min.amount1.toString()),
   };
-  // The minimums are the only price protection the mint has. When a slippage-sized move would carry a
-  // narrow range out of the current price, a deposited side's minimum is 0 and the price could move
-  // freely before the mint, so such a deposit is refused rather than sent unprotected.
+  // For a two-sided deposit the minimums are the only price protection the mint has. When a
+  // slippage-sized move would carry a narrow range out of the current price, one minimum is 0 and the
+  // price could move freely before the mint, so such a deposit is refused rather than sent unprotected.
+  // A single-sided deposit needs no such bound: if the price moves into the range, the missing token
+  // makes the liquidity 0 and the mint reverts.
   if (
-    (amounts.amount0Desired > 0n && amounts.amount0Min === 0n) ||
-    (amounts.amount1Desired > 0n && amounts.amount1Min === 0n)
+    amounts.amount0Desired > 0n &&
+    amounts.amount1Desired > 0n &&
+    (amounts.amount0Min === 0n || amounts.amount1Min === 0n)
   ) {
-    throw new Error("This price range is too narrow to protect the deposit against price moves. Widen the range.");
+    throw new LiquidityRangeTooNarrowError();
   }
   return amounts;
 }

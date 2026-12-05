@@ -139,6 +139,17 @@ export const toastifyTx: TxNotifierFn = async (contractWrite, config) => {
         error instanceof TransactionReceiptNotFoundError)
     ) {
       const newReceipt = await pollForTransactionReceipt(hash);
+      // A mined receipt can still be a revert; only `success` counts, as in the wagmi wait above.
+      if (newReceipt?.status === "reverted") {
+        // `shortMessage` marks it as already toasted for forms that show their own errors.
+        const revertError = Object.assign(new Error("Transaction reverted"), { shortMessage: "Transaction reverted" });
+        toastError({
+          title: getErrorMessage(revertError),
+          subtitle: toastConfig?.txSent?.subtitle,
+          options: toastConfig?.options,
+        });
+        return { status: false, error: revertError };
+      }
       if (newReceipt) {
         toastSuccess({
           title: toastConfig?.txSuccess?.title || "Transaction sent!",

@@ -17,7 +17,7 @@ import { readContract } from "@wagmi/core";
 import type { Address } from "viem";
 import { erc20Abi } from "viem";
 import { useConfig } from "wagmi";
-import { sendExecutions } from "./sendExecutions";
+import { isUserRejection, sendExecutions } from "./sendExecutions";
 import type { Market } from "./useMarketPools";
 
 export interface AddV4LiquidityParams {
@@ -61,8 +61,6 @@ export function useAddV4Liquidity(txNotifier: TxNotifierFn, supports7702 = false
       let sqrtPriceX96: bigint;
       if (poolInitialized) {
         if (initialPrice !== undefined) {
-          queryClient.invalidateQueries({ queryKey: ["useIsOrderBookPoolInitialized", market.id, outcomeIndex] });
-          queryClient.invalidateQueries({ queryKey: ["useV4PoolState", market.id, outcomeIndex] });
           throw new Error(
             "The pool was created since these amounts were quoted. Review the updated amounts and try again.",
           );
@@ -149,11 +147,17 @@ export function useAddV4Liquidity(txNotifier: TxNotifierFn, supports7702 = false
     },
     // A failed mint (often the price moving past the slippage bounds) refreshes the pool, so the form
     // quotes again at the current price instead of retrying with the bounds that just failed.
-    onError: (_error, variables) => {
-      queryClient.invalidateQueries({
-        queryKey: ["useIsOrderBookPoolInitialized", variables.market.id, variables.outcomeIndex],
-      });
-      queryClient.invalidateQueries({ queryKey: ["useV4PoolState", variables.market.id, variables.outcomeIndex] });
+    // Returned, so the mutation settles (and the submit unlocks) only once the new quote is in.
+    onError: (error, variables) => {
+      if (isUserRejection(error)) {
+        return;
+      }
+      return Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["useIsOrderBookPoolInitialized", variables.market.id, variables.outcomeIndex],
+        }),
+        queryClient.invalidateQueries({ queryKey: ["useV4PoolState", variables.market.id, variables.outcomeIndex] }),
+      ]);
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["useMarketPools", variables.market.id] });

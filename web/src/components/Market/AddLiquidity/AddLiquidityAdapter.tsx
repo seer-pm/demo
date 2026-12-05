@@ -54,9 +54,11 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
 
   const poolParams = isSwapr ? getSwaprPoolParams(market, outcomeIndex) : v4PoolParams;
   const poolStatus = isSwapr ? swaprPoolState : v4PoolState;
-  const isPoolStatusLoading = poolStatus.isLoading;
-  // Without a successful read the pool may well exist, so it is not offered for creation.
+  // Without a successful read the pool may well exist, so it is not offered for creation: a failed
+  // read shows an error, and a read not done yet (loading, or paused offline) shows as pending. Only a
+  // successful `null` means there is no pool.
   const poolStatusFailed = poolStatus.isError && poolStatus.data === undefined;
+  const isPoolStatusLoading = poolStatus.data === undefined && !poolStatusFailed;
   const poolState = poolStatus.data ?? undefined;
   const isPoolInitialized = poolState !== undefined;
   const isSubmitting = isSwapr ? addSwaprLiquidity.isPending : addV4Liquidity.isPending;

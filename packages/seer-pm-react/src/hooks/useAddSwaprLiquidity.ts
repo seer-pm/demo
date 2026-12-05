@@ -1,4 +1,5 @@
 import {
+  LiquidityRangeTooNarrowError,
   SWAPR_POSITION_MANAGER_ADDRESS,
   buildAddSwaprLiquiditySteps,
   getSwaprMintAmounts,
@@ -13,7 +14,7 @@ import { readContract } from "@wagmi/core";
 import type { Address } from "viem";
 import { erc20Abi } from "viem";
 import { useConfig } from "wagmi";
-import { sendExecutions } from "./sendExecutions";
+import { isUserRejection, sendExecutions } from "./sendExecutions";
 import type { Market } from "./useMarketPools";
 
 export function useSwaprPoolState(market: Market, outcomeIndex: number) {
@@ -68,7 +69,6 @@ export function useAddSwaprLiquidity(txNotifier: TxNotifierFn, supports7702 = fa
 
       const poolState = await readSwaprPoolState(config, chainId, token0, token1);
       if (Boolean(poolState) !== quote.poolInitialized || (poolState && poolState.tickSpacing !== tickSpacing)) {
-        queryClient.invalidateQueries({ queryKey: ["useSwaprPoolState", market.id, outcomeIndex] });
         throw new Error("The pool changed since these amounts were quoted. Review the updated amounts and try again.");
       }
 
@@ -125,8 +125,14 @@ export function useAddSwaprLiquidity(txNotifier: TxNotifierFn, supports7702 = fa
     },
     // A failed mint (often the price moving past the slippage bounds) refreshes the pool, so the form
     // quotes again at the current price instead of retrying with the bounds that just failed.
-    onError: (_error, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["useSwaprPoolState", variables.market.id, variables.outcomeIndex] });
+    // Returned, so the mutation settles (and the submit unlocks) only once the new quote is in.
+    onError: (error, variables) => {
+      if (isUserRejection(error) || error instanceof LiquidityRangeTooNarrowError) {
+        return;
+      }
+      return queryClient.invalidateQueries({
+        queryKey: ["useSwaprPoolState", variables.market.id, variables.outcomeIndex],
+      });
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["useMarketPools", variables.market.id] });
