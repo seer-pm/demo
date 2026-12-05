@@ -1,7 +1,7 @@
 # @seer-pm/ui-kit
 
 Design tokens, the Tailwind 4 theme and shared React components for Seer's sites
-(the rebrand: Seer app, Futarchy, Deep, Opportunity, Notch).
+(the rebrand: Seer app, Futarchy, Deep, Opportunity, Riskline).
 
 ## Use it
 
