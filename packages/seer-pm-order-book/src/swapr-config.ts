@@ -15,6 +15,17 @@ export const SWAPR_TICK_SPACING = 60;
 
 export const SWAPR_POSITION_MANAGER_ADDRESS = "0x91fd594c46d8b01e62dbdebed2401dde01817834" as Address;
 export const SWAPR_FACTORY_ADDRESS = "0xA0864cCA6E114013AB0e27cbd5B6f4c8947da766" as Address;
+/** Holds the position NFTs deposited for farming, on behalf of the wallet that deposited them. */
+export const SWAPR_FARMING_CENTER_ADDRESS = "0xde51ddf1ae7d5bbd7bf1a0e40aaa1f6c12579106" as Address;
+
+/**
+ * `deposits` has an entry (non-zero `owner`) exactly while the center holds the NFT; withdrawing
+ * deletes it. `collect` lets that owner collect the fees of a deposited position.
+ */
+export const swaprFarmingCenterAbi = parseAbi([
+  "function deposits(uint256 tokenId) view returns (uint256 L2TokenId, uint32 numberOfFarms, bool inLimitFarming, address owner)",
+  "function collect((uint256 tokenId, address recipient, uint128 amount0Max, uint128 amount1Max) params) returns (uint256 amount0, uint256 amount1)",
+]);
 
 export const swaprPositionManagerAbi = parseAbi([
   "function multicall(bytes[] data) payable returns (bytes[] results)",

@@ -7,7 +7,7 @@ import {
   readSwaprPositions,
 } from "@seer-pm/order-book/v4";
 import { type Execution, type TxNotifierFn, swaprGraphQLClient } from "@seer-pm/sdk";
-import { getSdk as getSwaprSdk } from "@seer-pm/sdk/subgraph/swapr";
+import { Deposit_OrderBy, getSdk as getSwaprSdk } from "@seer-pm/sdk/subgraph/swapr";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Address } from "viem";
 import { useConfig } from "wagmi";
@@ -16,15 +16,54 @@ import type { Market } from "./useMarketPools";
 
 export const SWAPR_POSITIONS_QUERY_KEY = "useSwaprPositions";
 
+export const FARMING_CENTER_DEPOSITS_QUERY_KEY = "useFarmingCenterDeposits";
+
+/** A FarmingCenter deposit as the farming subgraph indexes it; it can lag the chain by a few blocks. */
+export type FarmingCenterDeposit = { id: string; eternalFarming: string | null };
+
+const DEPOSITS_PAGE_SIZE = 1000;
+
+/** Every deposit `owner` has in the FarmingCenter for `pool`, read page by page from the farming subgraph. */
+export function useFarmingCenterDeposits(chainId: number, pool: Address | undefined, owner: Address | undefined) {
+  return useQuery<FarmingCenterDeposit[]>({
+    queryKey: [FARMING_CENTER_DEPOSITS_QUERY_KEY, chainId, pool?.toLowerCase(), owner?.toLowerCase()],
+    enabled: Boolean(pool && owner),
+    queryFn: async () => {
+      const client = swaprGraphQLClient(chainId, "algebrafarming");
+      if (!client) {
+        throw new Error("Subgraph not available");
+      }
+      const sdk = getSwaprSdk(client);
+      const all: FarmingCenterDeposit[] = [];
+      for (let skip = 0; ; skip += DEPOSITS_PAGE_SIZE) {
+        const { deposits } = await sdk.GetDeposits({
+          where: {
+            pool: pool?.toLowerCase() as Address,
+            owner: owner?.toLowerCase() as Address,
+            onFarmingCenter: true,
+          },
+          orderBy: Deposit_OrderBy.Id,
+          first: DEPOSITS_PAGE_SIZE,
+          skip,
+        });
+        all.push(...deposits.map(({ id, eternalFarming }) => ({ id, eternalFarming: eternalFarming ?? null })));
+        if (deposits.length < DEPOSITS_PAGE_SIZE) {
+          return all;
+        }
+      }
+    },
+  });
+}
+
 /**
- * The account's Swapr positions in one outcome pool: the NFTs in its wallet, plus `farmedTokenIds`,
- * positions it deposited in the FarmingCenter (which owns them while they farm).
+ * The account's Swapr positions in one outcome pool: the NFTs in its wallet, plus those of
+ * `depositedTokenIds` (its FarmingCenter deposits, from the subgraph) the center still holds for it.
  */
 export function useSwaprPositions(
   market: Market,
   account: Address | undefined,
   outcomeIndex: number,
-  farmedTokenIds: bigint[],
+  depositedTokenIds: bigint[],
 ) {
   const config = useConfig();
 
@@ -35,7 +74,7 @@ export function useSwaprPositions(
       account?.toLowerCase(),
       market.id,
       outcomeIndex,
-      farmedTokenIds.map(String),
+      depositedTokenIds.map(String),
     ],
     enabled: Boolean(account) && marketSupportsSwaprLiquidity(market),
     queryFn: () => {
@@ -45,7 +84,7 @@ export function useSwaprPositions(
         owner: account as Address,
         token0,
         token1,
-        extraTokenIds: farmedTokenIds,
+        depositedTokenIds,
       });
     },
   });
@@ -115,22 +154,28 @@ export type RemoveSwaprLiquidityParams = SwaprPositionActionParams & {
 
 function useInvalidateSwaprPositionQueries() {
   const queryClient = useQueryClient();
-  return () => {
-    queryClient.invalidateQueries({ queryKey: [SWAPR_POSITIONS_QUERY_KEY] });
-    queryClient.invalidateQueries({ queryKey: ["usePoolsDeposits"] });
-    queryClient.invalidateQueries({ queryKey: ["useMarketPools"] });
-    queryClient.invalidateQueries({ queryKey: ["useSwaprPoolState"] });
-    queryClient.invalidateQueries({ queryKey: ["useMarketHasLiquidity"] });
-    queryClient.invalidateQueries({ queryKey: ["usePoolTokensBalances"] });
-    queryClient.invalidateQueries({ queryKey: ["useTicksData"] });
-    queryClient.invalidateQueries({ queryKey: ["useTokenBalance"] });
-    queryClient.invalidateQueries({ queryKey: ["useTokenBalances"] });
-  };
+  return () =>
+    Promise.all(
+      [
+        SWAPR_POSITIONS_QUERY_KEY,
+        FARMING_CENTER_DEPOSITS_QUERY_KEY,
+        "usePoolsDeposits",
+        "useMarketPools",
+        "useSwaprPoolState",
+        "useMarketHasLiquidity",
+        "usePoolTokensBalances",
+        "useTicksData",
+        "useTokenBalance",
+        "useTokenBalances",
+      ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+    );
 }
 
 /**
  * Removes a share of a Swapr position, after any `preSteps` (a farmed position first leaves the
  * FarmingCenter). With EIP-7702 everything goes out as one batch; otherwise one transaction per step.
+ * The positions are reread when it settles, failed or not: the sequential path can fail after some
+ * steps landed, and the next attempt has to start from where the chain is, not repeat them.
  */
 export function useRemoveSwaprLiquidity(txNotifier: TxNotifierFn, supports7702: boolean) {
   const config = useConfig();
@@ -154,7 +199,7 @@ export function useRemoveSwaprLiquidity(txNotifier: TxNotifierFn, supports7702: 
         },
       );
     },
-    onSuccess: invalidate,
+    onSettled: invalidate,
   });
 }
 
@@ -164,12 +209,17 @@ export function useCollectSwaprFees(txNotifier: TxNotifierFn, supports7702: bool
 
   return useMutation({
     mutationFn: async ({ chainId, position, recipient }: SwaprPositionActionParams) => {
-      const execution = buildCollectSwaprFeesExecution({ chainId, tokenId: position.tokenId, recipient });
+      const execution = buildCollectSwaprFeesExecution({
+        chainId,
+        tokenId: position.tokenId,
+        recipient,
+        deposited: position.deposit !== null,
+      });
       return sendExecutions(config, [execution], chainId, supports7702, txNotifier, {
         txSent: "Collecting fees...",
         txSuccess: "Fees collected.",
       });
     },
-    onSuccess: invalidate,
+    onSettled: invalidate,
   });
 }

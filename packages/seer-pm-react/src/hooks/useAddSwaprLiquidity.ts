@@ -16,6 +16,7 @@ import { erc20Abi } from "viem";
 import { useConfig } from "wagmi";
 import { isUserRejection, sendExecutions } from "./sendExecutions";
 import type { Market } from "./useMarketPools";
+import { SWAPR_POSITIONS_QUERY_KEY } from "./useSwaprPositions";
 
 export function useSwaprPoolState(market: Market, outcomeIndex: number) {
   const config = useConfig();
@@ -141,6 +142,7 @@ export function useAddSwaprLiquidity(txNotifier: TxNotifierFn, supports7702 = fa
       });
       queryClient.invalidateQueries({ queryKey: ["useMarketHasLiquidity", variables.market.id] });
       queryClient.invalidateQueries({ queryKey: ["usePoolsDeposits"] });
+      queryClient.invalidateQueries({ queryKey: [SWAPR_POSITIONS_QUERY_KEY] });
       queryClient.invalidateQueries({ queryKey: ["usePoolTokensBalances", variables.market.chainId] });
       queryClient.invalidateQueries({ queryKey: ["useTicksData"] });
       queryClient.invalidateQueries({ queryKey: ["useTokenBalance"] });

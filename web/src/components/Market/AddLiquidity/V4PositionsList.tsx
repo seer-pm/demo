@@ -99,11 +99,12 @@ export function PositionRow({
   token1,
   amounts,
   canAct,
+  canCollect,
   isRemoving,
   isCollecting,
   onRemove,
   onCollect,
-  collectUnavailableNote,
+  actionsNote,
   removeNote,
   badge,
   showActions = true,
@@ -119,13 +120,15 @@ export function PositionRow({
   amounts: { amount0: bigint; amount1: bigint } | undefined;
   /** Whether the actions have what they need to build a transaction (e.g. the pool price). */
   canAct: boolean;
+  /** Whether fees can be collected, when that differs from `canAct`. */
+  canCollect?: boolean;
   isRemoving: boolean;
   isCollecting: boolean;
   /** Removes `bps / 10_000` of the position; call `onDone` once it went through. */
   onRemove: (bps: number, onDone: () => void) => void;
-  /** Omitted when fees cannot be collected on their own; `collectUnavailableNote` then says why. */
-  onCollect?: () => void;
-  collectUnavailableNote?: string;
+  onCollect: () => void;
+  /** Why the actions are unavailable when `canAct` is false for a reason other than loading. */
+  actionsNote?: string;
   /** Extra line in the remove step, e.g. the farming exit that comes first. */
   removeNote?: string;
   /** Short state shown next to the range pill, e.g. "Farming". */
@@ -262,24 +265,22 @@ export function PositionRow({
       {showActions && (
         <SwitchChainButtonWrapper chainId={market.chainId}>
           <div className="flex flex-wrap gap-2">
-            {onCollect && (
-              <button
-                type="button"
-                className={QUIET_BUTTON_CLASS}
-                disabled={!canAct || isBusy}
-                aria-label={isCollecting ? undefined : `Collect fees from ${positionName}`}
-                onClick={onCollect}
-              >
-                {isCollecting ? (
-                  <>
-                    <Spinner />
-                    Collecting…
-                  </>
-                ) : (
-                  "Collect fees"
-                )}
-              </button>
-            )}
+            <button
+              type="button"
+              className={QUIET_BUTTON_CLASS}
+              disabled={!(canCollect ?? canAct) || isBusy}
+              aria-label={isCollecting ? undefined : `Collect fees from ${positionName}`}
+              onClick={onCollect}
+            >
+              {isCollecting ? (
+                <>
+                  <Spinner />
+                  Collecting…
+                </>
+              ) : (
+                "Collect fees"
+              )}
+            </button>
             <button
               ref={removeTriggerRef}
               type="button"
@@ -296,9 +297,7 @@ export function PositionRow({
         </SwitchChainButtonWrapper>
       )}
 
-      {showActions && !onCollect && collectUnavailableNote && (
-        <p className="text-[13px] text-base-content/70">{collectUnavailableNote}</p>
-      )}
+      {showActions && actionsNote && <p className="text-[13px] text-base-content/70">{actionsNote}</p>}
 
       {showActions && isRemoveOpen && (
         <fieldset

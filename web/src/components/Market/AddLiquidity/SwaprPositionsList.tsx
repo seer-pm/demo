@@ -1,16 +1,15 @@
 import { Alert } from "@/components/Alert";
 import { useCheck7702Support } from "@/hooks/useCheck7702Support";
 import { getExitFarmingParams, getWithdrawNftParams } from "@/hooks/useFarmingCenter";
-import { SWAPR_CONFIG } from "@/lib/config";
 import { toastifyTx } from "@/lib/toastify";
-import type { SwaprPoolState } from "@seer-pm/order-book";
-import { computeSwaprPositionHeld } from "@seer-pm/order-book/v4";
-import { type PoolDeposit, usePoolsDeposits } from "@seer-pm/react";
+import { SWAPR_FARMING_CENTER_ADDRESS, type SwaprPoolState } from "@seer-pm/order-book";
+import { type SwaprPosition, computeSwaprPositionHeld } from "@seer-pm/order-book/v4";
 import {
   type EternalFarmingKey,
   type SwaprPositionPreStep,
   useCollectSwaprFees,
   useEternalFarmingKeys,
+  useFarmingCenterDeposits,
   useRemoveSwaprLiquidity,
   useSwaprPositions,
 } from "@seer-pm/react/hooks/useSwaprPositions";
@@ -21,27 +20,38 @@ import { PositionRow, type TokenDisplay } from "./V4PositionsList";
 
 type TokenWithAddress = TokenDisplay & { address: Address };
 
+type LeaveFarming = { steps: SwaprPositionPreStep[] } | { blocked: string | undefined };
+
 /**
- * Calls that bring a FarmingCenter deposit back to the owner's wallet, where the PositionManager lets
- * them change it: exit the farm (which also claims its main reward) when it is farming, then withdraw
- * the NFT. Undefined while the key of the farm it sits in is unknown (still loading, or not read).
+ * Calls that bring a deposited position back to the owner's wallet, where the PositionManager lets
+ * them change it: exit its eternal farm (claiming the rewards) when it is in one, then withdraw the
+ * NFT. Custody and the farm count come from the chain; only the farm's key comes from the subgraph.
+ * `blocked` says why the app cannot do it (undefined while the key is still loading).
  */
-function getLeaveFarmingSteps(
-  deposit: PoolDeposit,
+function getLeaveFarming(
+  position: SwaprPosition,
+  farmId: string | null | undefined,
   farmKeys: Record<string, EternalFarmingKey> | undefined,
+  farmKeysFailed: boolean,
   account: Address,
   chainId: SupportedChain,
-): SwaprPositionPreStep[] | undefined {
-  const farmingCenter = SWAPR_CONFIG[chainId]?.FARMING_CENTER;
-  if (!farmingCenter) {
-    return undefined;
+): LeaveFarming {
+  const { deposit, tokenId } = position;
+  if (!deposit) {
+    return { steps: [] };
   }
-  const tokenId = BigInt(deposit.id);
+  // Withdrawing needs the position out of every farm, and the app only exits eternal farms.
+  if (deposit.inLimitFarming) {
+    return { blocked: "This position is in a limit farm. Exit it on Swapr to remove its liquidity." };
+  }
+  const farmingCenter = SWAPR_FARMING_CENTER_ADDRESS;
   const steps: SwaprPositionPreStep[] = [];
-  if (deposit.eternalFarming) {
-    const key = farmKeys?.[deposit.eternalFarming.toLowerCase()];
+  if (deposit.numberOfFarms > 0) {
+    const key = farmId ? farmKeys?.[farmId.toLowerCase()] : undefined;
     if (!key) {
-      return undefined;
+      // The subgraph can trail the chain right after the position entered its farm.
+      const isLoadingKey = Boolean(farmId) && farmKeys === undefined && !farmKeysFailed;
+      return { blocked: isLoadingKey ? undefined : "Couldn't load this position's farm. Try again in a moment." };
     }
     steps.push({
       execution: getExitFarmingParams({ farmingCenter, ...key, tokenId, chainId, account }),
@@ -52,7 +62,7 @@ function getLeaveFarmingSteps(
     execution: getWithdrawNftParams({ farmingCenter, account, tokenId, chainId }),
     title: "Withdrawing the position from farming...",
   });
-  return steps;
+  return { steps };
 }
 
 /**
@@ -78,11 +88,15 @@ export function SwaprPositionsList({
   const supports7702 = useCheck7702Support();
   const removeLiquidity = useRemoveSwaprLiquidity(toastifyTx, supports7702);
   const collectFees = useCollectSwaprFees(toastifyTx, supports7702);
-  const pool = poolState?.pool.toLowerCase() as Address | undefined;
+  const pool = poolState?.pool;
 
-  const { data: deposits } = usePoolsDeposits(market.chainId, pool ? [pool] : [], address);
-  const farmed = (pool ? (deposits?.[pool] ?? []) : []).filter((deposit) => deposit.onFarmingCenter);
-  const farmIds = [...new Set(farmed.flatMap((deposit) => (deposit.eternalFarming ? [deposit.eternalFarming] : [])))];
+  const {
+    data: deposits = [],
+    isError: depositsFailed,
+    isFetching: isFetchingDeposits,
+    refetch: refetchDeposits,
+  } = useFarmingCenterDeposits(market.chainId, pool, address);
+  const farmIds = [...new Set(deposits.flatMap((deposit) => (deposit.eternalFarming ? [deposit.eternalFarming] : [])))];
   const { data: farmKeys, isError: farmKeysFailed } = useEternalFarmingKeys(market.chainId, farmIds);
 
   const {
@@ -95,10 +109,10 @@ export function SwaprPositionsList({
     market,
     address,
     outcomeIndex,
-    farmed.map((deposit) => BigInt(deposit.id)),
+    deposits.map((deposit) => BigInt(deposit.id)),
   );
 
-  if (!address || !poolState || !pool) {
+  if (!address || !poolState) {
     return null;
   }
 
@@ -124,8 +138,25 @@ export function SwaprPositionsList({
     );
   }
 
+  // Without the deposits list, positions in the FarmingCenter are missing, so the gap is said out loud.
+  const depositsAlert = depositsFailed && (
+    <Alert type="error" title="Couldn't load your farmed positions">
+      <div className="space-y-2">
+        <p>Positions you deposited for farming may be missing below.</p>
+        <button
+          type="button"
+          className="btn btn-sm btn-primary"
+          disabled={isFetchingDeposits}
+          onClick={() => refetchDeposits()}
+        >
+          Retry
+        </button>
+      </div>
+    </Alert>
+  );
+
   if (positions.length === 0) {
-    return null;
+    return depositsAlert || null;
   }
 
   const context = {
@@ -136,21 +167,25 @@ export function SwaprPositionsList({
     token0Decimals: token0.decimals,
     token1Decimals: token1.decimals,
   };
+  // One action at a time across rows: the pending one keeps the rows locked until the list is reread.
+  const isAnyPending = removeLiquidity.isPending || collectFees.isPending;
 
   return (
     <div className="space-y-3">
       <div className="font-semibold">Your positions</div>
+      {depositsAlert}
       {positions.map((position) => {
-        const deposit = farmed.find((d) => BigInt(d.id) === position.tokenId);
-        const leaveFarmingSteps = deposit ? getLeaveFarmingSteps(deposit, farmKeys, address, market.chainId) : [];
-        const isFarming = Boolean(deposit?.eternalFarming);
+        const farmId = deposits.find((d) => BigInt(d.id) === position.tokenId)?.eternalFarming;
+        const leave = getLeaveFarming(position, farmId, farmKeys, farmKeysFailed, address, market.chainId);
+        const leaveSteps = "steps" in leave ? leave.steps : undefined;
+        const isFarming = (position.deposit?.numberOfFarms ?? 0) > 0;
         const isThisRemoving =
           removeLiquidity.isPending && removeLiquidity.variables?.position.tokenId === position.tokenId;
         const isThisCollecting = collectFees.isPending && collectFees.variables?.position.tokenId === position.tokenId;
         const params = { ...context, position, recipient: address };
 
         let removeNote: string | undefined;
-        if (deposit && leaveFarmingSteps) {
+        if (position.deposit) {
           removeNote = `${
             isFarming
               ? "This first exits farming, claiming your rewards, and withdraws the position to your wallet."
@@ -169,28 +204,18 @@ export function SwaprPositionsList({
             token0={token0}
             token1={token1}
             amounts={computeSwaprPositionHeld(position, context)}
-            canAct={leaveFarmingSteps !== undefined}
+            canAct={leaveSteps !== undefined && !isAnyPending}
+            canCollect={!isAnyPending}
             isRemoving={isThisRemoving}
             isCollecting={isThisCollecting}
             onRemove={(bps, onDone) =>
-              leaveFarmingSteps &&
-              removeLiquidity.mutate(
-                { ...params, percentageBps: bps, preSteps: leaveFarmingSteps },
-                { onSuccess: onDone },
-              )
+              leaveSteps &&
+              removeLiquidity.mutate({ ...params, percentageBps: bps, preSteps: leaveSteps }, { onSuccess: onDone })
             }
-            onCollect={deposit ? undefined : () => collectFees.mutate(params)}
-            collectUnavailableNote={
-              !deposit
-                ? undefined
-                : leaveFarmingSteps
-                  ? "Fees of a position in farming are collected when you remove its liquidity."
-                  : farmKeysFailed
-                    ? "Couldn't load this position's farm. Try again in a moment."
-                    : undefined
-            }
+            onCollect={() => collectFees.mutate(params)}
+            actionsNote={"blocked" in leave ? leave.blocked : undefined}
             removeNote={removeNote}
-            badge={deposit ? (isFarming ? "Farming" : "In farming center") : undefined}
+            badge={position.deposit ? (isFarming ? "Farming" : "In farming center") : undefined}
           />
         );
       })}

@@ -7,7 +7,7 @@ import type { SupportedChain } from "@seer-pm/sdk";
 import type { Execution } from "@seer-pm/sdk";
 import { useMutation } from "@tanstack/react-query";
 import { sendTransaction } from "@wagmi/core";
-import { Address, TransactionReceipt, encodeFunctionData } from "viem";
+import { Address, TransactionReceipt, encodeFunctionData, zeroAddress } from "viem";
 
 interface FarmingProps {
   farmingCenter: Address;
@@ -309,13 +309,25 @@ export function getExitFarmingParams(props: ExitFarmingProps): Execution {
     args: [props.rewardToken, props.account, 0n, MAX_ETERNAL_AMOUNT],
   });
 
+  // Exiting credits both reward tokens to the account; each one is claimed on its own.
+  const claimBonusRewardData =
+    props.bonusRewardToken !== zeroAddress && props.bonusRewardToken.toLowerCase() !== props.rewardToken.toLowerCase()
+      ? [
+          encodeFunctionData({
+            abi: FARMING_CENTER_ABI,
+            functionName: "claimReward",
+            args: [props.bonusRewardToken, props.account, 0n, MAX_ETERNAL_AMOUNT],
+          }),
+        ]
+      : [];
+
   return {
     to: props.farmingCenter,
     value: 0n,
     data: encodeFunctionData({
       abi: FARMING_CENTER_ABI,
       functionName: "multicall",
-      args: [[exitFarmingData, claimMainRewardData]],
+      args: [[exitFarmingData, claimMainRewardData, ...claimBonusRewardData]],
     }),
     chainId: props.chainId,
   };

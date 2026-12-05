@@ -12,7 +12,12 @@ import { readContract, readContracts } from "@wagmi/core";
 import type { Address } from "viem";
 import { encodeFunctionData, erc20Abi } from "viem";
 import { V4_LIQUIDITY_SLIPPAGE_BPS } from "./order-book";
-import { SWAPR_POSITION_MANAGER_ADDRESS, swaprPositionManagerAbi } from "./swapr-config";
+import {
+  SWAPR_FARMING_CENTER_ADDRESS,
+  SWAPR_POSITION_MANAGER_ADDRESS,
+  swaprFarmingCenterAbi,
+  swaprPositionManagerAbi,
+} from "./swapr-config";
 import { getTickAtSqrtRatio } from "./tick-helpers";
 
 export * from "./swapr-config";
@@ -215,14 +220,17 @@ export type SwaprPosition = {
   tickLower: number;
   tickUpper: number;
   liquidity: bigint;
+  /** Set when the FarmingCenter holds the NFT for the owner; null when it is in the owner's wallet. */
+  deposit: { numberOfFarms: number; inLimitFarming: boolean } | null;
 };
 
 const MAX_UINT128 = (1n << 128n) - 1n;
 
 /**
- * The positions in the `token0`/`token1` pool among the NFTs `owner` holds, plus `extraTokenIds`
- * (positions held for the owner elsewhere, such as in the FarmingCenter). Read on-chain, so a position
- * minted a moment ago is already there. Positions with no liquidity left are skipped.
+ * The positions in the `token0`/`token1` pool that `owner` holds: the NFTs in its wallet, plus those
+ * of `depositedTokenIds` the FarmingCenter holds for it. Custody is read on-chain, so an id the
+ * farming subgraph still lists after it was withdrawn or burned is left out, and a withdrawn NFT shows
+ * as in the wallet as soon as the transaction lands. Positions with no liquidity left are skipped.
  */
 export async function readSwaprPositions(
   config: Config,
@@ -231,8 +239,8 @@ export async function readSwaprPositions(
     owner,
     token0,
     token1,
-    extraTokenIds = [],
-  }: { chainId: number; owner: Address; token0: Address; token1: Address; extraTokenIds?: bigint[] },
+    depositedTokenIds = [],
+  }: { chainId: number; owner: Address; token0: Address; token1: Address; depositedTokenIds?: bigint[] },
 ): Promise<SwaprPosition[]> {
   const balance = await readContract(config, {
     address: SWAPR_POSITION_MANAGER_ADDRESS,
@@ -251,10 +259,30 @@ export async function readSwaprPositions(
       chainId,
     })),
   });
-  const tokenIds = [...new Set([...owned, ...extraTokenIds])];
+  const ownedSet = new Set(owned);
+  const candidates = [...new Set(depositedTokenIds)].filter((tokenId) => !ownedSet.has(tokenId));
+  const deposits = await readContracts(config, {
+    allowFailure: false,
+    contracts: candidates.map((tokenId) => ({
+      address: SWAPR_FARMING_CENTER_ADDRESS,
+      abi: swaprFarmingCenterAbi,
+      functionName: "deposits" as const,
+      args: [tokenId] as const,
+      chainId,
+    })),
+  });
+  const held: { tokenId: bigint; deposit: SwaprPosition["deposit"] }[] = [
+    ...owned.map((tokenId) => ({ tokenId, deposit: null })),
+    ...candidates.flatMap((tokenId, index) => {
+      const [, numberOfFarms, inLimitFarming, depositOwner] = deposits[index];
+      return depositOwner.toLowerCase() === owner.toLowerCase()
+        ? [{ tokenId, deposit: { numberOfFarms, inLimitFarming } }]
+        : [];
+    }),
+  ];
   const details = await readContracts(config, {
     allowFailure: false,
-    contracts: tokenIds.map((tokenId) => ({
+    contracts: held.map(({ tokenId }) => ({
       address: SWAPR_POSITION_MANAGER_ADDRESS,
       abi: swaprPositionManagerAbi,
       functionName: "positions" as const,
@@ -263,11 +291,11 @@ export async function readSwaprPositions(
     })),
   });
 
-  return tokenIds.flatMap((tokenId, index) => {
+  return held.flatMap(({ tokenId, deposit }, index) => {
     const [, , positionToken0, positionToken1, tickLower, tickUpper, liquidity] = details[index];
     const samePool =
       positionToken0.toLowerCase() === token0.toLowerCase() && positionToken1.toLowerCase() === token1.toLowerCase();
-    return samePool && liquidity > 0n ? [{ tokenId, tickLower, tickUpper, liquidity }] : [];
+    return samePool && liquidity > 0n ? [{ tokenId, tickLower, tickUpper, liquidity, deposit }] : [];
   });
 }
 
@@ -355,14 +383,18 @@ export function buildRemoveSwaprPositionExecution({
   };
 }
 
-/** PositionManager `collect` of every uncollected fee of the position. Must be sent by the NFT owner. */
+/**
+ * `collect` of every uncollected fee of the position, sent by the wallet that owns it: to the
+ * PositionManager when the NFT is in that wallet, to the FarmingCenter (same call) when deposited.
+ */
 export function buildCollectSwaprFeesExecution({
   chainId,
   tokenId,
   recipient,
-}: { chainId: number; tokenId: bigint; recipient: Address }): Execution {
+  deposited,
+}: { chainId: number; tokenId: bigint; recipient: Address; deposited: boolean }): Execution {
   return {
-    to: SWAPR_POSITION_MANAGER_ADDRESS,
+    to: deposited ? SWAPR_FARMING_CENTER_ADDRESS : SWAPR_POSITION_MANAGER_ADDRESS,
     value: 0n,
     data: encodeFunctionData({
       abi: swaprPositionManagerAbi,
