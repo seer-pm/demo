@@ -5,56 +5,46 @@ import { SWAPR_CONFIG } from "@/lib/config";
 import { toastifyTx } from "@/lib/toastify";
 import type { SwaprPoolState } from "@seer-pm/order-book";
 import { computeSwaprPositionHeld } from "@seer-pm/order-book/v4";
-import { type PoolDeposit, type PoolIncentive, useMarketPools, usePoolsDeposits } from "@seer-pm/react";
+import { type PoolDeposit, usePoolsDeposits } from "@seer-pm/react";
 import {
+  type EternalFarmingKey,
   type SwaprPositionPreStep,
   useCollectSwaprFees,
+  useEternalFarmingKeys,
   useRemoveSwaprLiquidity,
   useSwaprPositions,
 } from "@seer-pm/react/hooks/useSwaprPositions";
 import type { Market, SupportedChain } from "@seer-pm/sdk";
-import type { Address, Hex } from "viem";
-import { encodeAbiParameters, keccak256 } from "viem";
+import type { Address } from "viem";
 import { useAccount } from "wagmi";
 import { PositionRow, type TokenDisplay } from "./V4PositionsList";
 
 type TokenWithAddress = TokenDisplay & { address: Address };
 
-/** Algebra's `IncentiveId.compute`: the id the farming subgraph stores as a deposit's `eternalFarming`. */
-function incentiveId(incentive: PoolIncentive, pool: Address): Hex {
-  return keccak256(
-    encodeAbiParameters(
-      [{ type: "address" }, { type: "address" }, { type: "address" }, { type: "uint256" }, { type: "uint256" }],
-      [incentive.rewardToken, incentive.bonusRewardToken, pool, incentive.startTime, incentive.endTime],
-    ),
-  );
-}
-
 /**
  * Calls that bring a FarmingCenter deposit back to the owner's wallet, where the PositionManager lets
  * them change it: exit the farm (which also claims its main reward) when it is farming, then withdraw
- * the NFT. Undefined when the farm it sits in is not one this app can exit.
+ * the NFT. Undefined while the key of the farm it sits in is unknown (still loading, or not read).
  */
 function getLeaveFarmingSteps(
   deposit: PoolDeposit,
-  incentives: PoolIncentive[],
-  pool: Address,
+  farmKeys: Record<string, EternalFarmingKey> | undefined,
   account: Address,
   chainId: SupportedChain,
 ): SwaprPositionPreStep[] | undefined {
   const farmingCenter = SWAPR_CONFIG[chainId]?.FARMING_CENTER;
-  if (!farmingCenter || deposit.limitFarming !== null) {
+  if (!farmingCenter) {
     return undefined;
   }
   const tokenId = BigInt(deposit.id);
   const steps: SwaprPositionPreStep[] = [];
-  if (deposit.eternalFarming !== null) {
-    const incentive = incentives.find((i) => incentiveId(i, pool) === deposit.eternalFarming?.toLowerCase());
-    if (!incentive) {
+  if (deposit.eternalFarming) {
+    const key = farmKeys?.[deposit.eternalFarming.toLowerCase()];
+    if (!key) {
       return undefined;
     }
     steps.push({
-      execution: getExitFarmingParams({ farmingCenter, ...incentive, pool, tokenId, chainId, account }),
+      execution: getExitFarmingParams({ farmingCenter, ...key, tokenId, chainId, account }),
       title: "Exiting farming and claiming rewards...",
     });
   }
@@ -92,8 +82,8 @@ export function SwaprPositionsList({
 
   const { data: deposits } = usePoolsDeposits(market.chainId, pool ? [pool] : [], address);
   const farmed = (pool ? (deposits?.[pool] ?? []) : []).filter((deposit) => deposit.onFarmingCenter);
-  const { data: marketPools } = useMarketPools(market);
-  const incentives = marketPools?.[outcomeIndex]?.find((p) => p.id.toLowerCase() === pool)?.incentives ?? [];
+  const farmIds = [...new Set(farmed.flatMap((deposit) => (deposit.eternalFarming ? [deposit.eternalFarming] : [])))];
+  const { data: farmKeys, isError: farmKeysFailed } = useEternalFarmingKeys(market.chainId, farmIds);
 
   const {
     data: positions = [],
@@ -152,10 +142,8 @@ export function SwaprPositionsList({
       <div className="font-semibold">Your positions</div>
       {positions.map((position) => {
         const deposit = farmed.find((d) => BigInt(d.id) === position.tokenId);
-        const leaveFarmingSteps = deposit
-          ? getLeaveFarmingSteps(deposit, incentives, pool, address, market.chainId)
-          : [];
-        const isFarming = deposit?.eternalFarming != null || deposit?.limitFarming != null;
+        const leaveFarmingSteps = deposit ? getLeaveFarmingSteps(deposit, farmKeys, address, market.chainId) : [];
+        const isFarming = Boolean(deposit?.eternalFarming);
         const isThisRemoving =
           removeLiquidity.isPending && removeLiquidity.variables?.position.tokenId === position.tokenId;
         const isThisCollecting = collectFees.isPending && collectFees.variables?.position.tokenId === position.tokenId;
@@ -197,7 +185,9 @@ export function SwaprPositionsList({
                 ? undefined
                 : leaveFarmingSteps
                   ? "Fees of a position in farming are collected when you remove its liquidity."
-                  : "This position is in a farm the app can't exit. Withdraw it on Swapr to change it."
+                  : farmKeysFailed
+                    ? "Couldn't load this position's farm. Try again in a moment."
+                    : undefined
             }
             removeNote={removeNote}
             badge={deposit ? (isFarming ? "Farming" : "In farming center") : undefined}

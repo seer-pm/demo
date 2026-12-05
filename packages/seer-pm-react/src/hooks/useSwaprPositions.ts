@@ -6,7 +6,8 @@ import {
   marketSupportsSwaprLiquidity,
   readSwaprPositions,
 } from "@seer-pm/order-book/v4";
-import type { Execution, TxNotifierFn } from "@seer-pm/sdk";
+import { type Execution, type TxNotifierFn, swaprGraphQLClient } from "@seer-pm/sdk";
+import { getSdk as getSwaprSdk } from "@seer-pm/sdk/subgraph/swapr";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Address } from "viem";
 import { useConfig } from "wagmi";
@@ -46,6 +47,48 @@ export function useSwaprPositions(
         token1,
         extraTokenIds: farmedTokenIds,
       });
+    },
+  });
+}
+
+/** The key the FarmingCenter takes to exit an eternal farm, as `exitFarming` expects it. */
+export type EternalFarmingKey = {
+  rewardToken: Address;
+  bonusRewardToken: Address;
+  pool: Address;
+  startTime: bigint;
+  endTime: bigint;
+};
+
+/**
+ * The incentive keys of the given eternal farms, by farm id (the `eternalFarming` of a deposit). Read
+ * by id rather than from the pool's incentive list, so a deposit can leave any farm it is in.
+ */
+export function useEternalFarmingKeys(chainId: number, farmIds: string[]) {
+  return useQuery<Record<string, EternalFarmingKey>>({
+    queryKey: ["useEternalFarmingKeys", chainId, farmIds],
+    enabled: farmIds.length > 0,
+    queryFn: async () => {
+      const client = swaprGraphQLClient(chainId, "algebrafarming");
+      if (!client) {
+        throw new Error("Subgraph not available");
+      }
+      const { eternalFarmings } = await getSwaprSdk(client).GetEternalFarmings({
+        where: { id_in: farmIds },
+        first: farmIds.length,
+      });
+      return Object.fromEntries(
+        eternalFarmings.map((farming) => [
+          farming.id.toLowerCase(),
+          {
+            rewardToken: farming.rewardToken as Address,
+            bonusRewardToken: farming.bonusRewardToken as Address,
+            pool: farming.pool as Address,
+            startTime: BigInt(farming.startTime),
+            endTime: BigInt(farming.endTime),
+          },
+        ]),
+      );
     },
   });
 }
