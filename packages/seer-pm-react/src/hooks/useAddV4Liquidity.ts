@@ -28,12 +28,21 @@ export interface AddV4LiquidityParams {
   maxPrice: number;
   amount0: bigint;
   amount1: bigint;
+  /** Starting price for a pool that does not exist yet. */
   initialPrice?: number;
+  /**
+   * Pool price the amounts were quoted at. The mint is built at this price so its slippage bounds
+   * hold against the quote the user accepted; without it the price is read when sending.
+   */
+  quotedSqrtPriceX96?: bigint;
 }
 
 /**
  * Adds liquidity to an outcome's V4 pool. With EIP-7702 the missing approvals, the pool
  * initialization and the mint go out as one batch; otherwise they are sent one by one.
+ *
+ * An `initialPrice` for a pool that already exists fails before anything is sent: someone created
+ * the pool after the quote, at a price the user did not choose.
  */
 export function useAddV4Liquidity(txNotifier: TxNotifierFn, supports7702 = false) {
   const config = useConfig();
@@ -41,7 +50,8 @@ export function useAddV4Liquidity(txNotifier: TxNotifierFn, supports7702 = false
 
   return useMutation({
     mutationFn: async (params: AddV4LiquidityParams) => {
-      const { market, outcomeIndex, account, minPrice, maxPrice, amount0, amount1, initialPrice } = params;
+      const { market, outcomeIndex, account, minPrice, maxPrice, amount0, amount1, initialPrice, quotedSqrtPriceX96 } =
+        params;
       const poolParams = getOrderBookPoolParams(market, outcomeIndex);
       const { poolKey, outcomeIsToken0, token0, token1 } = poolParams;
       const { tickLower, tickUpper } = probabilityRangeToTicks(minPrice, maxPrice, outcomeIsToken0);
@@ -50,11 +60,22 @@ export function useAddV4Liquidity(txNotifier: TxNotifierFn, supports7702 = false
 
       let sqrtPriceX96: bigint;
       if (poolInitialized) {
-        const state = await readV4PoolState(config, market.chainId, poolKey);
-        if (!state) {
-          throw new Error("Pool state unavailable");
+        if (initialPrice !== undefined) {
+          queryClient.invalidateQueries({ queryKey: ["useIsOrderBookPoolInitialized", market.id, outcomeIndex] });
+          queryClient.invalidateQueries({ queryKey: ["useV4PoolState", market.id, outcomeIndex] });
+          throw new Error(
+            "The pool was created since these amounts were quoted. Review the updated amounts and try again.",
+          );
         }
-        sqrtPriceX96 = state.sqrtPriceX96;
+        if (quotedSqrtPriceX96 !== undefined) {
+          sqrtPriceX96 = quotedSqrtPriceX96;
+        } else {
+          const state = await readV4PoolState(config, market.chainId, poolKey);
+          if (!state) {
+            throw new Error("Pool state unavailable");
+          }
+          sqrtPriceX96 = state.sqrtPriceX96;
+        }
       } else {
         if (initialPrice === undefined) {
           throw new Error("initialPrice is required when creating a new pool");
@@ -135,7 +156,10 @@ export function useAddV4Liquidity(txNotifier: TxNotifierFn, supports7702 = false
         queryKey: ["useV4PoolState", variables.market.id, variables.outcomeIndex],
       });
       queryClient.invalidateQueries({ queryKey: ["useMarketHasLiquidity", variables.market.id] });
+      queryClient.invalidateQueries({ queryKey: ["usePoolTokensBalances", variables.market.chainId] });
+      queryClient.invalidateQueries({ queryKey: ["useTicksData"] });
       queryClient.invalidateQueries({ queryKey: ["useTokenBalance"] });
+      queryClient.invalidateQueries({ queryKey: ["useTokenBalances"] });
     },
   });
 }

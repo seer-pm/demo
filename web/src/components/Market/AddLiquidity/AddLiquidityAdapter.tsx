@@ -1,6 +1,12 @@
+import Button from "@/components/Form/Button";
 import { useCheck7702Support } from "@/hooks/useCheck7702Support";
 import { toastifyTx } from "@/lib/toastify";
-import { getLiquidityUrl, getSwaprPoolParams, marketSupportsSwaprLiquidity } from "@seer-pm/order-book";
+import {
+  V4_TICK_SPACING,
+  getLiquidityUrl,
+  getSwaprPoolParams,
+  marketSupportsSwaprLiquidity,
+} from "@seer-pm/order-book";
 import {
   OUTCOME_TOKEN_DECIMALS,
   SWAPR_TICK_SPACING,
@@ -33,8 +39,8 @@ interface AddLiquidityAdapterProps {
 
 /**
  * In-app concentrated liquidity for an outcome pool: the Uniswap V4 order book pool on Ethereum,
- * Optimism and Base, the Swapr (Algebra) pool on Gnosis. Both price outcomes 0 to 1 on 60-tick
- * spacing, so the form and its range math are shared and only the pool reads and the mint differ.
+ * Optimism and Base, the Swapr (Algebra) pool on Gnosis. Both price outcomes 0 to 1 on a tick grid,
+ * so the form and its range math are shared; only the pool reads, the tick spacing and the mint differ.
  */
 export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideReturnButton }: AddLiquidityAdapterProps) {
   const { address } = useAccount();
@@ -50,12 +56,16 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
   const addSwaprLiquidity = useAddSwaprLiquidity(toastifyTx, supports7702);
 
   const poolParams = isSwapr ? getSwaprPoolParams(market, outcomeIndex) : v4PoolParams;
-  const isPoolStatusLoading = isSwapr ? swaprPoolState.isLoading : v4PoolStatus.isLoading;
+  const poolStatus = isSwapr ? swaprPoolState : v4PoolStatus;
+  const isPoolStatusLoading = poolStatus.isLoading;
+  // Without a successful read the pool may well exist, so it is not offered for creation.
+  const poolStatusFailed = poolStatus.isError && poolStatus.data === undefined;
   const isPoolInitialized = isSwapr
     ? swaprPoolState.data !== undefined && swaprPoolState.data !== null
     : v4PoolStatus.data;
   const poolState = isPoolInitialized ? (isSwapr ? swaprPoolState.data : v4PoolState) : undefined;
   const isSubmitting = isSwapr ? addSwaprLiquidity.isPending : addV4Liquidity.isPending;
+  const tickSpacing = isSwapr ? (swaprPoolState.data?.tickSpacing ?? SWAPR_TICK_SPACING) : V4_TICK_SPACING;
 
   const outcomeTokenAddress = market.wrappedTokens[outcomeIndex];
   const outcomeIsToken0 = poolParams?.outcomeIsToken0 ?? true;
@@ -111,7 +121,7 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
           poolSqrtPriceX96 ??
           (initialPrice === undefined
             ? undefined
-            : getStartingPoolState(initialPrice, outcomeIsToken0, SWAPR_TICK_SPACING).sqrtPriceX96);
+            : getStartingPoolState(initialPrice, outcomeIsToken0, tickSpacing).sqrtPriceX96);
         if (sqrtPriceX96 === undefined) {
           throw new Error("initialPrice is required when pool is not initialized");
         }
@@ -120,7 +130,7 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
           token0: token0Info.address,
           token1: token1Info.address,
           sqrtPriceX96,
-          ...probabilityRangeToTicks(values.minPrice, values.maxPrice, outcomeIsToken0, SWAPR_TICK_SPACING),
+          ...probabilityRangeToTicks(values.minPrice, values.maxPrice, outcomeIsToken0, tickSpacing),
           amount0,
           amount1,
           token0Decimals: token0Info.decimals,
@@ -160,6 +170,7 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
       outcomeIndex,
       isSwapr,
       outcomeIsToken0,
+      tickSpacing,
       isPoolInitialized,
       poolState?.sqrtPriceX96,
       token0Info.address,
@@ -171,6 +182,15 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
 
   if (!poolParams) {
     return null;
+  }
+
+  if (poolStatusFailed) {
+    return (
+      <div className="space-y-4 text-center">
+        <p className="text-[14px] text-error-primary">Could not load the pool status.</p>
+        <Button text="Retry" variant="secondary" type="button" onClick={() => poolStatus.refetch()} />
+      </div>
+    );
   }
 
   const handleSubmit = async (values: AddLiquidityFormValues) => {
@@ -190,13 +210,22 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
     };
 
     if (isSwapr) {
+      const sqrtPriceX96 = isPoolInitialized
+        ? poolState?.sqrtPriceX96
+        : values.initialPrice !== undefined
+          ? getStartingPoolState(values.initialPrice, outcomeIsToken0, tickSpacing).sqrtPriceX96
+          : undefined;
+      if (sqrtPriceX96 === undefined) {
+        throw new Error("Pool price unavailable");
+      }
       await addSwaprLiquidity.mutateAsync({
         ...params,
+        quote: { poolInitialized: Boolean(isPoolInitialized), sqrtPriceX96, tickSpacing },
         token0Decimals: token0Info.decimals,
         token1Decimals: token1Info.decimals,
       });
     } else {
-      await addV4Liquidity.mutateAsync(params);
+      await addV4Liquidity.mutateAsync({ ...params, quotedSqrtPriceX96: poolState?.sqrtPriceX96 });
     }
   };
 
@@ -218,7 +247,8 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
         token1={token1Info}
         outcomeIsToken0={outcomeIsToken0}
         currentPrice={currentPrice}
-        currentTick={currentTick}
+        currentSqrtPriceX96={poolState?.sqrtPriceX96}
+        tickSpacing={tickSpacing}
         isPoolInitialized={isPoolInitialized}
         isPoolStatusLoading={isPoolStatusLoading}
         poolLiquidity={poolState?.liquidity}

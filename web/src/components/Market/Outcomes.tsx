@@ -8,7 +8,12 @@ import { formatDate } from "@/lib/date";
 import { CheckCircleIcon, EtherscanIcon, QuestionIcon, RightArrow } from "@/lib/icons";
 import { paths } from "@/lib/paths";
 import { displayBalance, isUndefined } from "@/lib/utils";
-import { getLiquidityUrl, marketSupportsOrderBook, marketSupportsSwaprLiquidity } from "@seer-pm/order-book";
+import {
+  getLiquidityUrl,
+  getSwaprPoolParams,
+  marketSupportsOrderBook,
+  marketSupportsSwaprLiquidity,
+} from "@seer-pm/order-book";
 import {
   NftPosition,
   PoolInfo,
@@ -135,6 +140,9 @@ function AddLiquidityInfo({
       .map((x) => x.id),
   );
 
+  // A child outcome may also pool against the main collateral; the form only serves the outcome's own pair.
+  const swaprFormPair = marketSupportsSwaprLiquidity(market) ? getSwaprPoolParams(market, outcomeIndex) : undefined;
+
   return (
     <div>
       <Alert type="info" title="Farming Rewards">
@@ -146,6 +154,9 @@ function AddLiquidityInfo({
       <div className="space-y-[12px]">
         {pools.map((pool) => {
           const hasIncentives = pool.incentives.length > 0;
+          const isFormPool =
+            pool.dex === "UniV4" ||
+            (pool.dex === "Swapr" && pool.token0 === swaprFormPair?.token0 && pool.token1 === swaprFormPair.token1);
           const isRewardEnded = hasIncentives
             ? Number(pool.incentives[0].realEndTime) * 1000 < new Date().getTime()
             : true;
@@ -154,7 +165,7 @@ function AddLiquidityInfo({
               <div className="flex justify-between items-center">
                 <div>{poolRewardsInfo(pool)}</div>
                 <div>
-                  {pool.dex === "UniV4" || (pool.dex === "Swapr" && marketSupportsSwaprLiquidity(market)) ? (
+                  {isFormPool ? (
                     <button
                       type="button"
                       className="text-purple-primary flex items-center space-x-2"

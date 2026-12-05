@@ -7,8 +7,9 @@ import { parseAbi, zeroAddress } from "viem";
 import { gnosis } from "viem/chains";
 
 /**
- * Swapr on Gnosis runs Algebra v1: one pool per token pair with a dynamic fee and a fixed 60-tick
- * spacing, the same spacing as the V4 order book pools, so both share the probability to tick math.
+ * Swapr on Gnosis runs Algebra v1: one pool per token pair with a dynamic fee. A new pool starts at a
+ * 60-tick spacing (the V4 order book spacing too), but the factory owner can change it per pool, so
+ * an existing pool's spacing is read from the pool.
  */
 export const SWAPR_TICK_SPACING = 60;
 
@@ -26,6 +27,7 @@ const algebraFactoryAbi = parseAbi(["function poolByPair(address tokenA, address
 const algebraPoolAbi = parseAbi([
   "function globalState() view returns (uint160 price, int24 tick, uint16 fee, uint16 timepointIndex, uint8 communityFeeToken0, uint8 communityFeeToken1, bool unlocked)",
   "function liquidity() view returns (uint128)",
+  "function tickSpacing() view returns (int24)",
 ]);
 
 /** In-app Swapr liquidity covers Generic markets, whose outcomes are priced 0 to 1 in collateral. */
@@ -46,7 +48,13 @@ export function getSwaprPoolParams(market: Market, outcomeIndex: number): SwaprP
   return { token0, token1, outcomeToken, outcomeIsToken0: outcomeToken === token0 };
 }
 
-export type SwaprPoolState = { pool: Address; sqrtPriceX96: bigint; tick: number; liquidity: bigint };
+export type SwaprPoolState = {
+  pool: Address;
+  sqrtPriceX96: bigint;
+  tick: number;
+  liquidity: bigint;
+  tickSpacing: number;
+};
 
 /** On-chain state of the pair's Algebra pool, or null when the pool does not exist or has no price yet. */
 export async function readSwaprPoolState(
@@ -66,9 +74,10 @@ export async function readSwaprPoolState(
     return null;
   }
 
-  const [globalState, liquidity] = await Promise.all([
+  const [globalState, liquidity, tickSpacing] = await Promise.all([
     readContract(config, { address: pool, abi: algebraPoolAbi, functionName: "globalState", chainId }),
     readContract(config, { address: pool, abi: algebraPoolAbi, functionName: "liquidity", chainId }),
+    readContract(config, { address: pool, abi: algebraPoolAbi, functionName: "tickSpacing", chainId }),
   ]);
 
   // A deployed pool whose price is still 0 has to be initialized before a mint.
@@ -76,5 +85,5 @@ export async function readSwaprPoolState(
     return null;
   }
 
-  return { pool, sqrtPriceX96: globalState[0], tick: globalState[1], liquidity };
+  return { pool, sqrtPriceX96: globalState[0], tick: globalState[1], liquidity, tickSpacing: Number(tickSpacing) };
 }

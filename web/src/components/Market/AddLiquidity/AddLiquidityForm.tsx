@@ -5,12 +5,13 @@ import { SwitchChainButtonWrapper } from "@/components/Form/SwitchChainButtonWra
 import { displayBalance, displayNumber } from "@/lib/utils";
 import {
   clampProbability,
+  getStartingPoolState,
   probabilityRangeToTicks,
-  probabilityToTick,
   snapToNearestTickPrice,
   toDecimalPrice,
 } from "@seer-pm/order-book/v4";
 import type { SupportedChain } from "@seer-pm/sdk";
+import { getSqrtRatioAtTick } from "@seer-pm/sdk/tick-math";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatUnits, parseUnits } from "viem";
 import type { Address } from "viem";
@@ -114,7 +115,9 @@ export interface AddLiquidityFormProps {
   token1: AddLiquidityTokenInfo;
   outcomeIsToken0: boolean;
   currentPrice?: number;
-  currentTick?: number;
+  currentSqrtPriceX96?: bigint;
+  /** Tick grid of the pool; prices snap to it and position bounds are taken on it. */
+  tickSpacing: number;
   isPoolInitialized?: boolean;
   isPoolStatusLoading?: boolean;
   /** In-range liquidity of the pool; 0n means its price was set at creation and never traded. */
@@ -139,7 +142,8 @@ export function AddLiquidityForm({
   token1,
   outcomeIsToken0,
   currentPrice,
-  currentTick,
+  currentSqrtPriceX96,
+  tickSpacing,
   isPoolInitialized,
   isPoolStatusLoading,
   poolLiquidity,
@@ -271,7 +275,7 @@ export function AddLiquidityForm({
   };
 
   const handlePriceBlur = (field: "minPrice" | "maxPrice" | "initialPrice") => {
-    const snap = (value: string) => snapToNearestTickPrice(value, outcomeIsToken0);
+    const snap = (value: string) => snapToNearestTickPrice(value, outcomeIsToken0, tickSpacing);
 
     if (field === "minPrice") {
       setMinPrice((current) => snap(current));
@@ -407,9 +411,9 @@ export function AddLiquidityForm({
       return { amount0: true, amount1: true };
     }
 
-    let effectiveTick = currentTick;
+    let sqrtPriceX96 = currentSqrtPriceX96;
 
-    if (effectiveTick === undefined) {
+    if (sqrtPriceX96 === undefined) {
       if (!requiresInitialPrice || !initialPrice) {
         return { amount0: true, amount1: true };
       }
@@ -419,17 +423,19 @@ export function AddLiquidityForm({
         return { amount0: true, amount1: true };
       }
 
-      effectiveTick = probabilityToTick(price, outcomeIsToken0);
+      sqrtPriceX96 = getStartingPoolState(price, outcomeIsToken0, tickSpacing).sqrtPriceX96;
     }
 
+    // Compared as sqrt prices, like the liquidity math: a price sitting exactly on the lower bound is
+    // still inside that bound's tick, yet the position holds token0 only.
     try {
-      const { tickLower, tickUpper } = probabilityRangeToTicks(min, max, outcomeIsToken0);
+      const { tickLower, tickUpper } = probabilityRangeToTicks(min, max, outcomeIsToken0, tickSpacing);
 
-      if (effectiveTick < tickLower) {
+      if (sqrtPriceX96 <= getSqrtRatioAtTick(tickLower)) {
         return { amount0: true, amount1: false };
       }
 
-      if (effectiveTick >= tickUpper) {
+      if (sqrtPriceX96 >= getSqrtRatioAtTick(tickUpper)) {
         return { amount0: false, amount1: true };
       }
 
@@ -437,7 +443,7 @@ export function AddLiquidityForm({
     } catch {
       return { amount0: true, amount1: true };
     }
-  }, [minPrice, maxPrice, currentTick, requiresInitialPrice, initialPrice, outcomeIsToken0]);
+  }, [minPrice, maxPrice, currentSqrtPriceX96, requiresInitialPrice, initialPrice, outcomeIsToken0, tickSpacing]);
 
   useEffect(() => {
     if (!requiredTokens.amount0) {

@@ -1,7 +1,8 @@
 /**
  * Concentrated liquidity on Swapr (Algebra v1) pools on Gnosis. Algebra positions follow the
- * Uniswap V3 liquidity math, so amounts come from the v3 SDK; the fee tier passed to it only fixes
- * the 60-tick spacing and plays no part in the amounts.
+ * Uniswap V3 liquidity math, so amounts come from the v3 SDK. The SDK only needs a fee tier to know
+ * which ticks are usable: the 1-tick tier accepts every tick, and the fee plays no part in the amounts.
+ * The caller snaps the ticks to the pool's own spacing, which the pool enforces on mint.
  */
 import type { Execution } from "@seer-pm/sdk";
 import { Percent, Token } from "@uniswap/sdk-core";
@@ -36,7 +37,7 @@ function createSwaprPoolInstance({
   return new Pool(
     new Token(chainId, token0, token0Decimals),
     new Token(chainId, token1, token1Decimals),
-    FeeAmount.MEDIUM,
+    FeeAmount.LOWEST,
     sqrtPriceX96.toString(),
     "0",
     getTickAtSqrtRatio(sqrtPriceX96),

@@ -1,8 +1,6 @@
 import {
   SWAPR_POSITION_MANAGER_ADDRESS,
-  SWAPR_TICK_SPACING,
   buildAddSwaprLiquiditySteps,
-  getStartingPoolState,
   getSwaprMintAmounts,
   getSwaprPoolParams,
   marketSupportsSwaprLiquidity,
@@ -39,7 +37,12 @@ export interface AddSwaprLiquidityParams {
   maxPrice: number;
   amount0: bigint;
   amount1: bigint;
-  initialPrice?: number;
+  /**
+   * The pool as the user saw it when the amounts were quoted: whether it existed, its price (the
+   * chosen starting price for a new pool) and its tick spacing. The mint is built at this price, so
+   * its minimums bound the deposit against the quote the user accepted.
+   */
+  quote: { poolInitialized: boolean; sqrtPriceX96: bigint; tickSpacing: number };
   token0Decimals: number;
   token1Decimals: number;
 }
@@ -47,6 +50,9 @@ export interface AddSwaprLiquidityParams {
 /**
  * Mints a Swapr (Algebra) position for an outcome, creating its pool first when it does not exist.
  * With EIP-7702 the approvals and the mint go out as one batch; otherwise they are sent one by one.
+ *
+ * A pool that was created, or had its spacing changed, after the quote fails before anything is sent:
+ * the quoted amounts no longer describe what would be minted, so the form has to quote again.
  */
 export function useAddSwaprLiquidity(txNotifier: TxNotifierFn, supports7702 = false) {
   const config = useConfig();
@@ -54,20 +60,16 @@ export function useAddSwaprLiquidity(txNotifier: TxNotifierFn, supports7702 = fa
 
   return useMutation({
     mutationFn: async (params: AddSwaprLiquidityParams) => {
-      const { market, outcomeIndex, account, minPrice, maxPrice, amount0, amount1, initialPrice } = params;
+      const { market, outcomeIndex, account, minPrice, maxPrice, amount0, amount1, quote } = params;
       const chainId = market.chainId;
       const { token0, token1, outcomeIsToken0 } = getSwaprPoolParams(market, outcomeIndex);
-      const { tickLower, tickUpper } = probabilityRangeToTicks(minPrice, maxPrice, outcomeIsToken0, SWAPR_TICK_SPACING);
+      const { sqrtPriceX96, tickSpacing } = quote;
+      const { tickLower, tickUpper } = probabilityRangeToTicks(minPrice, maxPrice, outcomeIsToken0, tickSpacing);
 
       const poolState = await readSwaprPoolState(config, chainId, token0, token1);
-      let sqrtPriceX96: bigint;
-      if (poolState) {
-        sqrtPriceX96 = poolState.sqrtPriceX96;
-      } else {
-        if (initialPrice === undefined) {
-          throw new Error("initialPrice is required when creating a new pool");
-        }
-        sqrtPriceX96 = getStartingPoolState(initialPrice, outcomeIsToken0, SWAPR_TICK_SPACING).sqrtPriceX96;
+      if (Boolean(poolState) !== quote.poolInitialized || (poolState && poolState.tickSpacing !== tickSpacing)) {
+        queryClient.invalidateQueries({ queryKey: ["useSwaprPoolState", market.id, outcomeIndex] });
+        throw new Error("The pool changed since these amounts were quoted. Review the updated amounts and try again.");
       }
 
       const mint = {
@@ -106,7 +108,7 @@ export function useAddSwaprLiquidity(txNotifier: TxNotifierFn, supports7702 = fa
         }),
       );
 
-      const steps = buildAddSwaprLiquiditySteps({ approvals, initializePool: !poolState, mint });
+      const steps = buildAddSwaprLiquiditySteps({ approvals, initializePool: !quote.poolInitialized, mint });
 
       return sendExecutions(
         config,
@@ -128,7 +130,10 @@ export function useAddSwaprLiquidity(txNotifier: TxNotifierFn, supports7702 = fa
       });
       queryClient.invalidateQueries({ queryKey: ["useMarketHasLiquidity", variables.market.id] });
       queryClient.invalidateQueries({ queryKey: ["usePoolsDeposits"] });
+      queryClient.invalidateQueries({ queryKey: ["usePoolTokensBalances", variables.market.chainId] });
+      queryClient.invalidateQueries({ queryKey: ["useTicksData"] });
       queryClient.invalidateQueries({ queryKey: ["useTokenBalance"] });
+      queryClient.invalidateQueries({ queryKey: ["useTokenBalances"] });
     },
   });
 }
