@@ -123,6 +123,8 @@ export interface AddLiquidityFormProps {
   /** In-range liquidity of the pool; 0n means its price was set at creation and never traded. */
   poolLiquidity?: bigint;
   isSubmitting?: boolean;
+  /** Keeps the submit disabled, e.g. while the pool price cannot be confirmed. */
+  isSubmitBlocked?: boolean;
   missingApprovals?: AddLiquidityMissingApproval[];
   onComputeDerivedAmount: (
     values: AddLiquidityFormValues,
@@ -148,6 +150,7 @@ export function AddLiquidityForm({
   isPoolStatusLoading,
   poolLiquidity,
   isSubmitting,
+  isSubmitBlocked,
   missingApprovals = [],
   onComputeDerivedAmount,
   onSubmit,
@@ -603,7 +606,7 @@ export function AddLiquidityForm({
             type="submit"
             text={isPoolInitialized ? "Add Liquidity" : "Create Pool & Add Liquidity"}
             isLoading={isSubmitting}
-            disabled={!canSubmit}
+            disabled={!canSubmit || isSubmitBlocked}
             className="w-full"
           />
         )}

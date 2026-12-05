@@ -55,17 +55,19 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
   const poolParams = isSwapr ? getSwaprPoolParams(market, outcomeIndex) : v4PoolParams;
   const poolStatus = isSwapr ? swaprPoolState : v4PoolState;
   // Without a successful read the pool may well exist, so it is not offered for creation: a failed
-  // read shows an error, and a read not done yet (loading, or paused offline) shows as pending. Only a
-  // successful `null` means there is no pool. A failed refetch keeps its old data, but after a failed
-  // mint that data is the quote that just failed, so any read error stops the form until a retry works.
-  const poolStatusFailed = poolStatus.isError;
+  // first read shows an error, and a read not done yet (loading, or paused offline) shows as pending.
+  // Only a successful `null` means there is no pool.
+  const poolStatusFailed = poolStatus.isError && poolStatus.data === undefined;
   const isPoolStatusLoading = poolStatus.data === undefined && !poolStatusFailed;
+  // A failed refetch keeps its old data. That data may be the quote a mint just failed with, so the
+  // form stays up with what the user typed but cannot submit until a retry reads the pool again.
+  const isRefreshFailed = poolStatus.isError && poolStatus.data !== undefined;
   const poolState = poolStatus.data ?? undefined;
   const isPoolInitialized = poolState !== undefined;
-  // The submit also waits while the pool is being reread (or the read is paused offline), so it never
-  // sends a quote that a pending refresh is about to replace.
-  const isSubmitting =
-    (isSwapr ? addSwaprLiquidity.isPending : addV4Liquidity.isPending) || poolStatus.isFetching || poolStatus.isPaused;
+  // The submit also waits while the pool is being reread, so it never sends a quote that a pending
+  // refresh is about to replace; a read paused offline or failed blocks it without a spinner.
+  const isSubmitting = (isSwapr ? addSwaprLiquidity.isPending : addV4Liquidity.isPending) || poolStatus.isFetching;
+  const isSubmitBlocked = poolStatus.isPaused || isRefreshFailed;
   const tickSpacing = isSwapr ? (swaprPoolState.data?.tickSpacing ?? SWAPR_TICK_SPACING) : V4_TICK_SPACING;
 
   const outcomeTokenAddress = market.wrappedTokens[outcomeIndex];
@@ -247,6 +249,19 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
           token1={token1Info}
         />
       )}
+      {isRefreshFailed && (
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-[14px] text-error-primary">Could not refresh the pool price.</p>
+          <Button
+            text="Retry"
+            size="small"
+            variant="secondary"
+            type="button"
+            isLoading={poolStatus.isFetching}
+            onClick={() => poolStatus.refetch()}
+          />
+        </div>
+      )}
       <AddLiquidityForm
         chainId={market.chainId}
         token0={token0Info}
@@ -259,6 +274,7 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
         isPoolStatusLoading={isPoolStatusLoading}
         poolLiquidity={poolState?.liquidity}
         isSubmitting={isSubmitting}
+        isSubmitBlocked={isSubmitBlocked}
         onComputeDerivedAmount={computeDerived}
         onSubmit={handleSubmit}
         closeModal={closeModal}
