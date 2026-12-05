@@ -24,6 +24,7 @@ import { useCallback, useMemo } from "react";
 import { formatUnits, parseUnits } from "viem";
 import { useAccount } from "wagmi";
 import { AddLiquidityForm, type AddLiquidityFormValues } from "./AddLiquidityForm";
+import { SwaprPositionsList } from "./SwaprPositionsList";
 import { V4PositionsList } from "./V4PositionsList";
 
 interface AddLiquidityAdapterProps {
@@ -239,7 +240,16 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
 
   return (
     <div className="space-y-8">
-      {!isSwapr && (
+      {isSwapr ? (
+        <SwaprPositionsList
+          market={market}
+          outcomeIndex={outcomeIndex}
+          poolState={swaprPoolState.data}
+          outcomeIsToken0={outcomeIsToken0}
+          token0={token0Info}
+          token1={token1Info}
+        />
+      ) : (
         <V4PositionsList
           market={market}
           outcomeIndex={outcomeIndex}

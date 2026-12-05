@@ -30,7 +30,7 @@ export type TokenDisplay = { symbol: string; decimals: number };
 
 export type PoolState = { sqrtPriceX96: bigint; tick: number } | null | undefined;
 
-function positionRange(position: V4Position, outcomeIsToken0: boolean): { min: number; max: number } {
+function positionRange(position: PositionRowPosition, outcomeIsToken0: boolean): { min: number; max: number } {
   const a = getOutcomePriceAtTick(position.tickLower, outcomeIsToken0);
   const b = getOutcomePriceAtTick(position.tickUpper, outcomeIsToken0);
   return { min: Math.min(a, b), max: Math.max(a, b) };
@@ -79,13 +79,17 @@ function RangeBar({ min, max, current, inRange }: { min: number; max: number; cu
   );
 }
 
+/** The parts of a concentrated liquidity position the row reads, on the V4 and Swapr pools alike. */
+export type PositionRowPosition = { tokenId: bigint; tickLower: number; tickUpper: number };
+
 /**
- * One V4 position, read the way the rest of the product reads prices: the outcome range in cents,
- * the current price against it, what the position holds and whether it is earning fees. Removing
- * goes through an inline step that picks a share and previews what comes back before signing.
+ * One liquidity position, read the way the rest of the product reads prices: the outcome range in
+ * cents, the current price against it, what the position holds and whether it is earning fees.
+ * Removing goes through an inline step that picks a share and previews what comes back before
+ * signing. The DEX-specific reads and transactions come in through `amounts` and the callbacks.
  * Pass `showActions={false}` when the viewer is not the position owner.
  */
-export function V4PositionRow({
+export function PositionRow({
   market,
   outcomeIndex,
   position,
@@ -93,22 +97,41 @@ export function V4PositionRow({
   outcomeIsToken0,
   token0,
   token1,
-  account,
+  amounts,
+  canAct,
+  isRemoving,
+  isCollecting,
+  onRemove,
+  onCollect,
+  collectUnavailableNote,
+  removeNote,
+  badge,
   showActions = true,
 }: {
   market: Market;
   outcomeIndex: number;
-  position: V4Position;
+  position: PositionRowPosition;
   poolState: PoolState;
   outcomeIsToken0: boolean;
   token0: TokenDisplay;
   token1: TokenDisplay;
-  account: Address;
+  /** Tokens backing the position at the pool price; undefined while the price is unknown. */
+  amounts: { amount0: bigint; amount1: bigint } | undefined;
+  /** Whether the actions have what they need to build a transaction (e.g. the pool price). */
+  canAct: boolean;
+  isRemoving: boolean;
+  isCollecting: boolean;
+  /** Removes `bps / 10_000` of the position; call `onDone` once it went through. */
+  onRemove: (bps: number, onDone: () => void) => void;
+  /** Omitted when fees cannot be collected on their own; `collectUnavailableNote` then says why. */
+  onCollect?: () => void;
+  collectUnavailableNote?: string;
+  /** Extra line in the remove step, e.g. the farming exit that comes first. */
+  removeNote?: string;
+  /** Short state shown next to the range pill, e.g. "Farming". */
+  badge?: string;
   showActions?: boolean;
 }) {
-  const supports7702 = useCheck7702Support();
-  const removeLiquidity = useRemoveV4Liquidity(toastifyTx, supports7702);
-  const collectFees = useCollectV4Fees(toastifyTx, supports7702);
   const [isRemoveOpen, setIsRemoveOpen] = useState(false);
   const [removeBps, setRemoveBps] = useState<RemoveBps | null>(null);
   const removeTriggerRef = useRef<HTMLButtonElement>(null);
@@ -132,15 +155,8 @@ export function V4PositionRow({
   const positionName = `${outcomeLabel} ${rangeLabel} position`;
   const currentPrice = poolState ? getOutcomePriceAtTick(poolState.tick, outcomeIsToken0) : undefined;
   const inRange = poolState ? poolState.tick >= position.tickLower && poolState.tick < position.tickUpper : undefined;
-  const isBusy = removeLiquidity.isPending || collectFees.isPending;
+  const isBusy = isRemoving || isCollecting;
 
-  const amounts = poolState
-    ? computeV4PositionAmounts(position, {
-        chainId: market.chainId,
-        sqrtPriceX96: poolState.sqrtPriceX96,
-        tick: poolState.tick,
-      })
-    : undefined;
   const held = amounts && {
     outcome: outcomeIsToken0 ? amounts.amount0 : amounts.amount1,
     collateral: outcomeIsToken0 ? amounts.amount1 : amounts.amount0,
@@ -184,16 +200,6 @@ export function V4PositionRow({
         ? "Current price unavailable"
         : undefined;
 
-  const actionParams = poolState
-    ? {
-        chainId: market.chainId,
-        position,
-        sqrtPriceX96: poolState.sqrtPriceX96,
-        tick: poolState.tick,
-        recipient: account,
-      }
-    : undefined;
-
   const closeRemove = () => {
     setIsRemoveOpen(false);
     setRemoveBps(null);
@@ -219,6 +225,9 @@ export function V4PositionRow({
               >
                 {inRange ? "In range" : "Out of range"}
               </span>
+            )}
+            {badge && (
+              <span className="shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold bg-base-200">{badge}</span>
             )}
           </p>
           <p className="text-[13px] text-base-content/70 tabular-nums">
@@ -253,27 +262,29 @@ export function V4PositionRow({
       {showActions && (
         <SwitchChainButtonWrapper chainId={market.chainId}>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={QUIET_BUTTON_CLASS}
-              disabled={!actionParams || isBusy}
-              aria-label={collectFees.isPending ? undefined : `Collect fees from ${positionName}`}
-              onClick={() => actionParams && collectFees.mutate(actionParams)}
-            >
-              {collectFees.isPending ? (
-                <>
-                  <Spinner />
-                  Collecting…
-                </>
-              ) : (
-                "Collect fees"
-              )}
-            </button>
+            {onCollect && (
+              <button
+                type="button"
+                className={QUIET_BUTTON_CLASS}
+                disabled={!canAct || isBusy}
+                aria-label={isCollecting ? undefined : `Collect fees from ${positionName}`}
+                onClick={onCollect}
+              >
+                {isCollecting ? (
+                  <>
+                    <Spinner />
+                    Collecting…
+                  </>
+                ) : (
+                  "Collect fees"
+                )}
+              </button>
+            )}
             <button
               ref={removeTriggerRef}
               type="button"
               className={QUIET_BUTTON_CLASS}
-              disabled={!actionParams || isBusy}
+              disabled={!canAct || isBusy}
               aria-expanded={isRemoveOpen}
               aria-controls={isRemoveOpen ? removePanelId : undefined}
               aria-label={`Remove liquidity from ${positionName}`}
@@ -285,13 +296,17 @@ export function V4PositionRow({
         </SwitchChainButtonWrapper>
       )}
 
+      {showActions && !onCollect && collectUnavailableNote && (
+        <p className="text-[13px] text-base-content/70">{collectUnavailableNote}</p>
+      )}
+
       {showActions && isRemoveOpen && (
         <fieldset
           id={removePanelId}
           aria-labelledby={removePromptId}
           className="min-w-0 space-y-3 border border-separator-100 bg-base-200/40 px-4 py-3"
           onKeyDown={(event) => {
-            if (event.key === "Escape" && !removeLiquidity.isPending) closeRemove();
+            if (event.key === "Escape" && !isRemoving) closeRemove();
           }}
         >
           <p id={removePromptId} className="text-[15px] font-semibold">
@@ -310,7 +325,7 @@ export function V4PositionRow({
                     "btn btn-ghost btn-sm min-h-11 min-w-[4rem] px-3 border tabular-nums",
                     selected ? "border-2 border-purple-primary font-semibold" : "border-separator-100 font-normal",
                   )}
-                  disabled={removeLiquidity.isPending}
+                  disabled={isRemoving}
                   onClick={() => setRemoveBps(bps)}
                 >
                   {bps / 100}%
@@ -332,33 +347,24 @@ export function V4PositionRow({
               "The amounts can't be estimated right now."
             )}
           </p>
+          {removeNote && <p>{removeNote}</p>}
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={QUIET_BUTTON_CLASS}
-              disabled={removeLiquidity.isPending}
-              onClick={closeRemove}
-            >
+            <button type="button" className={QUIET_BUTTON_CLASS} disabled={isRemoving} onClick={closeRemove}>
               Keep position
             </button>
             <button
               type="button"
               className={PRIMARY_BUTTON_CLASS}
-              disabled={removeBps === null || !actionParams || isBusy}
+              disabled={removeBps === null || !canAct || isBusy}
               onClick={() => {
-                if (!actionParams || removeBps === null) return;
-                removeLiquidity.mutate(
-                  { ...actionParams, percentageBps: removeBps },
-                  {
-                    onSuccess: () => {
-                      setIsRemoveOpen(false);
-                      setRemoveBps(null);
-                    },
-                  },
-                );
+                if (!canAct || removeBps === null) return;
+                onRemove(removeBps, () => {
+                  setIsRemoveOpen(false);
+                  setRemoveBps(null);
+                });
               }}
             >
-              {removeLiquidity.isPending ? (
+              {isRemoving ? (
                 <>
                   <Spinner />
                   Removing…
@@ -371,6 +377,64 @@ export function V4PositionRow({
         </fieldset>
       )}
     </article>
+  );
+}
+
+/** A Uniswap V4 position row: its amounts and the remove / collect transactions through the V4 PositionManager. */
+export function V4PositionRow({
+  market,
+  position,
+  poolState,
+  account,
+  ...rowProps
+}: {
+  market: Market;
+  outcomeIndex: number;
+  position: V4Position;
+  poolState: PoolState;
+  outcomeIsToken0: boolean;
+  token0: TokenDisplay;
+  token1: TokenDisplay;
+  account: Address;
+  showActions?: boolean;
+}) {
+  const supports7702 = useCheck7702Support();
+  const removeLiquidity = useRemoveV4Liquidity(toastifyTx, supports7702);
+  const collectFees = useCollectV4Fees(toastifyTx, supports7702);
+
+  const actionParams = poolState
+    ? {
+        chainId: market.chainId,
+        position,
+        sqrtPriceX96: poolState.sqrtPriceX96,
+        tick: poolState.tick,
+        recipient: account,
+      }
+    : undefined;
+
+  return (
+    <PositionRow
+      {...rowProps}
+      market={market}
+      position={position}
+      poolState={poolState}
+      amounts={
+        poolState
+          ? computeV4PositionAmounts(position, {
+              chainId: market.chainId,
+              sqrtPriceX96: poolState.sqrtPriceX96,
+              tick: poolState.tick,
+            })
+          : undefined
+      }
+      canAct={Boolean(actionParams)}
+      isRemoving={removeLiquidity.isPending}
+      isCollecting={collectFees.isPending}
+      onRemove={(bps, onDone) =>
+        actionParams && removeLiquidity.mutate({ ...actionParams, percentageBps: bps }, { onSuccess: onDone })
+      }
+      onCollect={() => actionParams && collectFees.mutate(actionParams)}
+    />
   );
 }
 

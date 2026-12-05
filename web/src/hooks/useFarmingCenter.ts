@@ -22,7 +22,7 @@ interface FarmingProps {
 
 interface EnterFarmingProps extends FarmingProps {}
 
-interface ExitFarmingProps extends FarmingProps {
+export interface ExitFarmingProps extends FarmingProps {
   account: Address;
 }
 
@@ -34,7 +34,7 @@ interface DepositNftProps {
   chainId: SupportedChain;
 }
 
-interface WithdrawNftProps {
+export interface WithdrawNftProps {
   farmingCenter: Address;
   account: Address;
   tokenId: bigint;
@@ -286,7 +286,7 @@ async function enterFarming(props: EnterFarmingProps): Promise<TransactionReceip
   return result.receipt;
 }
 
-function getExitFarmingParams(props: ExitFarmingProps): Execution {
+export function getExitFarmingParams(props: ExitFarmingProps): Execution {
   const incentiveKey = {
     rewardToken: props.rewardToken,
     bonusRewardToken: props.bonusRewardToken,
@@ -362,7 +362,7 @@ async function depositNft(props: DepositNftProps): Promise<TransactionReceipt> {
   return result.receipt;
 }
 
-function getWithdrawNftParams(props: WithdrawNftProps): Execution {
+export function getWithdrawNftParams(props: WithdrawNftProps): Execution {
   return {
     to: props.farmingCenter,
     value: 0n,

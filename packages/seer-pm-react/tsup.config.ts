@@ -12,6 +12,7 @@ export default defineConfig({
     "src/hooks/useUserV4Positions.ts",
     "src/hooks/useManageV4Positions.ts",
     "src/hooks/useAddSwaprLiquidity.ts",
+    "src/hooks/useSwaprPositions.ts",
   ],
   format: ["cjs", "esm"],
   dts: true,

@@ -52,6 +52,11 @@
       "types": "./dist/hooks/useAddSwaprLiquidity.d.ts",
       "import": "./dist/hooks/useAddSwaprLiquidity.mjs",
       "require": "./dist/hooks/useAddSwaprLiquidity.js"
+    },
+    "./hooks/useSwaprPositions": {
+      "types": "./dist/hooks/useSwaprPositions.d.ts",
+      "import": "./dist/hooks/useSwaprPositions.mjs",
+      "require": "./dist/hooks/useSwaprPositions.js"
     }
   },
   "files": [

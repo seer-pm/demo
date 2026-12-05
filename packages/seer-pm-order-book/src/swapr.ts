@@ -7,6 +7,8 @@
 import type { Execution } from "@seer-pm/sdk";
 import { Percent, Token } from "@uniswap/sdk-core";
 import { FeeAmount, Pool, Position } from "@uniswap/v3-sdk";
+import type { Config } from "@wagmi/core";
+import { readContract, readContracts } from "@wagmi/core";
 import type { Address } from "viem";
 import { encodeFunctionData, erc20Abi } from "viem";
 import { V4_LIQUIDITY_SLIPPAGE_BPS } from "./order-book";
@@ -205,4 +207,168 @@ export function buildAddSwaprLiquiditySteps({
   });
 
   return steps;
+}
+
+/** A Swapr PositionManager NFT position in one outcome pool. */
+export type SwaprPosition = {
+  tokenId: bigint;
+  tickLower: number;
+  tickUpper: number;
+  liquidity: bigint;
+};
+
+const MAX_UINT128 = (1n << 128n) - 1n;
+
+/**
+ * The positions in the `token0`/`token1` pool among the NFTs `owner` holds, plus `extraTokenIds`
+ * (positions held for the owner elsewhere, such as in the FarmingCenter). Read on-chain, so a position
+ * minted a moment ago is already there. Positions with no liquidity left are skipped.
+ */
+export async function readSwaprPositions(
+  config: Config,
+  {
+    chainId,
+    owner,
+    token0,
+    token1,
+    extraTokenIds = [],
+  }: { chainId: number; owner: Address; token0: Address; token1: Address; extraTokenIds?: bigint[] },
+): Promise<SwaprPosition[]> {
+  const balance = await readContract(config, {
+    address: SWAPR_POSITION_MANAGER_ADDRESS,
+    abi: swaprPositionManagerAbi,
+    functionName: "balanceOf",
+    args: [owner],
+    chainId,
+  });
+  const owned = await readContracts(config, {
+    allowFailure: false,
+    contracts: Array.from({ length: Number(balance) }, (_, index) => ({
+      address: SWAPR_POSITION_MANAGER_ADDRESS,
+      abi: swaprPositionManagerAbi,
+      functionName: "tokenOfOwnerByIndex" as const,
+      args: [owner, BigInt(index)] as const,
+      chainId,
+    })),
+  });
+  const tokenIds = [...new Set([...owned, ...extraTokenIds])];
+  const details = await readContracts(config, {
+    allowFailure: false,
+    contracts: tokenIds.map((tokenId) => ({
+      address: SWAPR_POSITION_MANAGER_ADDRESS,
+      abi: swaprPositionManagerAbi,
+      functionName: "positions" as const,
+      args: [tokenId] as const,
+      chainId,
+    })),
+  });
+
+  return tokenIds.flatMap((tokenId, index) => {
+    const [, , positionToken0, positionToken1, tickLower, tickUpper, liquidity] = details[index];
+    const samePool =
+      positionToken0.toLowerCase() === token0.toLowerCase() && positionToken1.toLowerCase() === token1.toLowerCase();
+    return samePool && liquidity > 0n ? [{ tokenId, tickLower, tickUpper, liquidity }] : [];
+  });
+}
+
+type SwaprPositionContext = {
+  chainId: number;
+  token0: Address;
+  token1: Address;
+  sqrtPriceX96: bigint;
+  token0Decimals?: number;
+  token1Decimals?: number;
+};
+
+function toSdkSwaprPosition(position: SwaprPosition, liquidity: bigint, context: SwaprPositionContext): Position {
+  return new Position({
+    pool: createSwaprPoolInstance(context),
+    liquidity: liquidity.toString(),
+    tickLower: position.tickLower,
+    tickUpper: position.tickUpper,
+  });
+}
+
+/** Token amounts currently backing the position at the given pool price, fees excluded. */
+export function computeSwaprPositionHeld(position: SwaprPosition, context: SwaprPositionContext) {
+  const sdkPosition = toSdkSwaprPosition(position, position.liquidity, context);
+  return {
+    amount0: BigInt(sdkPosition.amount0.quotient.toString()),
+    amount1: BigInt(sdkPosition.amount1.quotient.toString()),
+  };
+}
+
+/**
+ * PositionManager `multicall` that removes `percentageBps / 10_000` of the position's liquidity and
+ * collects it to `recipient` with every uncollected fee, burning the NFT when removing everything.
+ * The minimums allow `slippageBps` of price movement from `sqrtPriceX96`. Must be sent by the NFT owner.
+ */
+export function buildRemoveSwaprPositionExecution({
+  position,
+  percentageBps,
+  recipient,
+  slippageBps = V4_LIQUIDITY_SLIPPAGE_BPS,
+  ...context
+}: SwaprPositionContext & {
+  position: SwaprPosition;
+  percentageBps: number;
+  recipient: Address;
+  slippageBps?: number;
+}): Execution {
+  if (percentageBps <= 0 || percentageBps > 10_000) {
+    throw new Error("percentageBps must be in (0, 10000]");
+  }
+  const full = percentageBps === 10_000;
+  const liquidity = full ? position.liquidity : (position.liquidity * BigInt(percentageBps)) / 10_000n;
+  const min = toSdkSwaprPosition(position, liquidity, context).burnAmountsWithSlippage(
+    new Percent(slippageBps, 10_000),
+  );
+  const { tokenId } = position;
+
+  const calls = [
+    encodeFunctionData({
+      abi: swaprPositionManagerAbi,
+      functionName: "decreaseLiquidity",
+      args: [
+        {
+          tokenId,
+          liquidity,
+          amount0Min: BigInt(min.amount0.toString()),
+          amount1Min: BigInt(min.amount1.toString()),
+          deadline: BigInt(Math.floor(Date.now() / 1000) + 1200),
+        },
+      ],
+    }),
+    encodeFunctionData({
+      abi: swaprPositionManagerAbi,
+      functionName: "collect",
+      args: [{ tokenId, recipient, amount0Max: MAX_UINT128, amount1Max: MAX_UINT128 }],
+    }),
+    ...(full ? [encodeFunctionData({ abi: swaprPositionManagerAbi, functionName: "burn", args: [tokenId] })] : []),
+  ];
+
+  return {
+    to: SWAPR_POSITION_MANAGER_ADDRESS,
+    value: 0n,
+    data: encodeFunctionData({ abi: swaprPositionManagerAbi, functionName: "multicall", args: [calls] }),
+    chainId: context.chainId,
+  };
+}
+
+/** PositionManager `collect` of every uncollected fee of the position. Must be sent by the NFT owner. */
+export function buildCollectSwaprFeesExecution({
+  chainId,
+  tokenId,
+  recipient,
+}: { chainId: number; tokenId: bigint; recipient: Address }): Execution {
+  return {
+    to: SWAPR_POSITION_MANAGER_ADDRESS,
+    value: 0n,
+    data: encodeFunctionData({
+      abi: swaprPositionManagerAbi,
+      functionName: "collect",
+      args: [{ tokenId, recipient, amount0Max: MAX_UINT128, amount1Max: MAX_UINT128 }],
+    }),
+    chainId,
+  };
 }
