@@ -1,0 +1,89 @@
+import type { Market } from "@seer-pm/sdk";
+import { getLiquidityPair } from "@seer-pm/sdk";
+import type { Config } from "@wagmi/core";
+import { readContract } from "@wagmi/core";
+import type { Address } from "viem";
+import { parseAbi, zeroAddress } from "viem";
+import { gnosis } from "viem/chains";
+
+/**
+ * Swapr on Gnosis runs Algebra v1: one pool per token pair with a dynamic fee. A new pool starts at a
+ * 60-tick spacing (the V4 order book spacing too), but the factory owner can change it per pool, so
+ * an existing pool's spacing is read from the pool.
+ */
+export const SWAPR_TICK_SPACING = 60;
+
+export const SWAPR_POSITION_MANAGER_ADDRESS = "0x91fd594c46d8b01e62dbdebed2401dde01817834" as Address;
+export const SWAPR_FACTORY_ADDRESS = "0xA0864cCA6E114013AB0e27cbd5B6f4c8947da766" as Address;
+
+export const swaprPositionManagerAbi = parseAbi([
+  "function multicall(bytes[] data) payable returns (bytes[] results)",
+  "function createAndInitializePoolIfNecessary(address token0, address token1, uint160 sqrtPriceX96) payable returns (address pool)",
+  "function mint((address token0, address token1, int24 tickLower, int24 tickUpper, uint256 amount0Desired, uint256 amount1Desired, uint256 amount0Min, uint256 amount1Min, address recipient, uint256 deadline) params) payable returns (uint256 tokenId, uint128 liquidity, uint256 amount0, uint256 amount1)",
+]);
+
+const algebraFactoryAbi = parseAbi(["function poolByPair(address tokenA, address tokenB) view returns (address)"]);
+
+const algebraPoolAbi = parseAbi([
+  "function globalState() view returns (uint160 price, int24 tick, uint16 fee, uint16 timepointIndex, uint8 communityFeeToken0, uint8 communityFeeToken1, bool unlocked)",
+  "function liquidity() view returns (uint128)",
+  "function tickSpacing() view returns (int24)",
+]);
+
+/** In-app Swapr liquidity covers Generic markets, whose outcomes are priced 0 to 1 in collateral. */
+export function marketSupportsSwaprLiquidity(market: Market): boolean {
+  return market.chainId === gnosis.id && market.type === "Generic";
+}
+
+export type SwaprPoolParams = {
+  token0: Address;
+  token1: Address;
+  outcomeToken: Address;
+  outcomeIsToken0: boolean;
+};
+
+export function getSwaprPoolParams(market: Market, outcomeIndex: number): SwaprPoolParams {
+  const { token0, token1 } = getLiquidityPair(market, outcomeIndex);
+  const outcomeToken = market.wrappedTokens[outcomeIndex].toLowerCase() as Address;
+  return { token0, token1, outcomeToken, outcomeIsToken0: outcomeToken === token0 };
+}
+
+export type SwaprPoolState = {
+  pool: Address;
+  sqrtPriceX96: bigint;
+  tick: number;
+  liquidity: bigint;
+  tickSpacing: number;
+};
+
+/** On-chain state of the pair's Algebra pool, or null when the pool does not exist or has no price yet. */
+export async function readSwaprPoolState(
+  config: Config,
+  chainId: number,
+  token0: Address,
+  token1: Address,
+): Promise<SwaprPoolState | null> {
+  const pool = await readContract(config, {
+    address: SWAPR_FACTORY_ADDRESS,
+    abi: algebraFactoryAbi,
+    functionName: "poolByPair",
+    args: [token0, token1],
+    chainId,
+  });
+  if (pool === zeroAddress) {
+    return null;
+  }
+
+  const [globalState, liquidity, tickSpacing] = await Promise.all([
+    readContract(config, { address: pool, abi: algebraPoolAbi, functionName: "globalState", chainId }),
+    readContract(config, { address: pool, abi: algebraPoolAbi, functionName: "liquidity", chainId }),
+    readContract(config, { address: pool, abi: algebraPoolAbi, functionName: "tickSpacing", chainId }),
+  ]);
+
+  // A deployed pool whose price is still 0 has to be initialized before a mint.
+  if (globalState[0] === 0n) {
+    return null;
+  }
+
+  return { pool, sqrtPriceX96: globalState[0], tick: globalState[1], liquidity, tickSpacing: Number(tickSpacing) };
+}
