@@ -1,6 +1,6 @@
 {
   "name": "@seer-pm/ui-kit",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Design tokens, Tailwind 4 theme and shared React components for Seer's sites",
   "license": "MIT",
   "author": "Seer",
