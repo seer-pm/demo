@@ -18,11 +18,7 @@ import {
 import { useTokenBalance, useTokensInfo } from "@seer-pm/react";
 import { useAddSwaprLiquidity, useSwaprPoolState } from "@seer-pm/react/hooks/useAddSwaprLiquidity";
 import { computeV4DerivedAmounts, useAddV4Liquidity } from "@seer-pm/react/hooks/useAddV4Liquidity";
-import {
-  useIsOrderBookPoolInitialized,
-  useOrderBookPoolParams,
-  useV4PoolState,
-} from "@seer-pm/react/hooks/useIsOrderBookPoolInitialized";
+import { useOrderBookPoolParams, useV4PoolState } from "@seer-pm/react/hooks/useIsOrderBookPoolInitialized";
 import { type Market, getActivePrimaryCollateral, getPoolExplorerUrl } from "@seer-pm/sdk";
 import { useCallback, useMemo } from "react";
 import { formatUnits, parseUnits } from "viem";
@@ -48,22 +44,21 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
   const supports7702 = useCheck7702Support();
 
   const v4PoolParams = useOrderBookPoolParams(market, outcomeIndex);
-  const v4PoolStatus = useIsOrderBookPoolInitialized(market, outcomeIndex);
-  const { data: v4PoolState } = useV4PoolState(market, outcomeIndex);
+  // One read gives both whether the pool exists (null when it does not) and its price, so a pool shown
+  // as existing always carries the price its amounts are quoted at.
+  const v4PoolState = useV4PoolState(market, outcomeIndex);
   const addV4Liquidity = useAddV4Liquidity(toastifyTx, supports7702);
 
   const swaprPoolState = useSwaprPoolState(market, outcomeIndex);
   const addSwaprLiquidity = useAddSwaprLiquidity(toastifyTx, supports7702);
 
   const poolParams = isSwapr ? getSwaprPoolParams(market, outcomeIndex) : v4PoolParams;
-  const poolStatus = isSwapr ? swaprPoolState : v4PoolStatus;
+  const poolStatus = isSwapr ? swaprPoolState : v4PoolState;
   const isPoolStatusLoading = poolStatus.isLoading;
   // Without a successful read the pool may well exist, so it is not offered for creation.
   const poolStatusFailed = poolStatus.isError && poolStatus.data === undefined;
-  const isPoolInitialized = isSwapr
-    ? swaprPoolState.data !== undefined && swaprPoolState.data !== null
-    : v4PoolStatus.data;
-  const poolState = isPoolInitialized ? (isSwapr ? swaprPoolState.data : v4PoolState) : undefined;
+  const poolState = poolStatus.data ?? undefined;
+  const isPoolInitialized = poolState !== undefined;
   const isSubmitting = isSwapr ? addSwaprLiquidity.isPending : addV4Liquidity.isPending;
   const tickSpacing = isSwapr ? (swaprPoolState.data?.tickSpacing ?? SWAPR_TICK_SPACING) : V4_TICK_SPACING;
 
@@ -189,6 +184,11 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
       <div className="space-y-4 text-center">
         <p className="text-[14px] text-error-primary">Could not load the pool status.</p>
         <Button text="Retry" variant="secondary" type="button" onClick={() => poolStatus.refetch()} />
+        {!hideReturnButton && (
+          <div>
+            <Button text="Return" variant="secondary" type="button" onClick={closeModal} />
+          </div>
+        )}
       </div>
     );
   }
@@ -220,7 +220,7 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
       }
       await addSwaprLiquidity.mutateAsync({
         ...params,
-        quote: { poolInitialized: Boolean(isPoolInitialized), sqrtPriceX96, tickSpacing },
+        quote: { poolInitialized: isPoolInitialized, sqrtPriceX96, tickSpacing },
         token0Decimals: token0Info.decimals,
         token1Decimals: token1Info.decimals,
       });
@@ -235,7 +235,7 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
         <V4PositionsList
           market={market}
           outcomeIndex={outcomeIndex}
-          poolState={isPoolInitialized ? v4PoolState : null}
+          poolState={v4PoolState.data ?? null}
           outcomeIsToken0={outcomeIsToken0}
           token0={token0Info}
           token1={token1Info}
@@ -263,7 +263,7 @@ export function AddLiquidityAdapter({ market, outcomeIndex, closeModal, hideRetu
             ? swaprPoolState.data
               ? getPoolExplorerUrl(market.chainId, swaprPoolState.data.pool)
               : undefined
-            : getLiquidityUrl(market, outcomeIndex, { isPoolInitialized: Boolean(isPoolInitialized) })
+            : getLiquidityUrl(market, outcomeIndex, { isPoolInitialized })
         }
       />
     </div>

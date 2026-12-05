@@ -557,9 +557,12 @@ export function snapToNearestTickPrice(value: string, outcomeIsToken0: boolean, 
 
   const { tick } = getNearestLimitOrderPrice(parsed, outcomeIsToken0, tickSpacing);
   const [price0, price1] = tickToPrice(tick, 18, true);
-  const price = outcomeIsToken0 ? price0 : price1;
+  const price = Number(outcomeIsToken0 ? price0 : price1);
 
-  return Number(price).toFixed(8);
+  // Rounded down so the shown value parses back to the same tick: the tick search takes the tick whose
+  // price is the first at or above the target, and a value rounded up past the tick price lands on
+  // the next tick, which at a 1-tick spacing moves the price on every blur.
+  return (Math.floor(price * 1e8) / 1e8).toFixed(8);
 }
 
 /**

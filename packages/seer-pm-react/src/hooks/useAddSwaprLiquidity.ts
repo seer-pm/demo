@@ -123,6 +123,11 @@ export function useAddSwaprLiquidity(txNotifier: TxNotifierFn, supports7702 = fa
         },
       );
     },
+    // A failed mint (often the price moving past the slippage bounds) refreshes the pool, so the form
+    // quotes again at the current price instead of retrying with the bounds that just failed.
+    onError: (_error, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["useSwaprPoolState", variables.market.id, variables.outcomeIndex] });
+    },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["useMarketPools", variables.market.id] });
       queryClient.invalidateQueries({

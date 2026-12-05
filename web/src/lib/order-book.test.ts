@@ -202,11 +202,22 @@ describe("order-book", () => {
 
   it("snapToNearestTickPrice rewrites the price as its nearest tick price", () => {
     const snapped = snapToNearestTickPrice("0.65", true);
-    expect(Number(snapped)).toBeCloseTo(getNearestLimitOrderPrice(0.65, true).nearestPrice, 8);
+    // Shown rounded down to 8 decimals, so it sits within 1e-8 below the tick price.
+    expect(Number(snapped)).toBeCloseTo(getNearestLimitOrderPrice(0.65, true).nearestPrice, 7);
     expect(snapToNearestTickPrice(snapped, true)).toBe(snapped);
     expect(snapToNearestTickPrice("", true)).toBe("");
     expect(snapToNearestTickPrice("1.5", true)).toBe("1.5");
     expect(snapToNearestTickPrice("abc", true)).toBe("abc");
+  });
+
+  it("snapToNearestTickPrice shows a price that parses back to the same tick at a 1-tick spacing", () => {
+    // 0.50 lands on tick -6931, whose price rounded to 8 decimals (0.50004092) would parse to -6930.
+    for (const outcomeIsToken0 of [true, false]) {
+      const tick = probabilityToTick(0.5, outcomeIsToken0, 1);
+      const snapped = snapToNearestTickPrice("0.50", outcomeIsToken0, 1);
+      expect(probabilityToTick(Number(snapped), outcomeIsToken0, 1)).toBe(tick);
+      expect(snapToNearestTickPrice(snapped, outcomeIsToken0, 1)).toBe(snapped);
+    }
   });
 
   it("toDecimalPrice reads a price typed without a decimal point as cents", () => {

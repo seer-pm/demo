@@ -101,12 +101,22 @@ export function getSwaprMintAmounts({
   });
   const desired = position.mintAmounts;
   const min = position.mintAmountsWithSlippage(new Percent(slippageBps, 10_000));
-  return {
+  const amounts = {
     amount0Desired: BigInt(desired.amount0.toString()),
     amount1Desired: BigInt(desired.amount1.toString()),
     amount0Min: BigInt(min.amount0.toString()),
     amount1Min: BigInt(min.amount1.toString()),
   };
+  // The minimums are the only price protection the mint has. When a slippage-sized move would carry a
+  // narrow range out of the current price, a deposited side's minimum is 0 and the price could move
+  // freely before the mint, so such a deposit is refused rather than sent unprotected.
+  if (
+    (amounts.amount0Desired > 0n && amounts.amount0Min === 0n) ||
+    (amounts.amount1Desired > 0n && amounts.amount1Min === 0n)
+  ) {
+    throw new Error("This price range is too narrow to protect the deposit against price moves. Widen the range.");
+  }
+  return amounts;
 }
 
 export type AddSwaprLiquidityStep = { execution: Execution; title: string };
