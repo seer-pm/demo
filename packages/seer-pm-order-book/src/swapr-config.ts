@@ -19,10 +19,15 @@ export const SWAPR_FACTORY_ADDRESS = "0xA0864cCA6E114013AB0e27cbd5B6f4c8947da766
 export const SWAPR_FARMING_CENTER_ADDRESS = "0xde51ddf1ae7d5bbd7bf1a0e40aaa1f6c12579106" as Address;
 
 /**
- * `deposits` has an entry (non-zero `owner`) exactly while the center holds the NFT; withdrawing
- * deletes it. `collect` lets that owner collect the fees of a deposited position.
+ * The center is itself an ERC721: each deposit mints a receipt NFT (the "L2" token) to the depositor,
+ * and whoever holds the receipt controls the deposit. `l2Nfts` maps a receipt to its position;
+ * `deposits` gives the position's farm count and limit flag. `collect` lets the receipt holder collect
+ * the fees of a deposited position.
  */
 export const swaprFarmingCenterAbi = parseAbi([
+  "function balanceOf(address owner) view returns (uint256)",
+  "function tokenOfOwnerByIndex(address owner, uint256 index) view returns (uint256)",
+  "function l2Nfts(uint256 l2TokenId) view returns (uint96 nonce, address operator, uint256 tokenId)",
   "function deposits(uint256 tokenId) view returns (uint256 L2TokenId, uint32 numberOfFarms, bool inLimitFarming, address owner)",
   "function collect((uint256 tokenId, address recipient, uint128 amount0Max, uint128 amount1Max) params) returns (uint256 amount0, uint256 amount1)",
 ]);

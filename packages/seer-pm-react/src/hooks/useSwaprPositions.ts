@@ -7,7 +7,7 @@ import {
   readSwaprPositions,
 } from "@seer-pm/order-book/v4";
 import { type Execution, type TxNotifierFn, swaprGraphQLClient } from "@seer-pm/sdk";
-import { Deposit_OrderBy, getSdk as getSwaprSdk } from "@seer-pm/sdk/subgraph/swapr";
+import { getSdk as getSwaprSdk } from "@seer-pm/sdk/subgraph/swapr";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Address } from "viem";
 import { useConfig } from "wagmi";
@@ -16,76 +16,24 @@ import type { Market } from "./useMarketPools";
 
 export const SWAPR_POSITIONS_QUERY_KEY = "useSwaprPositions";
 
-export const FARMING_CENTER_DEPOSITS_QUERY_KEY = "useFarmingCenterDeposits";
-
-/** A FarmingCenter deposit as the farming subgraph indexes it; it can lag the chain by a few blocks. */
-export type FarmingCenterDeposit = { id: string; eternalFarming: string | null };
-
-const DEPOSITS_PAGE_SIZE = 1000;
-
-/** Every deposit `owner` has in the FarmingCenter for `pool`, read page by page from the farming subgraph. */
-export function useFarmingCenterDeposits(chainId: number, pool: Address | undefined, owner: Address | undefined) {
-  return useQuery<FarmingCenterDeposit[]>({
-    queryKey: [FARMING_CENTER_DEPOSITS_QUERY_KEY, chainId, pool?.toLowerCase(), owner?.toLowerCase()],
-    enabled: Boolean(pool && owner),
-    queryFn: async () => {
-      const client = swaprGraphQLClient(chainId, "algebrafarming");
-      if (!client) {
-        throw new Error("Subgraph not available");
-      }
-      const sdk = getSwaprSdk(client);
-      const all: FarmingCenterDeposit[] = [];
-      for (let skip = 0; ; skip += DEPOSITS_PAGE_SIZE) {
-        const { deposits } = await sdk.GetDeposits({
-          where: {
-            pool: pool?.toLowerCase() as Address,
-            owner: owner?.toLowerCase() as Address,
-            onFarmingCenter: true,
-          },
-          orderBy: Deposit_OrderBy.Id,
-          first: DEPOSITS_PAGE_SIZE,
-          skip,
-        });
-        all.push(...deposits.map(({ id, eternalFarming }) => ({ id, eternalFarming: eternalFarming ?? null })));
-        if (deposits.length < DEPOSITS_PAGE_SIZE) {
-          return all;
-        }
-      }
-    },
-  });
-}
+export const SWAPR_FARM_KEYS_QUERY_KEY = "useSwaprFarmKeys";
 
 /**
- * The account's Swapr positions in one outcome pool: the NFTs in its wallet, plus those of
- * `depositedTokenIds` (its FarmingCenter deposits, from the subgraph) the center still holds for it.
+ * Key shared by every Swapr position action. Pending actions are read from the mutation cache with it,
+ * so the lock outlives the modal that started them.
  */
-export function useSwaprPositions(
-  market: Market,
-  account: Address | undefined,
-  outcomeIndex: number,
-  depositedTokenIds: bigint[],
-) {
+export const SWAPR_POSITION_ACTION_KEY = "swaprPositionAction";
+
+/** The account's Swapr positions in one outcome pool, in its wallet or deposited in the FarmingCenter. */
+export function useSwaprPositions(market: Market, account: Address | undefined, outcomeIndex: number) {
   const config = useConfig();
 
   return useQuery<SwaprPosition[]>({
-    queryKey: [
-      SWAPR_POSITIONS_QUERY_KEY,
-      market.chainId,
-      account?.toLowerCase(),
-      market.id,
-      outcomeIndex,
-      depositedTokenIds.map(String),
-    ],
+    queryKey: [SWAPR_POSITIONS_QUERY_KEY, market.chainId, account?.toLowerCase(), market.id, outcomeIndex],
     enabled: Boolean(account) && marketSupportsSwaprLiquidity(market),
     queryFn: () => {
       const { token0, token1 } = getSwaprPoolParams(market, outcomeIndex);
-      return readSwaprPositions(config, {
-        chainId: market.chainId,
-        owner: account as Address,
-        token0,
-        token1,
-        depositedTokenIds,
-      });
+      return readSwaprPositions(config, { chainId: market.chainId, owner: account as Address, token0, token1 });
     },
   });
 }
@@ -100,33 +48,47 @@ export type EternalFarmingKey = {
 };
 
 /**
- * The incentive keys of the given eternal farms, by farm id (the `eternalFarming` of a deposit). Read
- * by id rather than from the pool's incentive list, so a deposit can leave any farm it is in.
+ * The key of the eternal farm each of the given deposited positions is in, by position id, from the
+ * farming subgraph (the chain has the farm count but not which farm). A position missing from the
+ * result is one the subgraph has not indexed in a farm yet.
  */
-export function useEternalFarmingKeys(chainId: number, farmIds: string[]) {
+export function useSwaprFarmKeys(chainId: number, tokenIds: bigint[]) {
+  const ids = tokenIds.map(String);
   return useQuery<Record<string, EternalFarmingKey>>({
-    queryKey: ["useEternalFarmingKeys", chainId, farmIds],
-    enabled: farmIds.length > 0,
+    queryKey: [SWAPR_FARM_KEYS_QUERY_KEY, chainId, ids],
+    enabled: ids.length > 0,
     queryFn: async () => {
       const client = swaprGraphQLClient(chainId, "algebrafarming");
       if (!client) {
         throw new Error("Subgraph not available");
       }
-      const { eternalFarmings } = await getSwaprSdk(client).GetEternalFarmings({
-        where: { id_in: farmIds },
-        first: farmIds.length,
-      });
+      const sdk = getSwaprSdk(client);
+      const { deposits } = await sdk.GetDeposits({ where: { id_in: ids }, first: ids.length });
+      const farmIds = [
+        ...new Set(deposits.flatMap((deposit) => (deposit.eternalFarming ? [deposit.eternalFarming] : []))),
+      ];
+      if (farmIds.length === 0) {
+        return {};
+      }
+      const { eternalFarmings } = await sdk.GetEternalFarmings({ where: { id_in: farmIds }, first: farmIds.length });
       return Object.fromEntries(
-        eternalFarmings.map((farming) => [
-          farming.id.toLowerCase(),
-          {
-            rewardToken: farming.rewardToken as Address,
-            bonusRewardToken: farming.bonusRewardToken as Address,
-            pool: farming.pool as Address,
-            startTime: BigInt(farming.startTime),
-            endTime: BigInt(farming.endTime),
-          },
-        ]),
+        deposits.flatMap((deposit) => {
+          const farming = eternalFarmings.find((f) => f.id.toLowerCase() === deposit.eternalFarming?.toLowerCase());
+          return farming
+            ? [
+                [
+                  deposit.id,
+                  {
+                    rewardToken: farming.rewardToken as Address,
+                    bonusRewardToken: farming.bonusRewardToken as Address,
+                    pool: farming.pool as Address,
+                    startTime: BigInt(farming.startTime),
+                    endTime: BigInt(farming.endTime),
+                  },
+                ],
+              ]
+            : [];
+        }),
       );
     },
   });
@@ -158,7 +120,7 @@ function useInvalidateSwaprPositionQueries() {
     Promise.all(
       [
         SWAPR_POSITIONS_QUERY_KEY,
-        FARMING_CENTER_DEPOSITS_QUERY_KEY,
+        SWAPR_FARM_KEYS_QUERY_KEY,
         "usePoolsDeposits",
         "useMarketPools",
         "useSwaprPoolState",
@@ -182,6 +144,7 @@ export function useRemoveSwaprLiquidity(txNotifier: TxNotifierFn, supports7702: 
   const invalidate = useInvalidateSwaprPositionQueries();
 
   return useMutation({
+    mutationKey: [SWAPR_POSITION_ACTION_KEY, "remove"],
     mutationFn: async ({ preSteps = [], ...params }: RemoveSwaprLiquidityParams) => {
       const full = params.percentageBps === 10_000;
       const removeTitle = full ? "Removing liquidity..." : `Removing ${params.percentageBps / 100}% of the position...`;
@@ -208,6 +171,7 @@ export function useCollectSwaprFees(txNotifier: TxNotifierFn, supports7702: bool
   const invalidate = useInvalidateSwaprPositionQueries();
 
   return useMutation({
+    mutationKey: [SWAPR_POSITION_ACTION_KEY, "collect"],
     mutationFn: async ({ chainId, position, recipient }: SwaprPositionActionParams) => {
       const execution = buildCollectSwaprFeesExecution({
         chainId,

@@ -9,7 +9,7 @@ import { useCollectV4Fees, useRemoveV4Liquidity } from "@seer-pm/react/hooks/use
 import { useUserV4Positions } from "@seer-pm/react/hooks/useUserV4Positions";
 import type { Market } from "@seer-pm/sdk";
 import clsx from "clsx";
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { Address } from "viem";
 import { useAccount } from "wagmi";
 
@@ -128,7 +128,7 @@ export function PositionRow({
   onRemove: (bps: number, onDone: () => void) => void;
   onCollect: () => void;
   /** Why the actions are unavailable when `canAct` is false for a reason other than loading. */
-  actionsNote?: string;
+  actionsNote?: ReactNode;
   /** Extra line in the remove step, e.g. the farming exit that comes first. */
   removeNote?: string;
   /** Short state shown next to the range pill, e.g. "Farming". */
@@ -297,7 +297,7 @@ export function PositionRow({
         </SwitchChainButtonWrapper>
       )}
 
-      {showActions && actionsNote && <p className="text-[13px] text-base-content/70">{actionsNote}</p>}
+      {showActions && actionsNote && <div className="text-[13px] text-base-content/70">{actionsNote}</div>}
 
       {showActions && isRemoveOpen && (
         <fieldset

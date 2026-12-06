@@ -8,7 +8,7 @@ import type { Execution } from "@seer-pm/sdk";
 import { Percent, Token } from "@uniswap/sdk-core";
 import { FeeAmount, Pool, Position } from "@uniswap/v3-sdk";
 import type { Config } from "@wagmi/core";
-import { readContract, readContracts } from "@wagmi/core";
+import { getBlockNumber, readContracts } from "@wagmi/core";
 import type { Address } from "viem";
 import { encodeFunctionData, erc20Abi } from "viem";
 import { V4_LIQUIDITY_SLIPPAGE_BPS } from "./order-book";
@@ -220,50 +220,77 @@ export type SwaprPosition = {
   tickLower: number;
   tickUpper: number;
   liquidity: bigint;
-  /** Set when the FarmingCenter holds the NFT for the owner; null when it is in the owner's wallet. */
+  /** Set when the FarmingCenter holds the NFT for the owner (who holds its receipt); null when in the wallet. */
   deposit: { numberOfFarms: number; inLimitFarming: boolean } | null;
 };
 
 const MAX_UINT128 = (1n << 128n) - 1n;
 
 /**
- * The positions in the `token0`/`token1` pool that `owner` holds: the NFTs in its wallet, plus those
- * of `depositedTokenIds` the FarmingCenter holds for it. Custody is read on-chain, so an id the
- * farming subgraph still lists after it was withdrawn or burned is left out, and a withdrawn NFT shows
- * as in the wallet as soon as the transaction lands. Positions with no liquidity left are skipped.
+ * The positions in the `token0`/`token1` pool that `owner` holds: the NFTs in its wallet, plus the
+ * ones it deposited in the FarmingCenter, found through the center's receipt NFTs it holds. Custody is
+ * read on-chain, all at one block, so a position withdrawn, burned or moved between the reads cannot
+ * hide or mislabel the others. Positions with no liquidity left are skipped.
  */
 export async function readSwaprPositions(
   config: Config,
-  {
-    chainId,
-    owner,
-    token0,
-    token1,
-    depositedTokenIds = [],
-  }: { chainId: number; owner: Address; token0: Address; token1: Address; depositedTokenIds?: bigint[] },
+  { chainId, owner, token0, token1 }: { chainId: number; owner: Address; token0: Address; token1: Address },
 ): Promise<SwaprPosition[]> {
-  const balance = await readContract(config, {
-    address: SWAPR_POSITION_MANAGER_ADDRESS,
-    abi: swaprPositionManagerAbi,
-    functionName: "balanceOf",
-    args: [owner],
-    chainId,
-  });
-  const owned = await readContracts(config, {
+  const blockNumber = await getBlockNumber(config, { chainId });
+  const [walletBalance, receiptBalance] = await readContracts(config, {
     allowFailure: false,
-    contracts: Array.from({ length: Number(balance) }, (_, index) => ({
-      address: SWAPR_POSITION_MANAGER_ADDRESS,
-      abi: swaprPositionManagerAbi,
-      functionName: "tokenOfOwnerByIndex" as const,
-      args: [owner, BigInt(index)] as const,
-      chainId,
-    })),
+    blockNumber,
+    contracts: [
+      {
+        address: SWAPR_POSITION_MANAGER_ADDRESS,
+        abi: swaprPositionManagerAbi,
+        functionName: "balanceOf",
+        args: [owner],
+        chainId,
+      },
+      {
+        address: SWAPR_FARMING_CENTER_ADDRESS,
+        abi: swaprFarmingCenterAbi,
+        functionName: "balanceOf",
+        args: [owner],
+        chainId,
+      },
+    ],
   });
-  const ownedSet = new Set(owned);
-  const candidates = [...new Set(depositedTokenIds)].filter((tokenId) => !ownedSet.has(tokenId));
-  const deposits = await readContracts(config, {
+  // Both contracts are ERC721Enumerable, so one `tokenOfOwnerByIndex` fragment reads either.
+  const enumerate = (address: Address, count: bigint) =>
+    readContracts(config, {
+      allowFailure: false,
+      blockNumber,
+      contracts: Array.from({ length: Number(count) }, (_, index) => ({
+        address,
+        abi: swaprPositionManagerAbi,
+        functionName: "tokenOfOwnerByIndex" as const,
+        args: [owner, BigInt(index)] as const,
+        chainId,
+      })),
+    });
+  const [owned, receipts] = await Promise.all([
+    enumerate(SWAPR_POSITION_MANAGER_ADDRESS, walletBalance),
+    enumerate(SWAPR_FARMING_CENTER_ADDRESS, receiptBalance),
+  ]);
+  const deposited = (
+    await readContracts(config, {
+      allowFailure: false,
+      blockNumber,
+      contracts: receipts.map((receipt) => ({
+        address: SWAPR_FARMING_CENTER_ADDRESS,
+        abi: swaprFarmingCenterAbi,
+        functionName: "l2Nfts" as const,
+        args: [receipt] as const,
+        chainId,
+      })),
+    })
+  ).map(([, , tokenId]) => tokenId);
+  const depositDetails = await readContracts(config, {
     allowFailure: false,
-    contracts: candidates.map((tokenId) => ({
+    blockNumber,
+    contracts: deposited.map((tokenId) => ({
       address: SWAPR_FARMING_CENTER_ADDRESS,
       abi: swaprFarmingCenterAbi,
       functionName: "deposits" as const,
@@ -273,15 +300,14 @@ export async function readSwaprPositions(
   });
   const held: { tokenId: bigint; deposit: SwaprPosition["deposit"] }[] = [
     ...owned.map((tokenId) => ({ tokenId, deposit: null })),
-    ...candidates.flatMap((tokenId, index) => {
-      const [, numberOfFarms, inLimitFarming, depositOwner] = deposits[index];
-      return depositOwner.toLowerCase() === owner.toLowerCase()
-        ? [{ tokenId, deposit: { numberOfFarms, inLimitFarming } }]
-        : [];
+    ...deposited.map((tokenId, index) => {
+      const [, numberOfFarms, inLimitFarming] = depositDetails[index];
+      return { tokenId, deposit: { numberOfFarms, inLimitFarming } };
     }),
   ];
   const details = await readContracts(config, {
     allowFailure: false,
+    blockNumber,
     contracts: held.map(({ tokenId }) => ({
       address: SWAPR_POSITION_MANAGER_ADDRESS,
       abi: swaprPositionManagerAbi,

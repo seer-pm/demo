@@ -401,11 +401,22 @@ async function withdrawNft(props: WithdrawNftProps): Promise<TransactionReceipt>
   return result.receipt;
 }
 
+/**
+ * Every read of who holds a position and which farm it is in, including the liquidity modal's. The
+ * keys are spelled out because this file renders on the server, and importing them from
+ * `useSwaprPositions` would bring `@seer-pm/order-book/v4` (Uniswap SDK) into SSR.
+ */
+function invalidateFarmingQueries() {
+  for (const key of ["usePoolsDeposits", "useSwaprPositions", "useSwaprFarmKeys"]) {
+    queryClient.invalidateQueries({ queryKey: [key] });
+  }
+}
+
 export const useEnterFarming = () => {
   return useMutation({
     mutationFn: enterFarming,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["usePoolsDeposits"] });
+      invalidateFarmingQueries();
     },
   });
 };
@@ -414,7 +425,7 @@ export const useExitFarming = () => {
   return useMutation({
     mutationFn: exitFarming,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["usePoolsDeposits"] });
+      invalidateFarmingQueries();
     },
   });
 };
@@ -423,7 +434,7 @@ export const useDepositNft = () => {
   return useMutation({
     mutationFn: depositNft,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["usePoolsDeposits"] });
+      invalidateFarmingQueries();
     },
   });
 };
@@ -432,7 +443,7 @@ export const useWithdrawNft = () => {
   return useMutation({
     mutationFn: withdrawNft,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["usePoolsDeposits"] });
+      invalidateFarmingQueries();
     },
   });
 };
@@ -563,7 +574,7 @@ export const useFarmPosition7702 = (
         return result.receipt;
       },
       onSuccess: async () => {
-        queryClient.invalidateQueries({ queryKey: ["usePoolsDeposits"] });
+        invalidateFarmingQueries();
         onSuccess?.();
       },
     }),
