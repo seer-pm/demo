@@ -415,7 +415,7 @@ function invalidateFarmingQueries() {
 export const useEnterFarming = () => {
   return useMutation({
     mutationFn: enterFarming,
-    onSuccess: () => {
+    onSettled: () => {
       invalidateFarmingQueries();
     },
   });
@@ -424,7 +424,7 @@ export const useEnterFarming = () => {
 export const useExitFarming = () => {
   return useMutation({
     mutationFn: exitFarming,
-    onSuccess: () => {
+    onSettled: () => {
       invalidateFarmingQueries();
     },
   });
@@ -433,7 +433,7 @@ export const useExitFarming = () => {
 export const useDepositNft = () => {
   return useMutation({
     mutationFn: depositNft,
-    onSuccess: () => {
+    onSettled: () => {
       invalidateFarmingQueries();
     },
   });
@@ -442,7 +442,7 @@ export const useDepositNft = () => {
 export const useWithdrawNft = () => {
   return useMutation({
     mutationFn: withdrawNft,
-    onSuccess: () => {
+    onSettled: () => {
       invalidateFarmingQueries();
     },
   });
@@ -573,8 +573,12 @@ export const useFarmPosition7702 = (
 
         return result.receipt;
       },
-      onSuccess: async () => {
+      // A batch that fails after some calls landed (a wallet that does not run it atomically) still
+      // changed custody or the farm count, so the reads refresh whatever the outcome.
+      onSettled: () => {
         invalidateFarmingQueries();
+      },
+      onSuccess: async () => {
         onSuccess?.();
       },
     }),

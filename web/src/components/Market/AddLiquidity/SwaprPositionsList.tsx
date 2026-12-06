@@ -46,7 +46,9 @@ function getLeaveFarming(
   const farmingCenter = SWAPR_FARMING_CENTER_ADDRESS;
   const steps: SwaprPositionPreStep[] = [];
   if (deposit.numberOfFarms > 0) {
-    const key = farmKeys.data?.[tokenId.toString()];
+    // A failed refresh keeps the previous key, which may belong to a farm the position has left, so
+    // it is not trusted until a read succeeds again.
+    const key = farmKeys.isError ? undefined : farmKeys.data?.[tokenId.toString()];
     if (!key) {
       if (farmKeys.data === undefined && !farmKeys.isError) {
         return { loading: true };
@@ -146,9 +148,18 @@ export function SwaprPositionsList({
     token0Decimals: token0.decimals,
     token1Decimals: token1.decimals,
   };
-  const isAnyPending = pendingActions.length > 0;
+  // Only actions on this wallet's positions in this pool lock it.
+  const sameAddress = (a: Address | undefined, b: Address) => a?.toLowerCase() === b.toLowerCase();
+  const poolActions = pendingActions.filter(
+    (v) =>
+      v?.chainId === market.chainId &&
+      sameAddress(v.recipient, address) &&
+      sameAddress(v.token0, token0.address) &&
+      sameAddress(v.token1, token1.address),
+  );
+  const isAnyPending = poolActions.length > 0;
   const isPending = (tokenId: bigint, remove: boolean) =>
-    pendingActions.some((v) => v?.position?.tokenId === tokenId && (v.percentageBps !== undefined) === remove);
+    poolActions.some((v) => v?.position?.tokenId === tokenId && (v.percentageBps !== undefined) === remove);
   const retryFarm = () => {
     refetch();
     farmKeys.refetch();

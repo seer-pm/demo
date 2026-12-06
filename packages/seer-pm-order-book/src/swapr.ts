@@ -236,7 +236,8 @@ export async function readSwaprPositions(
   config: Config,
   { chainId, owner, token0, token1 }: { chainId: number; owner: Address; token0: Address; token1: Address },
 ): Promise<SwaprPosition[]> {
-  const blockNumber = await getBlockNumber(config, { chainId });
+  // Uncached: a reread right after a transaction has to see the block that includes it.
+  const blockNumber = await getBlockNumber(config, { chainId, cacheTime: 0 });
   const [walletBalance, receiptBalance] = await readContracts(config, {
     allowFailure: false,
     blockNumber,
