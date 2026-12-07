@@ -51,9 +51,63 @@ const config: HardhatUserConfig = {
         },
       },
       {
+        version: "0.8.26",
+        settings: {
+          optimizer: {
+            enabled: true,
+            runs: 200,
+          },
+          viaIR: true,
+          evmVersion: "cancun",
+        },
+      },
+      {
         version: "0.8.28",
+        settings: {
+          optimizer: {
+            enabled: true,
+            runs: 200,
+          },
+          viaIR: true,
+          evmVersion: "cancun",
+        },
       },
     ],
+    overrides: {
+      "@openzeppelin/uniswap-hooks/src/general/LimitOrderHook.sol": {
+        version: "0.8.26",
+        settings: {
+          optimizer: {
+            enabled: true,
+            runs: 1,
+          },
+          viaIR: true,
+          evmVersion: "cancun",
+        },
+      },
+      "@openzeppelin/uniswap-hooks/src/base/BaseHook.sol": {
+        version: "0.8.26",
+        settings: {
+          optimizer: {
+            enabled: true,
+            runs: 1,
+          },
+          viaIR: true,
+          evmVersion: "cancun",
+        },
+      },
+      "@openzeppelin/uniswap-hooks/src/utils/CurrencySettler.sol": {
+        version: "0.8.26",
+        settings: {
+          optimizer: {
+            enabled: true,
+            runs: 1,
+          },
+          viaIR: true,
+          evmVersion: "cancun",
+        },
+      },
+    },
   },
   networks: {
     hardhat: {

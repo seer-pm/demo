@@ -7,6 +7,7 @@ import {
   waitForCallsStatus,
   waitForTransactionReceipt,
 } from "@wagmi/core";
+import type { ReactNode } from "react";
 import { Theme, ToastOptions, ToastPosition, toast } from "react-toastify";
 import {
   TransactionNotFoundError,
@@ -34,31 +35,31 @@ type ToastifyConfig = TxNotificationConfig & {
 
 interface ToastContentType {
   title: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   options?: ToastOptions;
 }
 
-function toastContent(title: string, subtitle: string) {
+function toastContent(title: string, subtitle?: ReactNode) {
   return (
     <>
       <div className="text-[16px] font-semibold">{title}</div>
-      {subtitle && <div className="text-[14px] font-normal">{subtitle}</div>}
+      {subtitle ? <div className="text-[14px] font-normal">{subtitle}</div> : null}
     </>
   );
 }
 
-export function toastInfo({ title, subtitle = "", options }: ToastContentType) {
+export function toastInfo({ title, subtitle, options }: ToastContentType) {
   toast.info(toastContent(title, subtitle), { ...{ ...DEFAULT_TOAST_OPTIONS, ...options }, icon: <LoadingIcon /> });
 }
 
-export function toastSuccess({ title, subtitle = "", options }: ToastContentType) {
+export function toastSuccess({ title, subtitle, options }: ToastContentType) {
   toast.success(toastContent(title, subtitle), {
     ...{ ...DEFAULT_TOAST_OPTIONS, ...options },
     icon: <CheckCircleIcon width={32} height={32} />,
   });
 }
 
-export function toastError({ title, subtitle = "", options }: ToastContentType) {
+export function toastError({ title, subtitle, options }: ToastContentType) {
   toast.error(toastContent(title, subtitle), {
     ...{ ...DEFAULT_TOAST_OPTIONS, ...options },
     icon: <CloseCircleIcon />,
@@ -104,15 +105,21 @@ export const toastifyTx: TxNotifierFn = async (contractWrite, config) => {
         timeout: 20000, //20 seconds timeout, then we poll manually
       });
     } else {
-      const { receipts = [] } = await waitForCallsStatus(wagmiConfig, {
+      const { status, receipts = [] } = await waitForCallsStatus(wagmiConfig, {
         id: result.id,
       });
 
-      if (!receipts.length || !receipts[0].transactionHash) {
+      // A wallet that does not run the batch atomically reports a partial failure as `failure` with
+      // receipts that succeeded alongside the reverted one, so no single receipt speaks for the batch.
+      if (status !== "success" || receipts.some((r) => r.status === "reverted")) {
+        throw Object.assign(new Error("Transaction batch failed"), { shortMessage: "Transaction batch failed" });
+      }
+
+      if (!receipts.length || !receipts[receipts.length - 1].transactionHash) {
         throw new Error("No transaction hash found in call results");
       }
 
-      hash = receipts[0].transactionHash;
+      hash = receipts[receipts.length - 1].transactionHash;
 
       receipt = await waitForTransactionReceipt(wagmiConfig, {
         hash,
@@ -138,6 +145,17 @@ export const toastifyTx: TxNotifierFn = async (contractWrite, config) => {
         error instanceof TransactionReceiptNotFoundError)
     ) {
       const newReceipt = await pollForTransactionReceipt(hash);
+      // A mined receipt can still be a revert; only `success` counts, as in the wagmi wait above.
+      if (newReceipt?.status === "reverted") {
+        // `shortMessage` marks it as already toasted for forms that show their own errors.
+        const revertError = Object.assign(new Error("Transaction reverted"), { shortMessage: "Transaction reverted" });
+        toastError({
+          title: getErrorMessage(revertError),
+          subtitle: toastConfig?.txSent?.subtitle,
+          options: toastConfig?.options,
+        });
+        return { status: false, error: revertError };
+      }
       if (newReceipt) {
         toastSuccess({
           title: toastConfig?.txSuccess?.title || "Transaction sent!",
