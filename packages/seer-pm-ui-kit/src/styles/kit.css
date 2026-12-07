@@ -1,0 +1,11 @@
+/* Kit additions the winner did not need. Loaded in the `components` layer after the winner's CSS. */
+
+/* A wider sheet, for forms and confirmations */
+@media (min-width: 768px) {
+  .ef-sheet.ef-sheet--wide { width: 640px; margin-left: -320px; }
+}
+.ef-sheet-desc { margin: calc(-1 * var(--space-3)) 0 var(--space-4); color: var(--text-2); font-size: var(--fs-sm); }
+/* The page behind an open sheet does not scroll */
+html.ef-sheet-lock { overflow: hidden; }
+/* The wallet slot in the top bar keeps the app's own control in the flex row */
+.sa-wallet-slot { display: contents; }

@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "./cn";
-import { Icon } from "./Icon";
-import { iconButton } from "./theme";
+import { EfIcon } from "./Icon";
 
 export type SheetProps = {
   open: boolean;
@@ -19,9 +19,13 @@ export type SheetProps = {
   children: ReactNode;
 };
 
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+const CLOSE_MS = 350;
+
 /**
- * Modal panel: a bottom sheet on phones, a floating panel near the bottom of the screen from 768px.
- * A native <dialog> in the top layer, so focus stays inside and the page behind is inert.
+ * Modal panel, the winner's sheet (ef-sheet + t-panel-slide over an ef-scrim): a bottom sheet on
+ * phones, a floating panel near the bottom of the screen from 768px. Escape and the scrim close it,
+ * focus stays inside while it is open and returns to the trigger after.
  */
 export function Sheet({
   open,
@@ -34,69 +38,84 @@ export function Sheet({
   className,
   children,
 }: SheetProps) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descriptionId = useId();
-
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) {
-      d.showModal();
-      // The panel itself takes focus, so the close button does not show a focus ring on open
-      d.focus();
-    }
-    if (!open && d.open) d.close();
-  }, [open]);
-
-  // Unmounting while open leaves no open dialog behind
-  useEffect(() => () => ref.current?.close(), []);
-
-  const dismiss = () => {
+  // mounted: in the DOM; shown: data-open, one frame later so the slide runs
+  const [mounted, setMounted] = useState(open);
+  const [shown, setShown] = useState(false);
+  const dismissRef = useRef(() => {});
+  dismissRef.current = () => {
     if (dismissible) onClose();
   };
 
-  return (
-    <dialog
-      ref={ref}
-      tabIndex={-1}
-      aria-labelledby={titleId}
-      aria-describedby={description ? descriptionId : undefined}
-      onCancel={(e) => {
-        e.preventDefault();
-        dismiss();
-      }}
-      // The dialog has no padding, so only the scrim around the panel is the dialog itself
-      onClick={(e) => e.target === e.currentTarget && dismiss()}
-      className={cn(
-        "fixed inset-x-0 top-auto bottom-0 m-0 outline-none max-h-[88dvh] w-full max-w-none overflow-auto overscroll-contain rounded-t-panel bg-overlay text-fg shadow-overlay",
-        "md:inset-x-auto md:bottom-6 md:left-1/2 md:-translate-x-1/2 md:rounded-panel",
-        size === "wide" ? "md:w-[640px]" : "md:w-[440px]",
-        "backdrop:bg-[var(--scrim)]",
-        "opacity-0 transition-[opacity,translate,display,overlay] transition-discrete duration-300 ease-[var(--ease-smooth-out)] open:opacity-100 starting:open:translate-y-6 starting:open:opacity-0 motion-reduce:transition-none",
-        className,
-      )}
-    >
-      <div className="px-4 pt-2 pb-[calc(16px+env(safe-area-inset-bottom))] md:px-6 md:pb-6">
-        <span aria-hidden className="mx-auto mb-3 block h-1 w-9 rounded-full bg-surface-3" />
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div className="min-w-0 pt-2.5">
-            <h2 id={titleId} className="text-body font-medium tracking-normal">
-              {title}
-            </h2>
-            {description && (
-              <p id={descriptionId} className="mt-1 text-caption text-fg-2">
-                {description}
-              </p>
-            )}
-          </div>
-          <button type="button" aria-label={closeLabel} onClick={dismiss} disabled={!dismissible} className={cn(iconButton, "-mr-2 disabled:opacity-40")}>
-            <Icon name="x" size={20} />
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      const back = document.activeElement as HTMLElement | null;
+      const raf = requestAnimationFrame(() => setShown(true));
+      const t = setTimeout(() => (ref.current?.querySelector<HTMLElement>(FOCUSABLE) ?? ref.current)?.focus(), 30);
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          dismissRef.current();
+          return;
+        }
+        if (e.key !== "Tab" || !ref.current) return;
+        const f = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((x) => x.offsetParent !== null);
+        if (!f.length) return;
+        const first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      };
+      document.addEventListener("keydown", onKey);
+      document.documentElement.classList.add("ef-sheet-lock");
+      return () => {
+        cancelAnimationFrame(raf);
+        clearTimeout(t);
+        document.removeEventListener("keydown", onKey);
+        document.documentElement.classList.remove("ef-sheet-lock");
+        back?.focus?.();
+      };
+    }
+    setShown(false);
+    const t = setTimeout(() => setMounted(false), CLOSE_MS);
+    return () => clearTimeout(t);
+  }, [open]);
+
+  if (!mounted || typeof document === "undefined") return null;
+  const state = shown && open ? "true" : "false";
+  return createPortal(
+    <>
+      <div className="ef-scrim" data-open={state} onClick={() => dismissRef.current()} />
+      <div
+        ref={ref}
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
+        aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
+        data-open={state}
+        className={cn("ef-sheet t-panel-slide", size === "wide" && "ef-sheet--wide", className)}
+      >
+        <span className="ef-sheet-grab" aria-hidden="true" />
+        <div className="ef-sheet-head">
+          <h2 className="ef-sheet-title" id={titleId}>
+            {title}
+          </h2>
+          <button type="button" className="ef-btn ef-btn--icon ef-btn--ghost ef-btn--sm" aria-label={closeLabel} onClick={() => dismissRef.current()} disabled={!dismissible}>
+            <EfIcon name="x" />
           </button>
         </div>
+        {description && (
+          <p id={descriptionId} className="ef-sheet-desc">
+            {description}
+          </p>
+        )}
         {children}
       </div>
-    </dialog>
+    </>,
+    document.body,
   );
 }
 

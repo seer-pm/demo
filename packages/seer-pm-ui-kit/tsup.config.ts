@@ -5,7 +5,7 @@ export default defineConfig({
   format: ["cjs", "esm"],
   dts: true,
   clean: true,
-  external: ["react"],
+  external: ["react", "react-dom"],
   // The components use hooks; this keeps them usable from React Server Component trees
   banner: { js: '"use client";' },
 });

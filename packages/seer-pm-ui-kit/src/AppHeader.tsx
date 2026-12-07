@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { SeerMark } from "./brand";
 import { cn } from "./cn";
-import { Icon } from "./Icon";
+import { EfIcon } from "./Icon";
 import { SEER_APPS, type LinkComponent, type SeerAppId } from "./links";
 import { Sheet } from "./Sheet";
-import { ThemeToggle, iconButton } from "./theme";
+import { ThemeToggle } from "./theme";
 
 export type NavItem = { label: string; href: string; current?: boolean };
 
@@ -15,22 +15,27 @@ export type AppHeaderProps = {
   name: string;
   homeHref?: string;
   nav?: NavItem[];
-  /** Wallet control for the top bar (shown from 768px) */
+  /** Wallet control for the top bar (shown from 1024px). Style its trigger with `pillButtonClass` */
   wallet?: ReactNode;
   /** Wallet control for the menu sheet; defaults to `wallet` */
   menuWallet?: ReactNode;
+  /** Extra controls before the theme button (a guide link, settings), shown from 1024px */
+  actions?: ReactNode;
+  /** Extra content at the end of the menu sheet (the same controls, for phones) */
+  menuExtra?: ReactNode;
   Link?: LinkComponent;
-  /** Classes for the bar, e.g. a solid background over pages without the glow */
+  /** Classes for the bar */
   className?: string;
 };
 
-const navLink =
-  "inline-flex h-10 items-center rounded-row px-3 text-ui font-medium text-fg-2 no-underline transition-colors duration-150 hover:bg-surface-2 hover:text-fg";
-const navLinkCurrent = "bg-surface-2 text-fg shadow-[inset_0_-2px_0_var(--accent)]";
+/** The top bar's white wallet pill (winner: .ef-pill-btn), for the app's own wallet trigger */
+export const pillButtonClass = "ef-pill-btn";
 
 /**
- * Top bar of a standalone Seer app: mark and name, the app's sections, a link to the Seer app,
- * the wallet, the theme toggle and, below 1024px, a menu sheet with the sections and every Seer app.
+ * Top bar of a standalone Seer app, the winner's standalone shell (.sa-top): mark and name, the
+ * app's sections, a link to the Seer app, the wallet, the theme toggle and, below 1024px, a menu
+ * sheet with the sections, the wallet and every Seer app. The page body needs `sa-app-body`
+ * (AppShell sets it) for the 64px offset under the fixed bar.
  */
 export function AppHeader({
   appId,
@@ -39,6 +44,8 @@ export function AppHeader({
   nav = [],
   wallet,
   menuWallet = wallet,
+  actions,
+  menuExtra,
   Link = "a" as unknown as LinkComponent,
   className,
 }: AppHeaderProps) {
@@ -57,95 +64,75 @@ export function AppHeader({
 
   return (
     <>
-      <a
-        href="#main"
-        className="fixed -top-24 left-4 z-50 rounded-row bg-violet px-4 py-2 text-on-violet no-underline focus-visible:top-4"
-      >
+      <a className="ef-skip" href="#main">
         Skip to content
       </a>
-      <header
-        className={cn(
-          "fixed inset-x-0 top-0 z-30 h-16 transition-[background-color,box-shadow] duration-150",
-          scrolled && "bg-[color-mix(in_srgb,var(--bg)_78%,transparent)] shadow-[0_1px_0_var(--border)] backdrop-blur-[14px]",
-          className,
-        )}
-      >
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-2 px-4 md:gap-6 md:px-8">
-          <Link
-            href={homeHref}
-            aria-label={`${name} by Seer, home`}
-            className="inline-flex min-h-11 shrink-0 items-center gap-2.5 rounded-row text-fg no-underline"
-          >
+      <header className={cn("sa-top", scrolled && "is-scrolled", className)} data-sa-top="">
+        <div className="sa-row">
+          <Link href={homeHref} className="sa-lock" aria-label={`${name} by Seer, home`}>
             <SeerMark size={24} />
-            <span className="text-body font-medium whitespace-nowrap">{name}</span>
-            <span className="-ml-1 text-xs whitespace-nowrap text-fg-2">by Seer</span>
+            <span className="sa-name">{name}</span>
+            <span className="sa-by">by Seer</span>
           </Link>
-
           {nav.length > 0 && (
-            <nav aria-label={name} className="hidden gap-1 lg:flex">
-              {nav.map((n) => (
-                <Link key={n.href} href={n.href} aria-current={n.current ? "page" : undefined} className={cn(navLink, n.current && navLinkCurrent)}>
-                  {n.label}
-                </Link>
-              ))}
+            <nav className="sa-nav" aria-label={name}>
+              <ul>
+                {nav.map((n) => (
+                  <li key={n.href}>
+                    <Link href={n.href} aria-current={n.current ? "page" : undefined}>
+                      {n.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </nav>
           )}
-
-          <div className="ml-auto flex items-center gap-2">
+          <div className="sa-actions">
             {appId !== "seer" && seer?.href && (
-              <a href={seer.href} className="hidden h-10 items-center rounded-row px-3 text-ui text-fg-2 no-underline hover:bg-surface-2 hover:text-fg lg:inline-flex">
+              <a className="sa-seer sa-hide-sm" href={seer.href}>
                 Seer app
               </a>
             )}
-            {wallet && <div className="hidden md:block">{wallet}</div>}
+            {actions && <span className="sa-wallet-slot sa-hide-sm">{actions}</span>}
+            {wallet && <span className="sa-wallet-slot sa-hide-sm">{wallet}</span>}
             <ThemeToggle />
-            <button type="button" aria-label="Menu" onClick={() => setMenuOpen(true)} className={cn(iconButton, "lg:hidden")}>
-              <Icon name="menu" size={20} />
+            <button type="button" className="sa-iconbtn sa-only-sm" aria-label="Menu" onClick={() => setMenuOpen(true)}>
+              <EfIcon name="menu" />
             </button>
           </div>
         </div>
       </header>
 
-      <Sheet open={menuOpen} onClose={closeMenu} title={`${name} by Seer`} closeLabel="Close menu">
+      <Sheet open={menuOpen} onClose={closeMenu} title={`${name} by Seer`} closeLabel="Close menu" className="sa-menu">
         {nav.length > 0 && (
-          <nav aria-label={name} className="mb-4 grid gap-0.5">
-            {nav.map((n) => (
-              <Link
-                key={n.href}
-                href={n.href}
-                onClick={closeMenu}
-                aria-current={n.current ? "page" : undefined}
-                className={cn(navLink, "h-12 text-body text-fg", n.current && navLinkCurrent)}
-              >
-                {n.label}
-              </Link>
-            ))}
+          <nav aria-label={`${name} pages`}>
+            <ul className="sa-menu-list">
+              {nav.map((n) => (
+                <li key={n.href}>
+                  <Link href={n.href} onClick={closeMenu} aria-current={n.current ? "page" : undefined}>
+                    {n.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </nav>
         )}
-        <p className="mb-2 text-xs text-fg-2">Seer apps</p>
-        <ul className="mb-4 grid gap-0.5">
-          {SEER_APPS.map((a) => {
-            const body = (
-              <>
-                <b className="font-medium">{a.name}</b>
-                <span className="text-xs text-fg-2">{a.note}</span>
-              </>
-            );
-            const row = "flex min-h-11 items-center justify-between gap-3 rounded-row px-3 text-ui text-fg no-underline";
-            return (
-              <li key={a.id}>
-                {a.href ? (
-                  <a href={a.href} aria-current={a.id === appId ? "page" : undefined} className={cn(row, "hover:bg-surface-2", a.id === appId && "bg-surface-2")}>
-                    {body}
-                  </a>
-                ) : (
-                  <span className={row}>{body}</span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
         {menuWallet}
+        <p className="ef-label sa-menu-label">Seer apps</p>
+        <ul className="sa-menu-apps">
+          {SEER_APPS.map((a) => (
+            <li key={a.id}>
+              {a.href ? (
+                <a href={a.href} aria-current={a.id === appId ? "page" : undefined}>
+                  {a.id === "seer" ? "Seer app" : a.name}
+                </a>
+              ) : (
+                <span>{a.name}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+        {menuExtra}
       </Sheet>
     </>
   );

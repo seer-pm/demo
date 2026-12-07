@@ -1,0 +1,103 @@
+/* Verbatim from the Rebrand Part II winner, InfoFi (info-fin.netlify.app, design-system/base.css). Do not edit by hand:
+   change the look in the app or in a later file, so this stays diffable against the source. */
+/* EF base: reset, type defaults, browser chrome, reduced motion. Needs tokens.css first. */
+
+*, *::before, *::after { box-sizing: border-box; }
+* { margin: 0; }
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+  accent-color: var(--violet);
+  caret-color: var(--violet);
+}
+body {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-body);
+  font-feature-settings: "kern" 1;
+  text-rendering: optimizeLegibility;
+}
+img, picture, video, canvas, svg { display: block; max-width: 100%; }
+img { height: auto; }
+input, button, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; text-align: inherit; }
+button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
+table { border-collapse: collapse; border-spacing: 0; }
+ul[role="list"], ol[role="list"] { list-style: none; padding: 0; }
+[hidden] { display: none !important; }
+
+/* Type */
+h1, h2, h3, h4 {
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-heading);
+  letter-spacing: var(--track-heading);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+h1 { font-size: var(--fs-3xl); }
+h2 { font-size: var(--fs-xl); }
+h3 { font-size: var(--fs-lg); }
+h4 { font-size: var(--fs-md); letter-spacing: 0; }
+p { text-wrap: pretty; overflow-wrap: break-word; }
+p { max-width: var(--measure); }
+/* Long-form text: 16px with list items held to the measure (UI lists are not capped) */
+.ef-prose { font-size: var(--fs-md); line-height: var(--lh-body); }
+.ef-prose li { max-width: var(--measure); }
+small { font-size: var(--fs-xs); }
+strong, b { font-weight: var(--fw-semibold); }
+code, kbd, samp, pre { font-family: var(--font-mono); font-size: max(12px, 0.92em); }
+a {
+  color: var(--link);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: color var(--duration-quick) var(--ease-out);
+}
+@media (hover: hover) { a:not([class]):hover { color: var(--text); } }
+
+/* Serif italic accent: 1-4 words inside a display headline, never in UI */
+.ef-accent { font-family: var(--font-serif); font-style: italic; font-weight: 400; letter-spacing: 0; }
+.ef-mono { font-family: var(--font-mono); font-size: max(12px, 0.92em); letter-spacing: 0; }
+
+/* Numbers that update or sit in columns */
+.ef-num, td, th, output, data, time,
+input[type="number"], input[inputmode="decimal"] { font-variant-numeric: tabular-nums; }
+.ef-num { font-feature-settings: "tnum" 1; white-space: nowrap; }
+
+/* Browser chrome */
+::selection { background: var(--selection-bg); color: var(--text); }
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+::placeholder { color: var(--text-2); opacity: 1; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 999px; border: 2px solid var(--bg); }
+
+/* Accessibility helpers */
+.ef-sr-only {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.ef-skip {
+  position: absolute; left: var(--space-4); top: -100px; z-index: 100;
+  padding: var(--space-2) var(--space-4); border-radius: var(--radius-row);
+  background: var(--violet); color: var(--on-violet); text-decoration: none;
+}
+.ef-skip:focus-visible { top: var(--space-4); }
+
+/* Reduced motion: no loops. Each recipe and component in core.css carries its own guard
+   that drops travel, scale and blur and keeps a 150ms opacity or colour change. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

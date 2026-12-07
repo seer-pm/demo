@@ -23,8 +23,8 @@ function a11y(label?: string) {
 export function SeerMark({ size = 24, label, className }: BrandProps) {
   return (
     <svg viewBox="0 0 40 40" width={size} height={size} focusable="false" className={className} {...a11y(label)}>
-      <path fill="currentColor" d={SLAB_A} />
-      <path fill="currentColor" d={SLAB_B} />
+      <path className="ef-mark-base" fill="currentColor" d={SLAB_A} />
+      <path className="ef-mark-top" fill="currentColor" d={SLAB_B} />
     </svg>
   );
 }
@@ -40,8 +40,8 @@ export function SeerLockup({ size = 24, label, className }: BrandProps) {
       className={className}
       {...a11y(label)}
     >
-      <path fill="currentColor" d={SLAB_A} />
-      <path fill="currentColor" d={SLAB_B} />
+      <path className="ef-mark-base" fill="currentColor" d={SLAB_A} />
+      <path className="ef-mark-top" fill="currentColor" d={SLAB_B} />
       <g transform="translate(46.6 7.1) scale(0.143333)">
         <path fill="currentColor" fillRule="evenodd" d={WORDMARK} />
       </g>
