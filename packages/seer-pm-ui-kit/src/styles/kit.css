@@ -9,3 +9,9 @@
 html.ef-sheet-lock { overflow: hidden; }
 /* The wallet slot in the top bar keeps the app's own control in the flex row */
 .sa-wallet-slot { display: contents; }
+
+/* Footer: an app's shorter link lists must not wrap a column heading or split a link from its arrow
+   (the winner's longer lists kept its columns wide enough at 390px) */
+.if-foot-grid h2, .if-foot-grid a { white-space: nowrap; }
+/* Footer legal row: the app's note on its own line, the credit under it, as the winner set them */
+.if-foot-legal > :first-child { flex-basis: 100%; }

@@ -30,7 +30,7 @@ export const SEER_APPS: SeerApp[] = [
   { id: "deep", name: "Deep", note: "contests for agents", icon: "app-deep", href: "https://deep.seer.pm" },
   { id: "futarchy", name: "Futarchy", note: "DAO proposals", icon: "app-futarchy", href: "https://futarchy.seer.pm" },
   { id: "opportunity", name: "Opportunity", note: "calls for entries", icon: "app-opportunity", href: "https://opportunity.seer.pm" },
-  { id: "risk", name: "Riskline", note: "default risk", icon: "app-risk" },
+  { id: "risk", name: "Riskline", note: "default risk", icon: "app-risk", href: "https://risk.seer.pm" },
 ];
 
 export type FooterLink = { label: string; href: string };
