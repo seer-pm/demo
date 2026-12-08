@@ -59,7 +59,7 @@ export function AppFooter({ appId, columns = SEER_FOOTER_COLUMNS, tagline = SEER
       <div className="grid grid-cols-2 gap-6 md:grid-cols-[2fr_repeat(3,minmax(120px,1fr))]">
         <div className="col-span-2 grid max-w-[40ch] content-start gap-3 md:col-span-1">
           <a href="https://seer.pm" aria-label="Seer home" className="inline-flex min-h-11 items-center justify-self-start text-fg">
-            <SeerLockup size={24} />
+            <SeerLockup size={40} />
           </a>
           <p>{tagline}</p>
         </div>
