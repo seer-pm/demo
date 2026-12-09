@@ -18,7 +18,7 @@ const BUTTON: Record<ButtonVariant, string> = {
 /** Class names for a button, for links and third-party triggers styled as one */
 export function buttonClass(variant: ButtonVariant = "neutral", { block = false, small = false } = {}) {
   return cn(
-    "relative inline-flex shrink-0 items-center justify-center gap-2 font-medium leading-none whitespace-nowrap no-underline select-none",
+    "relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 font-medium leading-none whitespace-nowrap no-underline select-none",
     "transition-[background-color,color,box-shadow,scale] duration-150 active:scale-96",
     "disabled:pointer-events-none disabled:bg-surface-2 disabled:text-fg-3 disabled:shadow-none",
     small ? "h-8 px-3 text-caption" : "h-11 px-4 text-ui",
@@ -157,7 +157,7 @@ export function DisclosureButton({ open, onToggle, controls, children }: { open:
       aria-expanded={open}
       aria-controls={controls}
       onClick={onToggle}
-      className="-ml-2 mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-row px-2 text-caption text-fg-2 hover:text-fg"
+      className="-ml-2 mt-2 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-row px-2 text-caption text-fg-2 hover:text-fg"
     >
       {children}
       <Icon name="chevron-down" size={14} className={cn("transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")} />

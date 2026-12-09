@@ -65,4 +65,4 @@ export function ThemeToggle({ className }: { className?: string }) {
 
 /** 44px round icon button used in the top bar */
 export const iconButton =
-  "relative inline-grid size-11 shrink-0 place-items-center rounded-full text-fg-2 transition-colors duration-150 hover:bg-surface-2 hover:text-fg";
+  "relative inline-grid size-11 shrink-0 cursor-pointer place-items-center rounded-full disabled:cursor-default text-fg-2 transition-colors duration-150 hover:bg-surface-2 hover:text-fg";
