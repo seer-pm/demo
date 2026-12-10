@@ -1,8 +1,8 @@
 import { NotificationsForm } from "@/components/Account/NotificationsForm";
 import { Alert } from "@/components/Alert";
-import Breadcrumb from "@/components/Breadcrumb";
 import ConnectWallet from "@/components/ConnectWallet";
 import Button from "@/components/Form/Button";
+import { PageHead } from "@/components/Layout/PageHead";
 import { Link } from "@/components/Link";
 import { ProfileIdentity } from "@/components/ProfileIdentity";
 import { useGlobalState } from "@/hooks/useGlobalState";
@@ -354,11 +354,10 @@ export default function AccountPage() {
   const { data: user, isLoading: isUserLoading } = usePublicUser(address ? { address } : null);
 
   return (
-    <div className="container-fluid py-[24px] lg:py-[65px] space-y-[24px]">
-      <Breadcrumb links={[{ title: "Account" }]} />
-      <h1 className="text-[24px] font-semibold text-base-content">Account</h1>
+    <div className="if-main">
+      <PageHead title="Account" lede="Your username, email and X account on Seer." />
 
-      <div className="bg-base-100 border border-separator-100 rounded-[1px] shadow-[0_2px_3px_0_rgba(0,0,0,0.06)]">
+      <div className="pg-panel !p-0">
         {!isConnected || !address ? (
           <div className="p-6 sm:p-8">
             <p className="text-[14px] text-black-primary mb-4">

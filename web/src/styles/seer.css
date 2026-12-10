@@ -59,3 +59,5 @@
 .pg-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .pg-tabs .t-tab { flex: none; }
 .pg-tabs .t-tab[aria-selected="true"] { background: var(--tabs-pill-bg); }
+/* Narrow pages (a form, a widget) keep if-main's 760px column, with the same head */
+.if-main:not(.pg) > .pg-head { margin-bottom: var(--space-6); }
