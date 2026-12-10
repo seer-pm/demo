@@ -61,3 +61,5 @@
 .pg-tabs .t-tab[aria-selected="true"] { background: var(--tabs-pill-bg); }
 /* Narrow pages (a form, a widget) keep if-main's 760px column, with the same head */
 .if-main:not(.pg) > .pg-head { margin-bottom: var(--space-6); }
+/* Form wizards (create market, create proposal, verify) keep their 924px centred form under a left-aligned head */
+.if-main.pg-form { max-width: calc(924px + 2 * 40px); }
