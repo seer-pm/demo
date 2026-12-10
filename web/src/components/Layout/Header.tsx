@@ -1,3 +1,4 @@
+import { AskField } from "@/components/AskField";
 import { AddressOrName } from "@/components/ConnectWallet/AccountDisplay";
 import { useMenu } from "@/hooks/useMenu";
 import { useModal } from "@/hooks/useModal";
@@ -27,6 +28,12 @@ const NAV = [
   { href: "/leaderboard", label: "Leaderboard" },
   { href: "/create-market", label: "Create market" },
 ];
+
+/** This app is the one the menus would point back to, so they list only the others */
+const OTHER_APPS = SEER_APPS.filter((a) => a.id !== "seer");
+
+/** The home asks with its own large field and the markets list has its search, so the top bar's field stays off */
+const PAGES_WITHOUT_ASK = ["/", "/markets"];
 
 const HELP_LINKS = [
   { href: paths.getHelp(), label: "Get help" },
@@ -87,23 +94,25 @@ function ProductsMenu() {
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
+        {/* Between 768 and 1100px the kit shrinks the trigger to this icon (the design's "apps"), name kept for screen readers */}
+        <svg className="ef-icon if-prod-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <rect width="7" height="7" x="3" y="3" rx="1" />
+          <rect width="7" height="7" x="14" y="3" rx="1" />
+          <rect width="7" height="7" x="14" y="14" rx="1" />
+          <rect width="7" height="7" x="3" y="14" rx="1" />
+        </svg>
         <span className="if-prod-l">Products</span>
         <EfIcon name="chevron-down" className="if-prod-chev" />
       </button>
       {open && (
         <div className="ef-apps-menu if-prod-menu" data-align="left">
-          {SEER_APPS.map((a) => (
-            <a
-              key={a.id}
-              className="ef-apps-item if-prod-item"
-              href={a.id === "seer" ? "/" : a.href}
-              aria-current={a.id === "seer" ? "page" : undefined}
-            >
+          {OTHER_APPS.map((a) => (
+            <a key={a.id} className="ef-apps-item if-prod-item" href={a.href}>
               <span className="ef-apps-tile">
                 <AppIcon name={a.icon} />
               </span>
               <span>
-                <span className="ef-apps-name">{a.id === "seer" ? "Seer app" : a.name}</span>
+                <span className="ef-apps-name">{a.name}</span>
                 <br />
                 <span className="ef-apps-desc">{a.note}</span>
               </span>
@@ -227,6 +236,13 @@ export default function Header() {
   const { Modal, openModal, closeModal } = useModal("deposit-modal", true);
   const path = urlParsed.pathname;
   const isCurrent = (href: string) => path.startsWith(href);
+  const showAsk = !PAGES_WITHOUT_ASK.includes(path);
+
+  // Below 768px the field takes a second row under the bar, which the kit sizes from this body class
+  useEffect(() => {
+    document.body.classList.toggle("if-has-fieldrow", showAsk);
+    return () => document.body.classList.remove("if-has-fieldrow");
+  }, [showAsk]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -265,6 +281,7 @@ export default function Header() {
               </li>
             </ul>
           </nav>
+          <div className="if-slot">{showAsk && <AskField variant="compact" />}</div>
           <div className="if-actions">
             <span className="if-hide-sm contents">
               <Wallet onDeposit={deposit} />
@@ -312,9 +329,9 @@ export default function Header() {
         </div>
         <p className="if-menu-h">Seer apps</p>
         <ul className="if-apps if-apps--menu">
-          {SEER_APPS.map((a) => (
+          {OTHER_APPS.map((a) => (
             <li key={a.id}>
-              <a href={a.id === "seer" ? "/" : a.href} aria-current={a.id === "seer" ? "page" : undefined}>
+              <a href={a.href}>
                 <AppIcon name={a.icon} />
                 <span>
                   <b>{a.name}</b>
