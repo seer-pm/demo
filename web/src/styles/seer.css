@@ -34,6 +34,20 @@
 .mk-side { display: grid; gap: var(--space-4); }
 .mk-link { color: var(--link); font-weight: var(--fw-medium); }
 .mk-trade-fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 99; min-height: 48px; padding-inline: 24px; box-shadow: var(--elev-2, var(--elev-1)); }
+/* Price chart: the design's head (ranges, then the export) and key over the lightweight-charts plot. The key
+   scrolls sideways, since a market can have dozens of outcomes */
+.mk-pchart { grid-template-columns: minmax(0, 1fr); }
+.mk-pchart-ranges { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.mk-pchart-picker { position: absolute; left: 0; top: calc(100% + 8px); z-index: 10; }
+.mk-pchart-help { font-size: var(--fs-xs); color: var(--text-2); }
+.mk-pchart-key { display: flex; align-items: center; gap: var(--space-2); }
+.mk-pchart-key .if-chart-key { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.mk-pchart-key .if-chart-key::-webkit-scrollbar { display: none; }
+.mk-pchart-key button { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; white-space: nowrap; color: var(--text-2); cursor: pointer; }
+.mk-pchart-key button[aria-pressed="false"] { opacity: 0.45; }
+.mk-pchart-key b { font-family: var(--font-mono); font-weight: var(--fw-medium); color: var(--text); }
+.mk-pchart-kname { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.mk-pchart-arrows { display: flex; flex: none; }
 /* Outcomes table: names wrap (some are whole sentences), each with its image, rank and the user's balance.
    The outcome the trade panel holds is marked by a violet edge and a pressed Trade */
 .mk-otable th[scope="row"] { white-space: normal; min-width: 200px; padding-block: 6px; }
