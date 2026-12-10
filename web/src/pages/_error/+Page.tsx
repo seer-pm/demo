@@ -1,21 +1,30 @@
-import { LinkButton } from "@/components/Form/Button";
+import { PageHead } from "@/components/Layout/PageHead";
 import { paths } from "@/lib/paths";
+import { usePageContext } from "vike-react/usePageContext";
 
 function ErrorPage() {
+  const { is404 } = usePageContext();
   return (
-    <div className="container-fluid py-[24px] lg:py-[65px] space-y-[24px] text-center">
-      <div className="text-[24px] font-semibold">
-        The future's a mystery right now... something went wrong! <br />
-        Refresh or come back later!
-      </div>
-      <div>
-        If the error persist, let us know on{" "}
-        <a href={paths.discord()} className="text-purple-primary hover:underline">
-          Discord
+    <div className="if-main">
+      <PageHead
+        title={is404 ? "Page not found" : "Something went wrong"}
+        lede={
+          is404 ? (
+            <p>The link may be old, or the market may live on another chain.</p>
+          ) : (
+            <p>
+              Refresh, or come back later. If it keeps happening, tell us on <a href={paths.discord()}>Discord</a>.
+            </p>
+          )
+        }
+      />
+      <div className="pg-group">
+        <a className="ef-btn ef-btn--primary ef-btn--pill" href="/">
+          Go to home
         </a>
-      </div>
-      <div>
-        <LinkButton text="Go to home" to="/" variant="primary" />
+        <a className="ef-btn ef-btn--secondary ef-btn--pill" href="/markets">
+          Browse markets
+        </a>
       </div>
     </div>
   );
