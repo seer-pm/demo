@@ -113,3 +113,25 @@ export function Icon({ name, size = 16, label, strokeWidth = 1.5, ...rest }: Ico
     </svg>
   );
 }
+
+/**
+ * The winner's icon element: `<svg class="ef-icon">`, sized and stroked by ef/core.css (16px, 20px in
+ * the top bar's buttons). Use it inside the winner's components so their CSS can size it.
+ */
+export function EfIcon({ name, size, label, className, ...rest }: Omit<IconProps, "size"> & { size?: 14 | 16 | 20 }) {
+  const cls = ["ef-icon", size === 20 ? "ef-icon--20" : size === 14 ? "ef-icon--14" : "", className].filter(Boolean).join(" ");
+  return (
+    <svg viewBox="0 0 24 24" className={cls} focusable="false" {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })} {...rest}>
+      {ICONS[name]}
+    </svg>
+  );
+}
+
+/** The Seer apps' 18px picons, as the winner's footer draws them (class if-picon) */
+export function AppIcon({ name }: { name: IconName }) {
+  return (
+    <svg className="if-picon" viewBox="0 0 24 24" width={18} height={18} aria-hidden focusable="false">
+      {ICONS[name]}
+    </svg>
+  );
+}

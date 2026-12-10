@@ -30,18 +30,21 @@ export const SEER_APPS: SeerApp[] = [
   { id: "deep", name: "Deep", note: "contests for agents", icon: "app-deep", href: "https://deep.seer.pm" },
   { id: "futarchy", name: "Futarchy", note: "DAO proposals", icon: "app-futarchy", href: "https://futarchy.seer.pm" },
   { id: "opportunity", name: "Opportunity", note: "calls for entries", icon: "app-opportunity", href: "https://opportunity.seer.pm" },
-  { id: "risk", name: "Riskline", note: "default risk", icon: "app-risk" },
+  { id: "risk", name: "Riskline", note: "default risk", icon: "app-risk", href: "https://risk.seer.pm" },
 ];
 
 export type FooterLink = { label: string; href: string };
 export type FooterColumn = { title: string; links: FooterLink[] };
 
+/** The InfoFi winner's footer columns, pointed at the live app and docs */
 export const SEER_FOOTER_COLUMNS: FooterColumn[] = [
   {
     title: "Seer app",
     links: [
+      { label: "Ask", href: "https://app.seer.pm/create-market" },
       { label: "Markets", href: "https://app.seer.pm" },
-      { label: "Docs", href: "https://docs.seer.pm" },
+      { label: "How it works", href: "https://docs.seer.pm" },
+      { label: "Developers", href: "https://docs.seer.pm/developers/api" },
     ],
   },
   {
@@ -50,6 +53,7 @@ export const SEER_FOOTER_COLUMNS: FooterColumn[] = [
       { label: "API", href: "https://docs.seer.pm/developers/api" },
       { label: "llms.txt", href: "https://docs.seer.pm/llms.txt" },
       { label: "SDK", href: "https://www.npmjs.com/package/@seer-pm/sdk" },
+      { label: "Docs", href: "https://docs.seer.pm" },
       { label: "GitHub", href: "https://github.com/seer-pm" },
     ],
   },
@@ -68,4 +72,9 @@ export const SEER_TAGLINE =
 
 export function isExternal(href: string) {
   return /^https?:\/\//.test(href);
+}
+
+/** seer.pm or one of its subdomains: Seer's own sites, which the footer links without the ↗ (as the winner does) */
+export function isSeerSite(href: string) {
+  return /^https?:\/\/([a-z0-9-]+\.)*seer\.pm(\/|$)/i.test(href);
 }

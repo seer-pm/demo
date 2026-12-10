@@ -1,8 +1,10 @@
-import { useCallback, useSyncExternalStore } from "react";
-import { Icon } from "./Icon";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { EfIcon } from "./Icon";
 import { cn } from "./cn";
 
 export type Theme = "light" | "dark";
+/** "system" follows the reader's OS until they pick one, as the winner's design does */
+export type ThemeDefault = Theme | "system";
 
 /** localStorage key that keeps the reader's choice */
 export const THEME_STORAGE_KEY = "seer-theme";
@@ -15,16 +17,31 @@ function apply(theme: Theme) {
   root.classList.toggle("dark", theme === "dark");
 }
 
+function stored(): Theme | null {
+  try {
+    const v = localStorage.getItem(THEME_STORAGE_KEY);
+    return v === "light" || v === "dark" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function osTheme(): Theme {
+  return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
+}
+
 /**
- * Inline script for <head>: applies the stored theme before the first paint, so a saved
- * choice never flashes the default first.
+ * Inline script for <head>: applies the stored theme (or, with "system", the OS one) before the
+ * first paint, so a saved choice never flashes the default first.
  */
-export function themeScript(defaultTheme: Theme = "light") {
-  return `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});if(t!=="light"&&t!=="dark")t=${JSON.stringify(defaultTheme)};var r=document.documentElement;r.setAttribute("data-theme",t);r.classList.toggle("dark",t==="dark")}catch(e){}})();`;
+export function themeScript(defaultTheme: ThemeDefault = "system") {
+  return `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});if(t!=="light"&&t!=="dark"){t=${JSON.stringify(
+    defaultTheme,
+  )};if(t==="system")t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}var r=document.documentElement;r.setAttribute("data-theme",t);r.classList.toggle("dark",t==="dark")}catch(e){}})();`;
 }
 
 /** Render inside <head> (Next: pages/_document; Vite: index.html can inline themeScript() instead) */
-export function ThemeScript({ defaultTheme = "light" }: { defaultTheme?: Theme }) {
+export function ThemeScript({ defaultTheme = "system" }: { defaultTheme?: ThemeDefault }) {
   return <script dangerouslySetInnerHTML={{ __html: themeScript(defaultTheme) }} />;
 }
 
@@ -35,12 +52,23 @@ function subscribe(onChange: () => void) {
 }
 
 function readTheme(): Theme {
-  return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+  const a = document.documentElement.getAttribute("data-theme");
+  return a === "light" || a === "dark" ? a : osTheme();
 }
 
 /** The current theme and a setter that stores the choice. Re-renders when anything changes it */
 export function useTheme(defaultTheme: Theme = "light") {
   const theme = useSyncExternalStore(subscribe, readTheme, () => defaultTheme);
+  // Until the reader picks a theme, follow the OS when it changes
+  useEffect(() => {
+    const mq = window.matchMedia?.("(prefers-color-scheme: light)");
+    if (!mq) return;
+    const onChange = () => {
+      if (!stored()) apply(osTheme());
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
   const setTheme = useCallback((t: Theme) => {
     apply(t);
     try {
@@ -53,16 +81,16 @@ export function useTheme(defaultTheme: Theme = "light") {
   return { theme, setTheme, toggle };
 }
 
+/** The top bar's theme button: moon in light, sun in dark (winner: [data-theme-toggle].sa-iconbtn) */
 export function ThemeToggle({ className }: { className?: string }) {
   const { theme, toggle } = useTheme();
   const next = theme === "dark" ? "light" : "dark";
   return (
-    <button type="button" onClick={toggle} aria-label={`Switch to ${next} theme`} className={cn(iconButton, className)}>
-      <Icon name={theme === "dark" ? "sun" : "moon"} size={20} />
+    <button type="button" onClick={toggle} aria-label={`Switch to ${next} theme`} title={`Switch to ${next} theme`} className={cn("sa-iconbtn", className)}>
+      <EfIcon name={theme === "dark" ? "sun" : "moon"} />
     </button>
   );
 }
 
 /** 44px round icon button used in the top bar */
-export const iconButton =
-  "relative inline-grid size-11 shrink-0 cursor-pointer place-items-center rounded-full disabled:cursor-default text-fg-2 transition-colors duration-150 hover:bg-surface-2 hover:text-fg";
+export const iconButton = "sa-iconbtn cursor-pointer disabled:cursor-default";
