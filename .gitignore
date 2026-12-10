@@ -10,6 +10,6 @@ node_modules
 !.yarn/versions
 
 # SDK generated contracts (published to npm, not to git)
-packages/seer-pm-sdk/generated
+packages/seer-sdk/generated
 # Amp orb portal registrations
 .amp/portals/*

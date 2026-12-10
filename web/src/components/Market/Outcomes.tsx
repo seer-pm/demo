@@ -9,12 +9,6 @@ import { CheckCircleIcon, EtherscanIcon, QuestionIcon, RightArrow } from "@/lib/
 import { paths } from "@/lib/paths";
 import { displayBalance, isUndefined } from "@/lib/utils";
 import {
-  getLiquidityUrl,
-  getSwaprPoolParams,
-  marketSupportsOrderBook,
-  marketSupportsSwaprLiquidity,
-} from "@seer-pm/order-book";
-import {
   NftPosition,
   PoolInfo,
   useMarketOdds,
@@ -24,12 +18,14 @@ import {
   useTokenBalances,
   useTokensInfo,
 } from "@seer-pm/react";
+import { getActivePrimaryCollateral } from "@seer-pm/sdk";
+import { getLiquidityUrl, getLiquidityUrlByMarket } from "@seer-pm/sdk";
+import type { SupportedChain } from "@seer-pm/sdk";
 import {
   Market,
   MarketStatus,
   MarketTypes,
   displayScalarBound,
-  getActivePrimaryCollateral,
   getMarketStatus,
   getMarketType,
   getMultiScalarEstimate,
@@ -40,7 +36,6 @@ import clsx from "clsx";
 import { differenceInSeconds, startOfDay } from "date-fns";
 import { useEffect, useRef, useState } from "react";
 import { Address, formatUnits } from "viem";
-import { clientOnly } from "vike-react/clientOnly";
 import { useAccount } from "wagmi";
 import { Alert } from "../Alert";
 import Button from "../Form/Button";
@@ -49,28 +44,6 @@ import { DisplayOdds } from "./DisplayOdds";
 import { FarmingActions } from "./FarmingActions";
 import { OutcomeActivePanel } from "./OutcomeActivePanel";
 import { OutcomeImage } from "./OutcomeImage";
-import { getOutcomeActivePanelId } from "./outcomePanelId";
-
-const AddLiquidityAdapter = clientOnly(async () => {
-  const mod = await import("./AddLiquidity/AddLiquidityAdapter");
-  return mod.AddLiquidityAdapter;
-});
-
-/** Markets whose liquidity is added from the in-app form: V4 order book pools, and Swapr pools on Gnosis. */
-function marketSupportsInAppLiquidity(market: Market) {
-  return marketSupportsOrderBook(market) || marketSupportsSwaprLiquidity(market);
-}
-
-function AddLiquidityFallback() {
-  return (
-    <output className="block space-y-5" aria-busy="true" aria-label="Loading liquidity form">
-      <div className="shimmer-container w-[240px] h-[20px]" />
-      <div className="shimmer-container w-full h-[56px]" />
-      <div className="shimmer-container w-full h-[56px]" />
-      <div className="shimmer-container w-full h-[40px]" />
-    </output>
-  );
-}
 
 interface OutcomesProps {
   market: Market;
@@ -112,20 +85,15 @@ function poolRewardsInfo(pool: PoolInfo) {
   );
 }
 
-const LIQUIDITY_FORM_ID = "liquidity-form";
-
 function AddLiquidityInfo({
-  market,
-  outcomeIndex,
+  chainId,
   pools,
   closeModal,
 }: {
-  market: Market;
-  outcomeIndex: number;
+  chainId: SupportedChain;
   pools: PoolInfo[];
   closeModal: () => void;
 }) {
-  const chainId = market.chainId;
   const { address } = useAccount();
   const { data: deposits } = usePoolsDeposits(
     chainId,
@@ -140,9 +108,6 @@ function AddLiquidityInfo({
       .map((x) => x.id),
   );
 
-  // A child outcome may also pool against the main collateral; the form only serves the outcome's own pair.
-  const swaprFormPair = marketSupportsSwaprLiquidity(market) ? getSwaprPoolParams(market, outcomeIndex) : undefined;
-
   return (
     <div>
       <Alert type="info" title="Farming Rewards">
@@ -154,9 +119,6 @@ function AddLiquidityInfo({
       <div className="space-y-[12px]">
         {pools.map((pool) => {
           const hasIncentives = pool.incentives.length > 0;
-          const isFormPool =
-            pool.dex === "UniV4" ||
-            (pool.dex === "Swapr" && pool.token0 === swaprFormPair?.token0 && pool.token1 === swaprFormPair.token1);
           const isRewardEnded = hasIncentives
             ? Number(pool.incentives[0].realEndTime) * 1000 < new Date().getTime()
             : true;
@@ -165,33 +127,14 @@ function AddLiquidityInfo({
               <div className="flex justify-between items-center">
                 <div>{poolRewardsInfo(pool)}</div>
                 <div>
-                  {isFormPool ? (
-                    <button
-                      type="button"
-                      className="text-purple-primary flex items-center space-x-2"
-                      onClick={() =>
-                        document
-                          .getElementById(LIQUIDITY_FORM_ID)
-                          ?.scrollIntoView({ behavior: "smooth", block: "start" })
-                      }
-                    >
-                      <span>{pool.dex === "UniV4" ? "Manage in the V4 form" : "Add liquidity in the form"}</span>{" "}
-                      <RightArrow />
-                    </button>
-                  ) : (
-                    <a
-                      href={getLiquidityUrl(market, outcomeIndex, {
-                        dex: pool.dex,
-                        isPoolInitialized: true,
-                        poolId: pool.id,
-                      })}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-purple-primary flex items-center space-x-2"
-                    >
-                      <span>Add liquidity</span> <RightArrow />
-                    </a>
-                  )}
+                  <a
+                    href={getLiquidityUrl(chainId, pool.token0, pool.token1)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-purple-primary flex items-center space-x-2"
+                  >
+                    <span>Add liquidity</span> <RightArrow />
+                  </a>
                 </div>
               </div>
 
@@ -285,15 +228,13 @@ function AddLiquidityLinks({
   pools: PoolInfo[][];
   openLiquidityModal?: () => void;
 }) {
-  const useInAppLiquidity = marketSupportsInAppLiquidity(market);
-
   return (
     <>
-      {useInAppLiquidity || (openLiquidityModal && !isUndefined(pools[outcomeIndex])) ? (
+      {openLiquidityModal && !isUndefined(pools[outcomeIndex]) ? (
         <button
           type="button"
           onClick={() => {
-            openLiquidityModal?.();
+            openLiquidityModal();
           }}
           className="text-purple-primary hover:underline text-left"
         >
@@ -301,7 +242,7 @@ function AddLiquidityLinks({
         </button>
       ) : (
         <a
-          href={getLiquidityUrl(market, outcomeIndex)}
+          href={getLiquidityUrlByMarket(market, outcomeIndex)}
           target="_blank"
           rel="noopener noreferrer"
           className="text-purple-primary flex items-center space-x-2 hover:underline text-left"
@@ -465,8 +406,6 @@ function OutcomeDetails({
           {market.type === "Generic" && onTogglePoolDetails && (
             <button
               type="button"
-              aria-expanded={!!isPoolDetailsOpen}
-              aria-controls={isPoolDetailsOpen ? getOutcomeActivePanelId(outcomeIndex) : undefined}
               onClick={(e) => {
                 e.stopPropagation();
                 onTogglePoolDetails();
@@ -580,10 +519,7 @@ export function Outcomes({ market, images, activeOutcome, onOutcomeChange }: Out
         {(market.type === "Generic" ? market.wrappedTokens : ["_", "_"]).map((_, j) => {
           const i = indexesOrderedByOdds ? indexesOrderedByOdds[j] : j;
           const openModalCallback =
-            market.type !== "Futarchy" &&
-            (marketSupportsInAppLiquidity(market) || (!isUndefined(pools[i]) && pools[i].length > 0))
-              ? openModal
-              : undefined;
+            !isUndefined(pools[i]) && pools[i].length > 0 && market.type !== "Futarchy" ? openModal : undefined;
           const isActive = activeOutcome === i || (market.type === "Futarchy" && activeOutcome === i + 2);
           return (
             <div
@@ -678,53 +614,14 @@ export function Outcomes({ market, images, activeOutcome, onOutcomeChange }: Out
                   />
                 </div>
               </div>
-              {poolDetailsOutcomeIndex === i && (
-                <OutcomeActivePanel market={market} outcomeIndex={i} onAddLiquidity={openModalCallback} />
-              )}
+              {poolDetailsOutcomeIndex === i && <OutcomeActivePanel market={market} outcomeIndex={i} />}
             </div>
           );
         })}
         <Modal
-          title={marketSupportsInAppLiquidity(market) ? "Liquidity" : "Add Liquidity"}
+          title="Add Liquidity"
           content={
-            marketSupportsInAppLiquidity(market) ? (
-              <div className="space-y-8" id={LIQUIDITY_FORM_ID}>
-                {(pools[activeOutcome]?.length ?? 0) > 0 &&
-                  (marketSupportsSwaprLiquidity(market) ? (
-                    <Alert type="info" title="Swapr">
-                      Add liquidity to the Swapr pool below. Your positions and farming rewards are listed at the
-                      bottom.
-                    </Alert>
-                  ) : (
-                    <Alert type="info" title="Uniswap V4">
-                      Add liquidity to the V4 pool below. Other pools are listed at the bottom.
-                    </Alert>
-                  ))}
-                <AddLiquidityAdapter
-                  key={activeOutcome}
-                  market={market}
-                  outcomeIndex={activeOutcome}
-                  closeModal={closeModal}
-                  hideReturnButton={(pools[activeOutcome]?.length ?? 0) > 0}
-                  fallback={<AddLiquidityFallback />}
-                />
-                {(pools[activeOutcome]?.length ?? 0) > 0 && (
-                  <AddLiquidityInfo
-                    market={market}
-                    outcomeIndex={activeOutcome}
-                    pools={pools[activeOutcome] || []}
-                    closeModal={closeModal}
-                  />
-                )}
-              </div>
-            ) : (
-              <AddLiquidityInfo
-                market={market}
-                outcomeIndex={activeOutcome}
-                pools={pools[activeOutcome] || []}
-                closeModal={closeModal}
-              />
-            )
+            <AddLiquidityInfo chainId={market.chainId} pools={pools[activeOutcome] || []} closeModal={closeModal} />
           }
         />
       </div>

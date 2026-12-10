@@ -1,6 +1,5 @@
 import { Spinner } from "@/components/Spinner";
 import { useMarketHolders } from "@/hooks/useMarketHolders";
-import { marketSupportsOrderBook } from "@seer-pm/order-book";
 import { Market } from "@seer-pm/sdk";
 import { useState } from "react";
 import { clientOnly } from "vike-react/clientOnly";
@@ -9,15 +8,6 @@ import { RelatedMarkets } from "./RelatedMarkets";
 import TopHolders from "./TopHolders";
 
 const Comments = clientOnly(() => import("./Comments"));
-const OpenOrders = clientOnly(() => import("../OpenOrders/OpenOrders"));
-
-function OpenOrdersFallback() {
-  return (
-    <output className="flex flex-col" aria-busy="true" aria-label="Loading orders">
-      <div className="shimmer-container w-full h-[200px]" />
-    </output>
-  );
-}
 
 function CommentsFallback() {
   return (
@@ -32,10 +22,7 @@ export default function MarketTabs({ market }: { market: Market }) {
   useMarketHolders(market);
 
   const [relatedMarketsCount, setRelatedMarketsCount] = useState(0);
-  const showOpenOrders = marketSupportsOrderBook(market);
-  const [activeTab, setActiveTab] = useState<
-    "comments" | "conditionalMarkets" | "topHolders" | "activity" | "openOrders"
-  >("comments");
+  const [activeTab, setActiveTab] = useState<"comments" | "conditionalMarkets" | "topHolders" | "activity">("comments");
   return (
     <div>
       <div role="tablist" className="tabs tabs-bordered font-semibold mb-[32px] overflow-x-auto custom-scrollbar pb-1">
@@ -71,16 +58,6 @@ export default function MarketTabs({ market }: { market: Market }) {
         >
           Activity
         </button>
-        {showOpenOrders && (
-          <button
-            type="button"
-            role="tab"
-            className={`tab text-[16px] whitespace-nowrap ${activeTab === "openOrders" && "tab-active"}`}
-            onClick={() => setActiveTab("openOrders")}
-          >
-            Your orders
-          </button>
-        )}
       </div>
       {activeTab === "comments" && <Comments market={market} fallback={<CommentsFallback />} />}
       {activeTab === "conditionalMarkets" && (
@@ -88,7 +65,6 @@ export default function MarketTabs({ market }: { market: Market }) {
       )}
       {activeTab === "topHolders" && <TopHolders market={market} />}
       {activeTab === "activity" && <Activity market={market} />}
-      {activeTab === "openOrders" && showOpenOrders && <OpenOrders market={market} fallback={<OpenOrdersFallback />} />}
     </div>
   );
 }

@@ -1,12 +1,12 @@
+import type { Address } from "viem";
+import { base, gnosis, mainnet, optimism, sepolia } from "viem/chains";
 import {
   conditionalRouterAddress,
   futarchyRouterAddress,
   gnosisRouterAddress,
   mainnetRouterAddress,
   routerAddress,
-} from "@seer-pm/contracts-ts/router";
-import type { Address } from "viem";
-import { base, gnosis, mainnet, optimism, sepolia } from "viem/chains";
+} from "../generated/contracts/router";
 
 /** Minimal market shape needed for router resolution. */
 export interface MarketLike {

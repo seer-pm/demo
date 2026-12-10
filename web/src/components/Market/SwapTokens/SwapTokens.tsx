@@ -1,16 +1,12 @@
 import { Dropdown } from "@/components/Dropdown";
-import { useModal } from "@/hooks/useModal";
 import { useMarketTradeDraft, useTradeOrderType } from "@/hooks/useTradeFormDraft";
-import { getLiquidityUrl, marketSupportsOrderBook, marketSupportsSwaprLiquidity } from "@seer-pm/order-book";
-import { isFillToEstimateEnabled } from "@seer-pm/sdk";
+import { getLiquidityUrlByMarket, isFillToEstimateEnabled } from "@seer-pm/sdk";
 import { Market } from "@seer-pm/sdk";
 import type { Token } from "@seer-pm/sdk";
 import { useState } from "react";
 import { Alert } from "../../Alert";
-import { AddLiquidityAdapter } from "../AddLiquidity/AddLiquidityAdapter";
 import { OutcomeImage } from "../OutcomeImage";
 import { SwapTokensFillToEstimate } from "./SwapTokensFillToEstimate";
-import { SwapTokensLimitOrder } from "./SwapTokensLimitOrder";
 import { SwapTokensLimitUpto } from "./SwapTokensLimitUpTo";
 import { SwapTokensMarket } from "./SwapTokensMarket";
 import SwapTokensMaxSlippage from "./SwapTokensMaxSlippage";
@@ -49,21 +45,13 @@ export function SwapTokens({
   const orderType = useTradeOrderType(market);
   const { setDraft } = useMarketTradeDraft(market);
   const [isShowMaxSlippage, setShowMaxSlippage] = useState(false);
-  const {
-    Modal: LiquidityModal,
-    openModal: openLiquidityModal,
-    closeModal: closeLiquidityModal,
-  } = useModal("swap-add-liquidity-modal");
 
   const outcomeText = market.outcomes[outcomeIndex];
   const isInvalidOutcome = market.type === "Generic" && outcomeIndex === market.wrappedTokens.length - 1;
   const showFillToEstimate = isFillToEstimateEnabled(market);
-  const supportsOrderBook = marketSupportsOrderBook(market);
-  const useInAppLiquidity = supportsOrderBook || marketSupportsSwaprLiquidity(market);
 
   const orderTypeOptions = [
     { text: "Market", value: "market" as const },
-    ...(supportsOrderBook ? [{ text: "Limit order", value: "limit-order" as const }] : []),
     { text: "Fill-to-price", value: "limit" as const },
     ...(showFillToEstimate ? [{ text: "Fill-to-estimate", value: "fill-to-estimate" as const }] : []),
   ];
@@ -79,20 +67,14 @@ export function SwapTokens({
       {hasEnoughLiquidity === false && (
         <Alert type="warning">
           This outcome lacks sufficient liquidity for trading. You can mint tokens or{" "}
-          {useInAppLiquidity ? (
-            <button type="button" onClick={openLiquidityModal} className="text-purple-primary hover:underline">
-              provide liquidity.
-            </button>
-          ) : (
-            <a
-              href={getLiquidityUrl(market, outcomeIndex)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-purple-primary"
-            >
-              provide liquidity.
-            </a>
-          )}
+          <a
+            href={getLiquidityUrlByMarket(market, outcomeIndex)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-purple-primary"
+          >
+            provide liquidity.
+          </a>
         </Alert>
       )}
       {!isShowMaxSlippage && (
@@ -143,33 +125,9 @@ export function SwapTokens({
               setShowMaxSlippage={setShowMaxSlippage}
             />
           )}
-          {orderType === "limit-order" && (
-            <SwapTokensLimitOrder
-              market={market}
-              outcomeIndex={outcomeIndex}
-              outcomeToken={outcomeToken}
-              fixedCollateral={fixedCollateral}
-              outcomeImage={outcomeImage}
-              isInvalidOutcome={isInvalidOutcome}
-              onAddLiquidity={openLiquidityModal}
-            />
-          )}
         </div>
       )}
       {isShowMaxSlippage && <SwapTokensMaxSlippage onReturn={() => setShowMaxSlippage(false)} />}
-      {useInAppLiquidity && (
-        <LiquidityModal
-          title="Add Liquidity"
-          content={
-            <AddLiquidityAdapter
-              key={outcomeIndex}
-              market={market}
-              outcomeIndex={outcomeIndex}
-              closeModal={closeLiquidityModal}
-            />
-          }
-        />
-      )}
     </div>
   );
 }

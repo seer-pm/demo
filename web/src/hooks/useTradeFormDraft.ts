@@ -8,7 +8,6 @@ import {
   getTradeDraftKey,
   readOrderType,
 } from "@/lib/trade-draft";
-import { marketSupportsOrderBook } from "@seer-pm/order-book";
 import { type Market, isFillToEstimateEnabled } from "@seer-pm/sdk";
 import { useCallback, useEffect, useRef } from "react";
 import { create } from "zustand";
@@ -105,7 +104,6 @@ export function useTradeOrderType(market: Market): SwapOrderType {
     readOrderType(state.drafts[key]?.orderType, {
       isGeneric: market.type === "Generic",
       allowFillToEstimate: isFillToEstimateEnabled(market),
-      allowLimitOrder: marketSupportsOrderBook(market),
     }),
   );
 }

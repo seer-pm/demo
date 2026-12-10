@@ -4,7 +4,7 @@ import {
   opportunityCreditsAddress,
   opportunityCreditsManagerAddress,
   seerCreditsAddress,
-} from "@seer-pm/contracts-ts/trading-credits";
+} from "../generated/contracts/trading-credits";
 
 export type CreditsProfileName = "SEER_CREDITS" | "OPPORTUNITY_CREDITS";
 

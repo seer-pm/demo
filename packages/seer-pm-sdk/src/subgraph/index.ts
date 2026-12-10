@@ -7,8 +7,6 @@ export {
   uniswapGraphQLClient,
   swaprGraphQLClient,
   realityGraphQLClient,
-  orderBookGraphQLClient,
-  uniswapV4GraphQLClient,
   type AppSubgraphType,
 } from "./app-subgraph";
 export {

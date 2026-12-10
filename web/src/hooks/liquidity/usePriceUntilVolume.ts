@@ -1,7 +1,6 @@
 import { isTwoStringsEqual } from "@/lib/utils";
 import { Market, getPriceFromVolume } from "@seer-pm/sdk";
 import { Address } from "viem";
-import { pickPoolForVolume } from "./pickPoolForVolume";
 import { useTicksData } from "./useTicksData";
 
 export { getPriceFromVolume } from "@seer-pm/sdk";
@@ -23,11 +22,11 @@ export function usePriceFromVolume(
     return;
   }
 
-  const pool = pickPoolForVolume(ticksByPool);
-  if (!pool) {
+  const firstPool = Object.values(ticksByPool)[0];
+  if (!firstPool) {
     return;
   }
 
-  const { ticks, poolInfo } = pool;
+  const { ticks, poolInfo } = firstPool;
   return getPriceFromVolume(poolInfo, ticks, targetVolume, outcome, swapType);
 }

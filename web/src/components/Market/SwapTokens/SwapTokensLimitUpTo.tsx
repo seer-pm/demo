@@ -12,15 +12,14 @@ import { Parameter, QuestionIcon } from "@/lib/icons";
 import { paths } from "@/lib/paths";
 import { isDraftForOutcome } from "@/lib/trade-draft";
 import { displayBalance, displayNumber, isTwoStringsEqual, isUndefined } from "@/lib/utils";
-import { toDecimalPrice } from "@seer-pm/order-book/v4";
 import { useQuoteTrade } from "@seer-pm/react";
 import { isTradingCredits } from "@seer-pm/sdk";
 import { Market } from "@seer-pm/sdk";
-import { decimalToFraction, encodeSqrtRatioX96 } from "@seer-pm/sdk";
+import { decimalToFraction } from "@seer-pm/sdk";
 import { type Token, getCollateralPerShare } from "@seer-pm/sdk";
 import { getActivePrimaryCollateral } from "@seer-pm/sdk";
 import { type AmmTrade, TradeType } from "@seer-pm/sdk";
-import { getSqrtRatioAtTick } from "@seer-pm/sdk/tick-math";
+import { TickMath, encodeSqrtRatioX96 } from "@uniswap/v3-sdk";
 import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -86,7 +85,7 @@ export function SwapTokensLimitUpto({
     fixedCollateral?.address,
   );
   const poolInfo = ticksByPool ? Object.values(ticksByPool)[0].poolInfo : undefined;
-  const currentSqrtPriceX96 = poolInfo ? getSqrtRatioAtTick(poolInfo.tick) : 0n;
+  const currentSqrtPriceX96 = poolInfo ? BigInt(TickMath.getSqrtRatioAtTick(poolInfo.tick).toString()) : 0n;
   const useFormReturn = useForm<SwapFormValues>({
     mode: "all",
     defaultValues: {
@@ -275,7 +274,7 @@ export function SwapTokensLimitUpto({
     if (value > 1 || Number.isNaN(value) || value <= 0 || !poolInfo) return undefined;
     const isOutcomeToken0 = isTwoStringsEqual(poolInfo.token0, outcomeToken.address);
     const [num, den] = decimalToFraction(isOutcomeToken0 ? value : 1 / value);
-    const targetSqrtPriceX96 = encodeSqrtRatioX96(num, den);
+    const targetSqrtPriceX96 = BigInt(encodeSqrtRatioX96(num, den).toString());
     const isBuy =
       (isOutcomeToken0 && targetSqrtPriceX96 > currentSqrtPriceX96) ||
       (!isOutcomeToken0 && targetSqrtPriceX96 < currentSqrtPriceX96);
@@ -409,8 +408,12 @@ export function SwapTokensLimitUpto({
                     },
                     onChange: (e) => {
                       setUseMax(false);
-                      const formattedValue = toDecimalPrice(e.target.value);
-                      if (formattedValue !== undefined) {
+                      const value = e.target.value;
+
+                      // All trades must be less than 1. Input field defaults to cents - when user types "86",
+                      // it automatically becomes "0.86" to represent 86 cents
+                      if (value && !value.includes(".") && !value.includes(",") && Number(value) >= 1) {
+                        const formattedValue = `0.${value}`;
                         setValue("limitPrice", formattedValue, {
                           shouldValidate: true,
                           shouldDirty: true,

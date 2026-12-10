@@ -1,8 +1,8 @@
-import { lightGeneralizedTcrAddress } from "@seer-pm/contracts-ts/curate";
 import { SKY_MAINNET_TOKENS, TOKENS_BY_CHAIN } from "@seer-pm/sdk";
 import { isTradingCredits } from "@seer-pm/sdk";
 import { Market } from "@seer-pm/sdk";
 import type { SupportedChain } from "@seer-pm/sdk";
+import { lightGeneralizedTcrAddress } from "@seer-pm/sdk/contracts/curate";
 import { Address, getAddress as ViemGetAddress, zeroAddress } from "viem";
 import { base, mainnet, optimism } from "./chains";
 

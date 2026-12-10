@@ -40,7 +40,7 @@
  */
 import { parseArgs } from "node:util";
 import { getMergeExecution, getRouterAddress } from "@seer-pm/sdk";
-import { marketAbi, marketFactoryV1Abi, marketFactoryV1Address } from "@seer-pm/contracts-ts/market-factory";
+import { marketAbi, marketFactoryV1Abi, marketFactoryV1Address } from "@seer-pm/sdk/contracts/market-factory";
 import {
   http,
   type Address,
