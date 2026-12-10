@@ -1,4 +1,5 @@
-import { ArrowDropDown, ArrowDropUp } from "@/lib/icons";
+import { PillTabs } from "@/components/PillTabs";
+import { ArrowDropDown } from "@/lib/icons";
 import { useTokenInfo } from "@seer-pm/react";
 import { Market, MarketStatus, getMarketStatus } from "@seer-pm/sdk";
 import { useState } from "react";
@@ -13,89 +14,76 @@ interface ConditionalTokenActionsProps {
   outcomeIndex: number;
 }
 
-const titles = {
-  mint: "Mint",
-  merge: "Merge",
-  redeem: "Redeem",
-};
+export type TokenAction = "mint" | "merge" | "redeem";
+
+export const TOKEN_ACTION_TABS: { value: TokenAction; label: string }[] = [
+  { value: "mint", label: "Mint" },
+  { value: "merge", label: "Merge" },
+  { value: "redeem", label: "Redeem" },
+];
+
+export function TokenActionForm({
+  action,
+  account,
+  market,
+}: { action: TokenAction; account?: Address; market: Market }) {
+  if (action === "mint") return <SplitForm account={account} market={market} />;
+  if (action === "merge") return <MergeForm account={account} market={market} />;
+  if (getMarketStatus(market) === MarketStatus.CLOSED) return <RedeemForm account={account} market={market} />;
+  return <p className="mk-tnote">Redemptions open once the market resolves.</p>;
+}
 
 export function ConditionalTokenActions({ account, market, outcomeIndex }: ConditionalTokenActionsProps) {
-  const [activeTab, setActiveTab] = useState<"mint" | "merge" | "redeem">("mint");
+  const [activeTab, setActiveTab] = useState<TokenAction>("mint");
   const { data: outcomeToken, isPending } = useTokenInfo(market.wrappedTokens[outcomeIndex], market.chainId);
-  const marketStatus = getMarketStatus(market);
-  const [isShow, setShow] = useState(false);
-  const renderActionBox = () => (
-    <div className="card p-[24px] shadow-md">
-      <div className="text-[24px] font-semibold mb-[20px]">{titles[activeTab]}</div>
-      <div role="tablist" className="tabs tabs-bordered font-semibold mb-[32px] overflow-x-auto custom-scrollbar pb-1">
-        <button
-          type="button"
-          role="tab"
-          className={`tab ${activeTab === "mint" && "tab-active"}`}
-          onClick={() => setActiveTab("mint")}
-        >
-          Mint
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className={`tab ${activeTab === "merge" && "tab-active"}`}
-          onClick={() => setActiveTab("merge")}
-        >
-          Merge
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className={`tab ${activeTab === "redeem" && "tab-active"}`}
-          onClick={() => setActiveTab("redeem")}
-        >
-          Redeem
-        </button>
+  const closed = getMarketStatus(market) === MarketStatus.CLOSED;
+
+  const body = (
+    <>
+      <PillTabs
+        options={TOKEN_ACTION_TABS.map((t) => ({ ...t, id: `mk-ctk-${t.value}`, controls: "mk-ctk-panel" }))}
+        value={activeTab}
+        onChange={setActiveTab}
+        label="Outcome token actions"
+        className="if-trade-side"
+      />
+      <div role="tabpanel" id="mk-ctk-panel" aria-labelledby={`mk-ctk-${activeTab}`}>
+        <TokenActionForm action={activeTab} account={account} market={market} />
       </div>
-
-      {activeTab === "mint" && <SplitForm account={account} market={market} />}
-
-      {activeTab === "merge" && <MergeForm account={account} market={market} />}
-
-      {activeTab === "redeem" &&
-        (marketStatus === MarketStatus.CLOSED ? (
-          <RedeemForm account={account} market={market} />
-        ) : (
-          "Redemptions are not available yet."
-        ))}
-    </div>
+    </>
   );
 
-  if (marketStatus === MarketStatus.CLOSED) {
+  // A resolved market has nothing left to trade, so redeeming is the panel's main job and stays open
+  if (closed) {
     if (isPending) {
       return <div className="shimmer-container w-full h-[400px]"></div>;
     }
-    return renderActionBox();
+    return (
+      <section className="if-trade mk-trade" aria-labelledby="mk-ctk-h">
+        <div className="if-trade-head">
+          <h2 className="if-trade-title" id="mk-ctk-h">
+            Mint, merge, redeem
+          </h2>
+        </div>
+        {body}
+      </section>
+    );
   }
   if (!outcomeToken) {
     return null;
   }
 
   return (
-    <div className="space-y-2">
-      <div className="card shadow-md">
-        <button
-          type="button"
-          onClick={() => setShow((state) => !state)}
-          className="w-full p-2 flex items-center justify-center gap-2"
-        >
-          <p className="font-semibold">More</p>
-          <div>{isShow ? <ArrowDropUp /> : <ArrowDropDown />}</div>
-        </button>
-      </div>
-      <div
-        className={`transition-all duration-300 ease-in-out overflow-hidden ${
-          isShow ? "max-h-[1000px] opacity-100" : "max-h-0 opacity-0"
-        }`}
-      >
-        {renderActionBox()}
-      </div>
-    </div>
+    <section className="if-trade mk-trade mk-ctk" aria-label="Mint, merge, redeem">
+      <details className="if-trade-more">
+        <summary>
+          More: mint, merge, redeem
+          <span className="mk-ctk-chev" aria-hidden="true">
+            <ArrowDropDown fill="currentColor" />
+          </span>
+        </summary>
+        <div className="mk-ctk-body">{body}</div>
+      </details>
+    </section>
   );
 }

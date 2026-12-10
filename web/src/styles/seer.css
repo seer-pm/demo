@@ -32,6 +32,10 @@
 .mk-alerts { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
 .mk-alerts:empty { display: none; }
 .mk-side { display: grid; gap: var(--space-4); }
+/* The column is sticky, so whatever runs past the viewport (an open mint form, the major events) would stay
+   out of reach until the page ends: it scrolls on its own instead. The 8px bleed keeps the cards' shadows
+   and focus rings inside the scroll box */
+.mk-main aside.mk-side { max-height: calc(100dvh - var(--if-top, 64px) - 2 * var(--space-4)); overflow-y: auto; scrollbar-width: thin; margin: -8px; padding: 8px; }
 .mk-link { color: var(--link); font-weight: var(--fw-medium); }
 .mk-trade-fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 99; min-height: 48px; padding-inline: 24px; box-shadow: var(--elev-2, var(--elev-1)); }
 /* Price chart: the design's head (ranges, then the export) and key over the lightweight-charts plot. The key
@@ -80,6 +84,21 @@
 .mk-tparams-link { display: inline-flex; align-items: center; gap: 6px; color: var(--link); cursor: pointer; }
 @media (hover: hover) { .mk-tparams-link:hover { text-decoration: underline; } }
 .mk-trade .btn { width: 100%; height: 48px; min-height: 48px; border-radius: var(--radius-row); }
+/* Mint, merge and redeem: the trade panel's amount box and quote surface, behind the design's "More"
+   disclosure while the market trades, open once it resolves */
+.mk-tform { display: grid; gap: var(--space-3); }
+.mk-tnote { font-size: var(--fs-xs); color: var(--text-2); }
+.mk-terr { font-size: var(--fs-xs); color: var(--neg); }
+.mk-terr > div { margin: 0; color: inherit; }
+.mk-tbals { max-height: 168px; overflow-y: auto; overscroll-behavior: contain; }
+.mk-tswitch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--text); }
+.mk-tswitch .mk-tlabel { margin-right: auto; }
+.mk-ctk { padding-block: var(--space-2); }
+.mk-ctk summary { justify-content: space-between; list-style: none; }
+.mk-ctk summary::-webkit-details-marker { display: none; }
+.mk-ctk-chev { display: grid; transition: transform var(--duration-fast) var(--ease-smooth-out); }
+.mk-ctk details[open] .mk-ctk-chev { transform: rotate(180deg); }
+.mk-ctk-body { display: grid; gap: var(--space-4); padding-bottom: var(--space-4); }
 /* Outcomes table: names wrap (some are whole sentences), each with its image, rank and the user's balance.
    The outcome the trade panel holds is marked by a violet edge and a pressed Trade */
 .mk-otable th[scope="row"] { white-space: normal; min-width: 200px; padding-block: 6px; }
@@ -111,7 +130,7 @@
 /* The discussions package draws a flat block; the kit card gives it the tables' corners and lift */
 .mk-comments > :first-child { overflow: hidden; border-radius: var(--radius-card); box-shadow: var(--elev-1); }
 /* The trade column drops under the content below 1200px, where the drawer holds the trade panel */
-@media (max-width: 1199px) { .mk-main .mk-grid { grid-template-columns: minmax(0, 1fr); } .mk-side { position: static; } }
+@media (max-width: 1199px) { .mk-main .mk-grid { grid-template-columns: minmax(0, 1fr); } .mk-side, .mk-main aside.mk-side { position: static; max-height: none; overflow: visible; margin: 0; padding: 0; } }
 
 /* Pages outside the design's four routes take the markets list's frame: if-main pg, then PageHead */
 .if-main.pg { max-width: calc(1200px + 2 * 40px); }
@@ -135,6 +154,7 @@
    the pill itself, with the ring the pill has in .ef-tabs */
 .pg-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .pg-tabs .t-tab { flex: none; }
+.pg-tabs.if-trade-side .t-tab { flex: 1 1 0; }
 .pg-tabs .t-tab:is([aria-selected="true"], [aria-checked="true"]) { background: var(--tabs-pill-bg); color: var(--tabs-text-active); }
 .ef-tabs.pg-tabs .t-tab:is([aria-selected="true"], [aria-checked="true"]) { box-shadow: 0 0 0 1px var(--input-border); }
 .pg-tabs .t-tab:disabled { opacity: 0.4; cursor: not-allowed; }

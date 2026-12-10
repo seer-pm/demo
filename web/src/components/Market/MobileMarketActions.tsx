@@ -1,9 +1,8 @@
-import { Market, MarketStatus, getMarketStatus } from "@seer-pm/sdk";
+import { PillTabs } from "@/components/PillTabs";
+import { Market } from "@seer-pm/sdk";
 import React, { useMemo, useEffect, useState } from "react";
 import { Address } from "viem";
-import { MergeForm } from "./MergeForm";
-import { RedeemForm } from "./RedeemForm";
-import { SplitForm } from "./SplitForm";
+import { TOKEN_ACTION_TABS, TokenAction, TokenActionForm } from "./ConditionalTokenActions";
 
 interface MobileMarketActionsProps {
   account?: Address;
@@ -20,8 +19,7 @@ export function MobileMarketActions({
   onTabsChange,
   drawerOpen,
 }: MobileMarketActionsProps) {
-  const [activeTab, setActiveTab] = useState<"trade" | "mint" | "merge" | "redeem">("trade");
-  const marketStatus = getMarketStatus(market);
+  const [activeTab, setActiveTab] = useState<"trade" | TokenAction>("trade");
   const prevDrawerOpenRef = React.useRef<boolean | undefined>(drawerOpen);
 
   // Reset to "trade" tab whenever drawer opens
@@ -33,69 +31,15 @@ export function MobileMarketActions({
     prevDrawerOpenRef.current = drawerOpen;
   }, [drawerOpen]);
 
-  const renderMintTab = () => {
-    return (
-      <div className="bg-base-100 p-[24px] shadow-md">
-        <SplitForm account={account} market={market} />
-      </div>
-    );
-  };
-
-  const renderMergeTab = () => {
-    return (
-      <div className="bg-base-100 p-[24px] shadow-md">
-        <MergeForm account={account} market={market} />
-      </div>
-    );
-  };
-
-  const renderRedeemTab = () => {
-    if (marketStatus === MarketStatus.CLOSED) {
-      return (
-        <div className="bg-base-100 p-[24px] shadow-md">
-          <RedeemForm account={account} market={market} />
-        </div>
-      );
-    }
-    return <div className="bg-base-100 p-[24px] shadow-md">Redemptions are not available yet.</div>;
-  };
-
   const tabs = useMemo(
     () => (
-      <div role="tablist" className="tabs tabs-bordered font-semibold overflow-x-auto custom-scrollbar pb-1">
-        <button
-          type="button"
-          role="tab"
-          className={`tab text-[16px] flex-1 ${activeTab === "trade" && "tab-active"}`}
-          onClick={() => setActiveTab("trade")}
-        >
-          Trade
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className={`tab text-[16px] flex-1 ${activeTab === "mint" && "tab-active"}`}
-          onClick={() => setActiveTab("mint")}
-        >
-          Mint
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className={`tab text-[16px] flex-1 ${activeTab === "merge" && "tab-active"}`}
-          onClick={() => setActiveTab("merge")}
-        >
-          Merge
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className={`tab text-[16px] flex-1 ${activeTab === "redeem" && "tab-active"}`}
-          onClick={() => setActiveTab("redeem")}
-        >
-          Redeem
-        </button>
-      </div>
+      <PillTabs
+        options={[{ value: "trade" as const, label: "Trade" }, ...TOKEN_ACTION_TABS]}
+        value={activeTab}
+        onChange={setActiveTab}
+        label="Trade or manage outcome tokens"
+        className="if-trade-side"
+      />
     ),
     [activeTab],
   );
@@ -106,12 +50,12 @@ export function MobileMarketActions({
     }
   }, [tabs, onTabsChange]);
 
+  if (activeTab === "trade") {
+    return swapWidget;
+  }
   return (
-    <>
-      {activeTab === "trade" && swapWidget}
-      {activeTab === "mint" && renderMintTab()}
-      {activeTab === "merge" && renderMergeTab()}
-      {activeTab === "redeem" && renderRedeemTab()}
-    </>
+    <section className="if-trade mk-trade" aria-label={TOKEN_ACTION_TABS.find((t) => t.value === activeTab)?.label}>
+      <TokenActionForm action={activeTab} account={account} market={market} />
+    </section>
   );
 }
