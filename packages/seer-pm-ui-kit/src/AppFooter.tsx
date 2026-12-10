@@ -11,22 +11,11 @@ export type AppFooterProps = {
   tagline?: string;
   /** A line about the page's data, printed at the bottom */
   note?: ReactNode;
-  /** The design credit printed after the note; null hides it */
-  credit?: ReactNode;
   className?: string;
 };
 
-export const SEER_DESIGN_CREDIT = (
-  <>
-    Built on the Electric Foundation kit by @hypedsgn ·{" "}
-    <a href="https://www.behance.net/gallery/252825507/Seer-Brand-Identity-App-Redesign" target="_blank" rel="noopener">
-      Seer Brand Identity &amp; App Redesign on Behance ↗
-    </a>
-  </>
-);
-
 /** Footer shared by every Seer site, the winner's (.ef-footer.if-foot): the Seer apps, the brand, link columns and a note line */
-export function AppFooter({ appId, columns = SEER_FOOTER_COLUMNS, tagline = SEER_TAGLINE, note, credit = SEER_DESIGN_CREDIT, className }: AppFooterProps) {
+export function AppFooter({ appId, columns = SEER_FOOTER_COLUMNS, tagline = SEER_TAGLINE, note, className }: AppFooterProps) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   return (
     <footer className={cn("ef-footer if-foot sa-foot", className)}>
@@ -84,10 +73,9 @@ export function AppFooter({ appId, columns = SEER_FOOTER_COLUMNS, tagline = SEER
           </nav>
         ))}
       </div>
-      {(note || credit) && (
+      {note && (
         <div className="ef-footer-legal if-foot-legal">
-          {note && <span>{note}</span>}
-          {credit && <span>{credit}</span>}
+          <span>{note}</span>
         </div>
       )}
     </footer>

@@ -30,6 +30,8 @@ Utilities follow the tokens and the theme: `bg-surface`, `text-fg-2`, `border-li
 
 ## Changes
 
+- **0.0.7:** `AppFooter` prints no design credit. Breaking: its `credit` prop and the
+  `SEER_DESIGN_CREDIT` export are gone.
 - **0.0.6:** `styles.css` loads the reset (`ef/base.css`, `base.css`) in the `base` layer, so an app's
   `@layer base` rules and its components override element defaults such as `p { max-width }` without
   extra specificity.

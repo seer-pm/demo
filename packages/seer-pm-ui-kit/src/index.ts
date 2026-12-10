@@ -1,5 +1,5 @@
 export { AppHeader, pillButtonClass, type AppHeaderProps, type NavItem } from "./AppHeader";
-export { AppFooter, SEER_DESIGN_CREDIT, type AppFooterProps } from "./AppFooter";
+export { AppFooter, type AppFooterProps } from "./AppFooter";
 export { AppShell, useAppDocument, type AppShellProps } from "./AppShell";
 export { SeerMark, SeerLockup } from "./brand";
 export {
