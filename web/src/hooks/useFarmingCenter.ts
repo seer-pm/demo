@@ -7,7 +7,7 @@ import type { SupportedChain } from "@seer-pm/sdk";
 import type { Execution } from "@seer-pm/sdk";
 import { useMutation } from "@tanstack/react-query";
 import { sendTransaction } from "@wagmi/core";
-import { Address, TransactionReceipt, encodeFunctionData } from "viem";
+import { Address, TransactionReceipt, encodeFunctionData, zeroAddress } from "viem";
 
 interface FarmingProps {
   farmingCenter: Address;
@@ -22,7 +22,7 @@ interface FarmingProps {
 
 interface EnterFarmingProps extends FarmingProps {}
 
-interface ExitFarmingProps extends FarmingProps {
+export interface ExitFarmingProps extends FarmingProps {
   account: Address;
 }
 
@@ -34,7 +34,7 @@ interface DepositNftProps {
   chainId: SupportedChain;
 }
 
-interface WithdrawNftProps {
+export interface WithdrawNftProps {
   farmingCenter: Address;
   account: Address;
   tokenId: bigint;
@@ -286,7 +286,7 @@ async function enterFarming(props: EnterFarmingProps): Promise<TransactionReceip
   return result.receipt;
 }
 
-function getExitFarmingParams(props: ExitFarmingProps): Execution {
+export function getExitFarmingParams(props: ExitFarmingProps): Execution {
   const incentiveKey = {
     rewardToken: props.rewardToken,
     bonusRewardToken: props.bonusRewardToken,
@@ -309,13 +309,25 @@ function getExitFarmingParams(props: ExitFarmingProps): Execution {
     args: [props.rewardToken, props.account, 0n, MAX_ETERNAL_AMOUNT],
   });
 
+  // Exiting credits both reward tokens to the account; each one is claimed on its own.
+  const claimBonusRewardData =
+    props.bonusRewardToken !== zeroAddress && props.bonusRewardToken.toLowerCase() !== props.rewardToken.toLowerCase()
+      ? [
+          encodeFunctionData({
+            abi: FARMING_CENTER_ABI,
+            functionName: "claimReward",
+            args: [props.bonusRewardToken, props.account, 0n, MAX_ETERNAL_AMOUNT],
+          }),
+        ]
+      : [];
+
   return {
     to: props.farmingCenter,
     value: 0n,
     data: encodeFunctionData({
       abi: FARMING_CENTER_ABI,
       functionName: "multicall",
-      args: [[exitFarmingData, claimMainRewardData]],
+      args: [[exitFarmingData, claimMainRewardData, ...claimBonusRewardData]],
     }),
     chainId: props.chainId,
   };
@@ -362,7 +374,7 @@ async function depositNft(props: DepositNftProps): Promise<TransactionReceipt> {
   return result.receipt;
 }
 
-function getWithdrawNftParams(props: WithdrawNftProps): Execution {
+export function getWithdrawNftParams(props: WithdrawNftProps): Execution {
   return {
     to: props.farmingCenter,
     value: 0n,
@@ -389,11 +401,22 @@ async function withdrawNft(props: WithdrawNftProps): Promise<TransactionReceipt>
   return result.receipt;
 }
 
+/**
+ * Every read of who holds a position and which farm it is in, including the liquidity modal's. The
+ * keys are spelled out because this file renders on the server, and importing them from
+ * `useSwaprPositions` would bring `@seer-pm/order-book/v4` (Uniswap SDK) into SSR.
+ */
+function invalidateFarmingQueries() {
+  for (const key of ["usePoolsDeposits", "useSwaprPositions", "useSwaprFarmKeys"]) {
+    queryClient.invalidateQueries({ queryKey: [key] });
+  }
+}
+
 export const useEnterFarming = () => {
   return useMutation({
     mutationFn: enterFarming,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["usePoolsDeposits"] });
+    onSettled: () => {
+      invalidateFarmingQueries();
     },
   });
 };
@@ -401,8 +424,8 @@ export const useEnterFarming = () => {
 export const useExitFarming = () => {
   return useMutation({
     mutationFn: exitFarming,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["usePoolsDeposits"] });
+    onSettled: () => {
+      invalidateFarmingQueries();
     },
   });
 };
@@ -410,8 +433,8 @@ export const useExitFarming = () => {
 export const useDepositNft = () => {
   return useMutation({
     mutationFn: depositNft,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["usePoolsDeposits"] });
+    onSettled: () => {
+      invalidateFarmingQueries();
     },
   });
 };
@@ -419,8 +442,8 @@ export const useDepositNft = () => {
 export const useWithdrawNft = () => {
   return useMutation({
     mutationFn: withdrawNft,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["usePoolsDeposits"] });
+    onSettled: () => {
+      invalidateFarmingQueries();
     },
   });
 };
@@ -550,8 +573,12 @@ export const useFarmPosition7702 = (
 
         return result.receipt;
       },
+      // A batch that fails after some calls landed (a wallet that does not run it atomically) still
+      // changed custody or the farm count, so the reads refresh whatever the outcome.
+      onSettled: () => {
+        invalidateFarmingQueries();
+      },
       onSuccess: async () => {
-        queryClient.invalidateQueries({ queryKey: ["usePoolsDeposits"] });
         onSuccess?.();
       },
     }),
