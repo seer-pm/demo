@@ -21,7 +21,6 @@ import { type Token, getCollateralPerShare } from "@seer-pm/sdk";
 import { getActivePrimaryCollateral } from "@seer-pm/sdk";
 import { type AmmTrade, TradeType } from "@seer-pm/sdk";
 import { getSqrtRatioAtTick } from "@seer-pm/sdk/tick-math";
-import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { formatUnits, parseUnits } from "viem";
@@ -389,9 +388,9 @@ export function SwapTokensLimitUpto({
       />
       <form onSubmit={handleSubmit(openConfirmSwapModal, handleOpenConfirmPartialSwap)} className="space-y-5">
         <div className="space-y-2">
-          <div className={clsx("rounded-[12px] p-4 space-y-2 border border-[#2222220d]")}>
+          <div className="mk-tbox is-focus">
             <div className="flex items-center justify-between">
-              <p className="text-base-content/70">Target price</p>
+              <p className="mk-tlabel">Target price</p>
             </div>
             <div className="flex justify-between items-start">
               <div>
@@ -429,7 +428,7 @@ export function SwapTokensLimitUpto({
                     });
                   }}
                   value={isUseMax ? (limitPriceFromVolume?.toFixed(8) ?? "") : limitPrice}
-                  className="w-full p-0 h-auto text-[24px] !bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-0 focus:outline-transparent focus:ring-0 focus:border-0"
+                  className="mk-tamount"
                   placeholder="0"
                   useFormReturn={useFormReturn}
                   errorClassName="hidden"
@@ -447,8 +446,8 @@ export function SwapTokensLimitUpto({
               </div>
             </div>
           </div>
-          <div className={clsx("rounded-[12px] p-4 space-y-2 bg-base-200/80")}>
-            <p className="text-base-content/70">You will sell</p>
+          <div className="mk-tbox">
+            <p className="mk-tlabel">You will sell</p>
             <div className="flex justify-between items-start">
               <div>
                 <Input
@@ -477,7 +476,7 @@ export function SwapTokensLimitUpto({
                     },
                   })}
                   disabled
-                  className="w-full p-0 h-auto text-[24px] !bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-0 focus:outline-transparent focus:ring-0 focus:border-0"
+                  className="mk-tamount"
                   placeholder="0"
                   useFormReturn={useFormReturn}
                   errorClassName="absolute"
@@ -508,13 +507,13 @@ export function SwapTokensLimitUpto({
                 <div className="shimmer-container w-[80px] h-[13px]" />
               ) : (
                 <div className="flex items-center gap-1">
-                  <p className="text-[12px] font-semibold text-base-content/70">
+                  <p className="mk-tbal">
                     {displayBalance(balance, sellToken.decimals)} {sellToken.symbol}
                   </p>
                   {balance > 0 && (
                     <button
                       type="button"
-                      className="text-[14px] font-semibold text-base-content/70 rounded-[12px] border border-[#2222220d] py-1 px-[6px] bg-base-200/80 hover:bg-base-300/60"
+                      className="ef-chip mk-tmax"
                       onClick={() => {
                         swapMax();
                       }}
@@ -526,8 +525,8 @@ export function SwapTokensLimitUpto({
               )}
             </div>
           </div>
-          <div className={clsx("rounded-[12px] p-4 space-y-2 bg-base-200/80")}>
-            <p className="text-base-content/70">To receive</p>
+          <div className="mk-tbox">
+            <p className="mk-tlabel">To receive</p>
             <div className="flex justify-between items-start">
               <div>
                 <Input
@@ -540,7 +539,7 @@ export function SwapTokensLimitUpto({
                       setTradeType(TradeType.EXACT_OUTPUT);
                     },
                   })}
-                  className="w-full p-0 h-auto text-[24px] !bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-0 focus:outline-transparent focus:ring-0 focus:border-0"
+                  className="mk-tamount"
                   placeholder="0"
                   disabled
                   useFormReturn={useFormReturn}
@@ -569,8 +568,8 @@ export function SwapTokensLimitUpto({
           </div>
         </div>
         {showBridgeLink && <BridgeWidget toChainId={market.chainId} />}
-        <div className="space-y-1">
-          <div className="flex justify-between text-[#828282] text-[14px]">
+        <div className="mk-tquote">
+          <div className="mk-trow">
             Avg price
             {quoteIsLoading || isFetching ? (
               <div className="shimmer-container ml-2 w-[100px]" />
@@ -634,12 +633,9 @@ export function SwapTokensLimitUpto({
 
         <div className="flex justify-between flex-wrap gap-4">
           {/* market.type === "Futarchy" && <FutarchyTokenSwitch market={market} outcomeIndex={outcomeIndex} /> */}
-          <div className="w-full text-[12px] text-black-secondary flex items-center gap-2">
+          <div className="mk-tparams">
             Parameters:{" "}
-            <div
-              className="flex items-center gap-2 cursor-pointer text-purple-primary hover:opacity-50"
-              onClick={() => setShowMaxSlippage(true)}
-            >
+            <div className="mk-tparams-link" onClick={() => setShowMaxSlippage(true)}>
               <p>Max slippage {maxSlippage}%</p>
 
               <Parameter width="16px" height="16px" />
