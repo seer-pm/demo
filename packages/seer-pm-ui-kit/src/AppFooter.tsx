@@ -64,7 +64,7 @@ export function AppFooter({ appId, columns = SEER_FOOTER_COLUMNS, tagline = SEER
       <div className="ef-footer-grid if-foot-grid">
         <div className="if-foot-brand">
           <a href="https://seer.pm" aria-label="Seer home">
-            <SeerLockup size={24} />
+            <SeerLockup size={40} />
           </a>
           <p>{tagline}</p>
         </div>
