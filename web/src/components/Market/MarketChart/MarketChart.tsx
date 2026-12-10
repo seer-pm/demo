@@ -1,18 +1,22 @@
 import { useChartData } from "@/hooks/chart/useChartData";
 import { type ChartData, buildChartData } from "@/hooks/chart/utils";
+import { useTheme } from "@/hooks/useTheme";
 import { formatDate } from "@/lib/date";
-import { ExportIcon, QuestionIcon } from "@/lib/icons";
+import { ExportIcon } from "@/lib/icons";
 import { downloadCsv } from "@/lib/utils";
 import { Market, MarketTypes, fetchChartData, getMarketType } from "@seer-pm/sdk";
 import { INVALID_RESULT_OUTCOME_TEXT } from "@seer-pm/sdk";
+import { ChartTip } from "@seer-pm/ui-kit";
 import { useMutation } from "@tanstack/react-query";
 import clsx from "clsx";
 import { differenceInDays, format } from "date-fns";
 import { LineSeries, LineStyle, UTCTimestamp, createChart } from "lightweight-charts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import slug from "slug";
+import { PillTabs } from "../../PillTabs";
 import DateRangePicker from "../../Portfolio/DateRangePicker";
 import { Spinner } from "../../Spinner";
+import Tooltip from "../../Tooltip";
 import Legend from "./Legend";
 import { formatChartValue } from "./format";
 
@@ -87,6 +91,24 @@ const CHART_COLORS = [
   "#7F1D1D",
   "#047857",
 ];
+
+/** The design's chart colours from the current theme; the canvas cannot read CSS variables itself */
+function readChartPalette() {
+  if (typeof document === "undefined") {
+    return { series: [] as string[], grid: "#E6E6EB", axis: "#5C5C66", cross: "#5C5C66", font: "sans-serif" };
+  }
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string) => css.getPropertyValue(name).trim();
+  return {
+    series: [1, 2, 3, 4, 5, 6].map((i) => v(`--chart-${i}`)),
+    grid: v("--chart-grid"),
+    axis: v("--chart-axis"),
+    cross: v("--text-2"),
+    font: v("--font-sans") || "sans-serif",
+  };
+}
+
+type ChartPalette = ReturnType<typeof readChartPalette>;
 
 const CHART_OPTION_PERIODS = {
   "1D": {
@@ -258,104 +280,108 @@ function MarketChart({
   }, [market, chartData, outcomeIndex]);
 
   const mutateExport = useMutation({ mutationFn: () => exportData(market) });
+  const { theme } = useTheme();
+  const palette = useMemo(() => readChartPalette(), [theme]);
 
   const chartSeries = useMemo(() => {
     const fullSeries = getFilteredSeries(market, chartData);
     return series.map((serie) => {
       const colorIndex = fullSeries.findIndex((s) => s.name === serie.name);
       return {
-        outcome: { name: serie.name, color: CHART_COLORS?.[colorIndex] || "#000" },
+        outcome: { name: serie.name, color: palette.series[colorIndex] || CHART_COLORS[colorIndex] || palette.axis },
         data: serie.data.map((d) => ({ time: d[0] as UTCTimestamp, value: d[1] })),
       };
     });
-  }, [market, chartData, series]);
+  }, [market, chartData, series, palette]);
+
+  const isCustom = Boolean(startDate || endDate);
+  const customLabel = isCustom
+    ? `${startDate ? format(startDate, "d MMM yyyy") : "…"} to ${endDate ? format(endDate, "d MMM yyyy") : "…"}`
+    : "Custom";
 
   return (
-    <>
-      <div
-        className={clsx(
-          "w-full bg-base-100 text-[12px] relative",
-          // the wrapper's drop-shadow filter creates a stacking context, so the date picker
-          // dropdown can't escape it; lift the whole card above the outcome cards while it's open
-          isShowDateRangePicker && "z-30",
-          !embedded && "p-5 drop-shadow",
-        )}
-      >
-        <div className="flex flex-wrap items-center gap-2 mb-4">
-          {Object.keys(CHART_OPTION_PERIODS).map((option) => (
-            <div
-              key={option}
-              onClick={() => {
-                setPeriod(option as ChartOptionPeriod);
-                setStartDate(undefined);
-                setEndDate(undefined);
-              }}
-              className={clsx("pill-button", !startDate && !endDate && period === option && "pill-button-active")}
-            >
-              {option}
+    <div className={clsx("if-chart mk-pchart", isShowDateRangePicker && "z-30")}>
+      <div className="if-chart-head">
+        <div className="mk-pchart-ranges">
+          <PillTabs<ChartOptionPeriod | "Custom">
+            kind="radios"
+            label="Chart range"
+            className="ef-tabs if-chart-ranges"
+            value={isCustom ? "Custom" : period}
+            onChange={(option) => {
+              if (option === "Custom") {
+                setShowDateRangePicker((open) => !open);
+                return;
+              }
+              setPeriod(option);
+              setStartDate(undefined);
+              setEndDate(undefined);
+              setShowDateRangePicker(false);
+            }}
+            options={[
+              ...(Object.keys(CHART_OPTION_PERIODS) as ChartOptionPeriod[]).map((option) => ({
+                value: option,
+                label: option,
+              })),
+              { value: "Custom" as const, label: customLabel },
+            ]}
+          />
+          {isShowDateRangePicker && (
+            <div className="mk-pchart-picker">
+              <DateRangePicker
+                startDate={startDate}
+                endDate={endDate}
+                onChange={onChangeDate}
+                onClose={() => setShowDateRangePicker(false)}
+              />
             </div>
-          ))}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setShowDateRangePicker((state) => !state)}
-              className={clsx("pill-button", (startDate || endDate) && "pill-button-active")}
-            >
-              {!startDate && !endDate
-                ? "Custom"
-                : `${startDate ? format(startDate, "MMM d, yyyy") : "_"} - ${
-                    endDate ? format(endDate, "MMM d, yyyy") : "_"
-                  }`}
-            </button>
-            {isShowDateRangePicker && (
-              <div className="absolute left-0 top-[60px] z-10">
-                <DateRangePicker
-                  startDate={startDate}
-                  endDate={endDate}
-                  onChange={onChangeDate}
-                  onClose={() => setShowDateRangePicker(false)}
-                />
-              </div>
-            )}
-          </div>
-          <div className="tooltip">
-            <p className="tooltiptext !whitespace-pre-wrap w-[250px] md:w-[400px] ">
-              The chart represents the token distribution in the liquidity pool over time and may not fully align with
-              the outcome odds, which are calculated based on potential token purchases.
-            </p>
-            <QuestionIcon fill="#9747FF" />
-          </div>
-          {!embedded && (
-            <button
-              type="button"
-              className="hover:opacity-80 ml-auto tooltip"
-              onClick={() => mutateExport.mutate()}
-              disabled={mutateExport.isPending}
-            >
-              {!mutateExport.isPending && <span className="tooltiptext">Export Data</span>}
-              {mutateExport.isPending ? <Spinner className="bg-black-secondary" /> : <ExportIcon />}
-            </button>
           )}
+          <Tooltip
+            trigger={
+              <button type="button" className="ef-tip-trigger mk-pchart-help">
+                What does it show?
+              </button>
+            }
+            content="The chart represents the token distribution in the liquidity pool over time and may not fully align with the outcome odds, which are calculated based on potential token purchases."
+          />
         </div>
-        {isPendingChart ? (
-          <div className="w-full mt-3 h-[200px] shimmer-container" />
-        ) : series.length > 0 ? (
-          <LightweightChart series={chartSeries} market={market} showLegend={outcomeIndex === undefined} />
-        ) : (
-          <p className="mt-3 text-[16px]">No chart data.</p>
+        {!embedded && (
+          <button
+            type="button"
+            className="ef-btn ef-btn--ghost ef-btn--sm"
+            onClick={() => mutateExport.mutate()}
+            disabled={mutateExport.isPending}
+          >
+            {mutateExport.isPending ? <Spinner /> : <ExportIcon />}
+            Export CSV
+          </button>
         )}
       </div>
-    </>
+      {isPendingChart ? (
+        <div className="w-full h-[300px] shimmer-container rounded-card" />
+      ) : series.length > 0 ? (
+        <LightweightChart
+          series={chartSeries}
+          market={market}
+          palette={palette}
+          showLegend={outcomeIndex === undefined}
+        />
+      ) : (
+        <p className="if-chart-note">No price history yet.</p>
+      )}
+    </div>
   );
 }
 
 function LightweightChart({
   series,
   market,
+  palette,
   showLegend = true,
 }: {
   series: IOutcomeData[];
   market: Market;
+  palette: ChartPalette;
   showLegend?: boolean;
 }) {
   const outcomeNames = useMemo(() => series.map(({ outcome }) => outcome.name), [series]);
@@ -390,10 +416,6 @@ function LightweightChart({
     });
   };
 
-  const accentColor = "#999";
-
-  const gridLinesColor = "#e5e5e5";
-
   const chartContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -408,7 +430,9 @@ function LightweightChart({
         background: {
           color: "transparent",
         },
-        textColor: accentColor,
+        textColor: palette.axis,
+        fontFamily: palette.font,
+        fontSize: 12,
       },
       width: chartContainerRef?.current?.clientWidth,
       height: 300,
@@ -427,14 +451,12 @@ function LightweightChart({
         minBarSpacing: 0.001,
       },
       grid: {
-        vertLines: {
-          color: gridLinesColor,
-          style: LineStyle.SparseDotted,
-        },
-        horzLines: {
-          color: gridLinesColor,
-          style: LineStyle.SparseDotted,
-        },
+        vertLines: { visible: false },
+        horzLines: { color: palette.grid, style: LineStyle.Solid },
+      },
+      crosshair: {
+        vertLine: { color: palette.cross, style: LineStyle.Dashed, labelBackgroundColor: palette.cross },
+        horzLine: { color: palette.cross, style: LineStyle.Dashed, labelBackgroundColor: palette.cross },
       },
     });
     chart.timeScale().fitContent();
@@ -445,6 +467,7 @@ function LightweightChart({
         const series = chart.addSeries(LineSeries, {
           color: outcomeData.outcome.color,
           lineWidth: 2,
+          priceLineVisible: false,
           title: truncateOutcomeName(outcomeData.outcome.name),
           priceFormat: {
             type: "price",
@@ -506,10 +529,10 @@ function LightweightChart({
 
       chart.remove();
     };
-  }, [series, Array.from(visibleOutcomes).join(",")]);
+  }, [series, palette, Array.from(visibleOutcomes).join(",")]);
 
   return (
-    <div className="mt-6 flex size-full flex-col px-[10px] relative">
+    <>
       {showLegend && (
         <Legend
           outcomesData={series}
@@ -518,34 +541,24 @@ function LightweightChart({
           market={market}
         />
       )}
-      <div ref={chartContainerRef} />
-      {tooltipData && (
-        <div
-          className="absolute bg-base-100 rounded-lg shadow-lg p-3 z-10 pointer-events-none"
-          style={{
-            left: `${tooltipData.x + 10}px`,
-            top: `${tooltipData.y - 10}px`,
-            transform: "translateY(-100%)",
-            boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)",
-          }}
-        >
-          <div className="text-sm text-base-content mb-2">
-            {format(new Date(tooltipData.time * 1000), "MMM d, yyyy HH:mm")}
-          </div>
-          <div className="space-y-1">
-            {tooltipData.values.map((item, index) => (
-              <div key={index} className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }} />
-                <span className="text-sm">{item.name}:</span>
-                <span className="text-sm text-gray-700">
+      <div className="if-chart-plot">
+        <div ref={chartContainerRef} />
+        {tooltipData && (
+          <ChartTip x={tooltipData.x} y={tooltipData.y}>
+            <span className="text-fg-2">{format(new Date(tooltipData.time * 1000), "d MMM yyyy, HH:mm")}</span>
+            {tooltipData.values.map((item) => (
+              <span key={item.name} className="grid min-w-0 grid-cols-[10px_minmax(0,1fr)_auto] items-center gap-1.5">
+                <i className="h-[3px] w-2.5 rounded-sm" style={{ backgroundColor: item.color }} />
+                <span className="truncate">{item.name}</span>
+                <b className="pl-2 font-mono font-medium">
                   {formatChartValue(market, item.value, market.type === "Futarchy" ? 3 : 2)}
-                </span>
-              </div>
+                </b>
+              </span>
             ))}
-          </div>
-        </div>
-      )}
-    </div>
+          </ChartTip>
+        )}
+      </div>
+    </>
   );
 }
 
