@@ -5256,6 +5256,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@plausible-analytics/tracker@npm:^0.4.7":
+  version: 0.4.7
+  resolution: "@plausible-analytics/tracker@npm:0.4.7"
+  checksum: 10c0/14a146f4071da68b8d027404fbe2acdd54c246bcacb79c8bab881d43be0d774ac699f31bc26d333e3f05055e6207f4cb82c79f9b58dea46dee25576e158303d6
+  languageName: node
+  linkType: hard
+
 "@polka/url@npm:^1.0.0-next.24":
   version: 1.0.0-next.29
   resolution: "@polka/url@npm:1.0.0-next.29"
@@ -6662,6 +6669,7 @@ __metadata:
     "@mysten/dapp-kit": "npm:^0.19.5"
     "@netlify/blobs": "npm:^8.1.2"
     "@netlify/functions": "npm:^2.8.2"
+    "@plausible-analytics/tracker": "npm:^0.4.7"
     "@seer-pm/contracts-ts": "npm:*"
     "@seer-pm/discussions": "npm:*"
     "@seer-pm/order-book": "npm:*"

@@ -24,6 +24,13 @@
 [build.processing.html]
   pretty_urls = true
 
+# First-party path for Plausible events (see web/src/lib/analytics.ts). It must precede the `/*` rule.
+[[redirects]]
+  from = "/sp/api/event"
+  to = "https://plausible.io/api/event"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/assets/*"
   to = "/assets/:splat"
