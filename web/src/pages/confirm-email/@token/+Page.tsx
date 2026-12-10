@@ -1,4 +1,5 @@
 import { Alert } from "@/components/Alert";
+import { PageHead } from "@/components/Layout/PageHead";
 import { usePageContext } from "vike-react/usePageContext";
 
 function ConfirmEmailPage() {
@@ -7,7 +8,8 @@ function ConfirmEmailPage() {
   const status = (data as { verificationResult?: "success" | "error" })?.verificationResult || "error";
 
   return (
-    <div className="container-fluid py-[24px] lg:py-[65px]">
+    <div className="if-main">
+      <PageHead title="Email" />
       <Alert type={status} title={status === "error" ? "Email verification failed" : "Email verified successfully"}>
         {status === "error"
           ? "We were unable to verify your email address. Please try clicking the verification link again or contact support if the issue persists."
