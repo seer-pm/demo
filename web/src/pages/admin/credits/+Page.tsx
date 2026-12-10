@@ -435,8 +435,8 @@ function AdminCreditsPage() {
 
   if (!isSignedIn) {
     return (
-      <div className="container-fluid py-12">
-        <h1 className="text-2xl font-semibold mb-4">Credit Cards Admin</h1>
+      <div className="if-main pg">
+        <h1 className="pg-h1 mb-4">Credit Cards Admin</h1>
         <p className="text-base-content/70 mb-4">Connect your wallet and sign in to manage credit card campaigns.</p>
         {!address && <p className="text-sm">Use the Connect Wallet button in the header.</p>}
         {address && chainId && isAccessTokenExpired(accessToken) && (
@@ -453,7 +453,7 @@ function AdminCreditsPage() {
 
   if (isAdminLoading) {
     return (
-      <div className="container-fluid py-12">
+      <div className="if-main pg">
         <div className="shimmer-container h-64 rounded-lg" />
       </div>
     );
@@ -461,8 +461,8 @@ function AdminCreditsPage() {
 
   if (!isAdmin) {
     return (
-      <div className="container-fluid py-12">
-        <h1 className="text-2xl font-semibold mb-4">Credit Cards Admin</h1>
+      <div className="if-main pg">
+        <h1 className="pg-h1 mb-4">Credit Cards Admin</h1>
         <p className="text-base-content/70">Your wallet is not authorized to manage credit card campaigns.</p>
       </div>
     );
@@ -472,7 +472,7 @@ function AdminCreditsPage() {
   const selectedCampaign = campaigns.find((campaign) => campaign.id === selectedCampaignId) ?? null;
 
   return (
-    <div className="container-fluid py-12 space-y-6">
+    <div className="if-main pg">
       <FormModal
         className="max-w-[560px]"
         title={formTitle}
@@ -521,7 +521,7 @@ function AdminCreditsPage() {
       />
 
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">Credit Cards Admin</h1>
+        <h1 className="pg-h1">Credit Cards Admin</h1>
         <Button text="New campaign" type="button" onClick={() => openForm(emptyCreditCampaignForm)} />
       </div>
 
