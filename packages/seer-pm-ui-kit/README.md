@@ -30,6 +30,9 @@ Utilities follow the tokens and the theme: `bg-surface`, `text-fg-2`, `border-li
 
 ## Changes
 
+- **0.0.6:** `styles.css` loads the reset (`ef/base.css`, `base.css`) in the `base` layer, so an app's
+  `@layer base` rules and its components override element defaults such as `p { max-width }` without
+  extra specificity.
 - **0.0.5:** the Rebrand Part II winner's look (InfoFi). Its CSS verbatim in `styles/ef/`, a new
   `standalone.css` entry, and AppHeader, AppFooter, AppShell and Sheet in its markup. The Sheet is a
   bottom sheet on phones and a centred dialog from 768px. Footer links to seer.pm and its subdomains
