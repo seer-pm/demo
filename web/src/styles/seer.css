@@ -36,3 +36,22 @@
 .mk-trade-fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 99; min-height: 48px; padding-inline: 24px; box-shadow: var(--elev-2, var(--elev-1)); }
 /* The trade column drops under the content below 1200px, where the drawer holds the trade panel */
 @media (max-width: 1199px) { .mk-main .mk-grid { grid-template-columns: minmax(0, 1fr); } .mk-side { position: static; } }
+
+/* Pages outside the design's four routes take the markets list's frame: if-main pg, then PageHead */
+.if-main.pg { max-width: calc(1200px + 2 * 40px); }
+.pg-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-6); }
+.pg-head-t { display: grid; gap: var(--space-2); min-width: 0; }
+.pg-h1 { font-size: var(--fs-3xl); font-weight: var(--fw-medium); letter-spacing: var(--track-heading); line-height: var(--lh-heading); }
+.pg-lede { display: grid; gap: var(--space-2); max-width: 68ch; color: var(--text-2); font-size: var(--fs-md); }
+.pg-lede a { color: var(--link); text-decoration: none; }
+@media (hover: hover) { .pg-lede a:hover { text-decoration: underline; } }
+.pg-head-a { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.pg-panel { padding: var(--space-6); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--elev-1); }
+.pg-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.pg-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.pg-note { font-size: var(--fs-sm); color: var(--text-2); }
+.pg-search { display: flex; gap: var(--space-2); flex: 1 1 320px; max-width: 480px; }
+.pg-search .ef-input { flex: 1 1 auto; min-width: 0; height: 40px; }
+.pg > * + * { margin-top: var(--space-6); }
+.pg > .pg-head + * { margin-top: 0; }
+@media (max-width: 767px) { .pg-h1 { font-size: var(--fs-2xl); } .pg-lede { font-size: var(--fs-ui); } }
