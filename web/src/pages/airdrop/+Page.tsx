@@ -1,7 +1,7 @@
 import AirdropTable from "@/components/Airdrop/AirdropTable";
 import { Alert } from "@/components/Alert";
-import Breadcrumb from "@/components/Breadcrumb";
 import Button from "@/components/Form/Button";
+import { PageHead } from "@/components/Layout/PageHead";
 import { Spinner } from "@/components/Spinner";
 import { useClaimAirdrop } from "@/hooks/airdrop/useClaimAirdrop";
 import { useEligibleAddressForAirdrop } from "@/hooks/airdrop/useEligibleAddressForAirdrop";
@@ -30,7 +30,8 @@ function AirdropPage() {
   const isHideAirdropProgram = true;
   if (isHideAirdropProgram) {
     return (
-      <div className="container-fluid py-[24px] lg:py-[65px]">
+      <div className="if-main pg">
+        <PageHead title="Airdrop" />
         <Alert type="info" title="Not available">
           Currently, there is no airdrop program available. Please check back again later.
         </Alert>
@@ -39,15 +40,13 @@ function AirdropPage() {
   }
   if (chainId !== gnosis.id) {
     return (
-      <div className="container-fluid py-[24px] lg:py-[65px]">
+      <div className="if-main pg">
+        <PageHead title="Airdrop" />
         <Alert type="warning" title="Not available">
           The current airdrop program is only available on Gnosis.{" "}
-          <span
-            className="cursor-pointer font-semibold text-purple-primary"
-            onClick={() => switchChain(config, { chainId: gnosis.id })}
-          >
+          <button type="button" className="mk-link" onClick={() => switchChain(config, { chainId: gnosis.id })}>
             Switch to Gnosis
-          </span>{" "}
+          </button>{" "}
           to check your eligibility.
         </Alert>
       </div>
@@ -56,7 +55,8 @@ function AirdropPage() {
 
   if (!address) {
     return (
-      <div className="container-fluid py-[24px] lg:py-[65px]">
+      <div className="if-main pg">
+        <PageHead title="Airdrop" />
         <Alert type="warning" title="Account not found">
           Connect your wallet to check your airdrop status.
         </Alert>
@@ -65,14 +65,16 @@ function AirdropPage() {
   }
   if (isLoadingEligible) {
     return (
-      <div className="container-fluid py-[24px] lg:py-[65px]">
+      <div className="if-main pg">
+        <PageHead title="Airdrop" />
         <Spinner />
       </div>
     );
   }
   if (!isEligible) {
     return (
-      <div className="container-fluid py-[24px] lg:py-[65px]">
+      <div className="if-main pg">
+        <PageHead title="Airdrop" />
         <Alert type="warning" title="Not eligible">
           <p className="text-left leading-6">
             This wallet is not eligible for the US Election airdrop. Only addresses of{" "}
@@ -99,8 +101,8 @@ function AirdropPage() {
     );
   }
   return (
-    <div className="container-fluid py-[24px] lg:py-[65px] space-y-[24px] lg:space-y-[48px]">
-      <Breadcrumb links={[{ title: "Airdrop" }]} />
+    <div className="if-main pg">
+      <PageHead title="Airdrop" />
       <Alert type="info" title="Outcome Tokens Airdrop">
         <div className="space-y-2 mt-2">
           <p className="text-left leading-6">
