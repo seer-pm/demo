@@ -34,6 +34,36 @@
 .mk-side { display: grid; gap: var(--space-4); }
 .mk-link { color: var(--link); font-weight: var(--fw-medium); }
 .mk-trade-fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 99; min-height: 48px; padding-inline: 24px; box-shadow: var(--elev-2, var(--elev-1)); }
+/* Outcomes table: names wrap (some are whole sentences), each with its image, rank and the user's balance.
+   The outcome the trade panel holds is marked by a violet edge and a pressed Trade */
+.mk-otable th[scope="row"] { white-space: normal; min-width: 200px; padding-block: 6px; }
+.mk-oname { align-items: center; }
+.mk-oimg { flex: none; width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: var(--surface-3); }
+.mk-otext { display: grid; gap: 2px; min-width: 0; }
+.mk-orank { margin-right: 6px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.mk-obal, .mk-oest { display: block; font-size: var(--fs-xs); color: var(--text-2); }
+.mk-oprice { display: inline-grid; justify-items: end; }
+.mk-oname svg { flex: none; color: var(--text-2); }
+.mk-otable tr.is-active > th { box-shadow: inset 3px 0 0 var(--violet); }
+.mk-oact .ef-btn[aria-pressed="true"] { color: var(--violet); }
+.mk-opool > td { height: auto; padding: 0; white-space: normal; background: var(--surface-2); }
+@media (max-width: 767px) {
+  .mk-otable th[scope="row"] { min-width: 120px; }
+  .mk-otable :is(th, td) { padding-inline: 8px; }
+}
+/* Activity and Top holders: a filter row over the tables, accounts with their explorer link */
+.mk-panel-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-bottom: var(--space-3); }
+.mk-hsearch { width: 100%; max-width: 320px; height: 40px; }
+.mk-who { display: inline-flex; align-items: center; gap: 6px; }
+.mk-who a { color: var(--text); text-decoration: none; }
+.mk-who a + a { color: var(--text-2); }
+@media (hover: hover) { .mk-who a:hover { color: var(--link); } }
+.mk-atoken { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.mk-holders { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-4); }
+.mk-htable thead th a { color: var(--text); text-decoration: none; }
+.mk-rel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--space-4); }
+/* The discussions package draws a flat block; the kit card gives it the tables' corners and lift */
+.mk-comments > :first-child { overflow: hidden; border-radius: var(--radius-card); box-shadow: var(--elev-1); }
 /* The trade column drops under the content below 1200px, where the drawer holds the trade panel */
 @media (max-width: 1199px) { .mk-main .mk-grid { grid-template-columns: minmax(0, 1fr); } .mk-side { position: static; } }
 
@@ -55,10 +85,13 @@
 .pg > * + * { margin-top: var(--space-6); }
 .pg > .pg-head + * { margin-top: 0; }
 @media (max-width: 767px) { .pg-h1 { font-size: var(--fs-2xl); } .pg-lede { font-size: var(--fs-ui); } }
-/* Kit tabs without the design's sliding pill (it needs measuring script): the selected tab carries the pill itself */
+/* Kit tabs without the design's sliding pill (it needs measuring script): the selected tab or radio carries
+   the pill itself, with the ring the pill has in .ef-tabs */
 .pg-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .pg-tabs .t-tab { flex: none; }
-.pg-tabs .t-tab[aria-selected="true"] { background: var(--tabs-pill-bg); }
+.pg-tabs .t-tab:is([aria-selected="true"], [aria-checked="true"]) { background: var(--tabs-pill-bg); color: var(--tabs-text-active); }
+.ef-tabs.pg-tabs .t-tab:is([aria-selected="true"], [aria-checked="true"]) { box-shadow: 0 0 0 1px var(--input-border); }
+.pg-tabs .t-tab:disabled { opacity: 0.4; cursor: not-allowed; }
 /* Narrow pages (a form, a widget) keep if-main's 760px column, with the same head */
 .if-main:not(.pg) > .pg-head { margin-bottom: var(--space-6); }
 /* Form wizards (create market, create proposal, verify) keep their 924px centred form under a left-aligned head */

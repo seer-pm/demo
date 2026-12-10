@@ -5,7 +5,7 @@ import { useWinningOutcomes } from "@/hooks/useWinningOutcomes";
 import { SUPPORTED_CHAINS } from "@/lib/chains";
 import { getFarmingUrl, getPositionUrl } from "@/lib/config";
 import { formatDate } from "@/lib/date";
-import { CheckCircleIcon, EtherscanIcon, QuestionIcon, RightArrow } from "@/lib/icons";
+import { CheckCircleIcon, QuestionIcon, RightArrow } from "@/lib/icons";
 import { paths } from "@/lib/paths";
 import { displayBalance, isUndefined } from "@/lib/utils";
 import {
@@ -34,16 +34,16 @@ import {
 } from "@seer-pm/sdk";
 import clsx from "clsx";
 import { differenceInSeconds, startOfDay } from "date-fns";
-import { useEffect, useRef, useState } from "react";
-import { Address, formatUnits } from "viem";
+import { type CSSProperties, Fragment, useEffect, useRef, useState } from "react";
+import { formatUnits } from "viem";
 import { useAccount } from "wagmi";
 import { Alert } from "../Alert";
 import Button from "../Form/Button";
 import { Spinner } from "../Spinner";
+import Tooltip from "../Tooltip";
 import { DisplayOdds } from "./DisplayOdds";
 import { FarmingActions } from "./FarmingActions";
 import { OutcomeActivePanel } from "./OutcomeActivePanel";
-import { OutcomeImage } from "./OutcomeImage";
 
 interface OutcomesProps {
   market: Market;
@@ -217,43 +217,6 @@ function AddLiquidityInfo({
   );
 }
 
-function AddLiquidityLinks({
-  market,
-  outcomeIndex,
-  pools,
-  openLiquidityModal,
-}: {
-  market: Market;
-  outcomeIndex: number;
-  pools: PoolInfo[][];
-  openLiquidityModal?: () => void;
-}) {
-  return (
-    <>
-      {openLiquidityModal && !isUndefined(pools[outcomeIndex]) ? (
-        <button
-          type="button"
-          onClick={() => {
-            openLiquidityModal();
-          }}
-          className="text-purple-primary hover:underline text-left"
-        >
-          Add Liquidity
-        </button>
-      ) : (
-        <a
-          href={getLiquidityUrlByMarket(market, outcomeIndex)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-purple-primary flex items-center space-x-2 hover:underline text-left"
-        >
-          Add Liquidity
-        </a>
-      )}
-    </>
-  );
-}
-
 function RewardsDisplay({
   position,
   totalRewardPerDay,
@@ -291,148 +254,6 @@ function RewardsDisplay({
   );
 }
 
-interface OutcomeDetailProps {
-  market: Market;
-  marketStatus?: MarketStatus;
-  wrappedAddress: Address;
-  openModal?: () => void;
-  outcomeIndex: number;
-  pools: PoolInfo[][];
-  loopIndex: number;
-  images?: string[];
-  isPoolDetailsOpen?: boolean;
-  onTogglePoolDetails?: () => void;
-}
-
-function OutcomeDetails({
-  market,
-  marketStatus,
-  wrappedAddress,
-  openModal,
-  outcomeIndex,
-  pools,
-  loopIndex,
-  images,
-  isPoolDetailsOpen,
-  onTogglePoolDetails,
-}: OutcomeDetailProps) {
-  const { address } = useAccount();
-  const { data: balances } = useTokenBalances(address, market.wrappedTokens, market.chainId);
-  const { data: winningOutcomes } = useWinningOutcomes(market, marketStatus);
-  const { data: tokensInfo = [] } = useTokensInfo(market.wrappedTokens, market.chainId);
-
-  const blockExplorerUrl = SUPPORTED_CHAINS?.[market.chainId]?.blockExplorers?.default?.url;
-
-  const getTooltipContent = (market: Market, outcomeIndex: number) => {
-    const primarySymbol = getActivePrimaryCollateral(market.chainId).symbol;
-    const [lowerBound, upperBound] = [displayScalarBound(market.lowerBound), displayScalarBound(market.upperBound)];
-    if (outcomeIndex === 1) {
-      return `Redeem for (${primarySymbol} per token):\nAnswer ≥ ${upperBound}: 1\nAnswer within [${lowerBound}-${upperBound}]: (answer-${lowerBound})/(${upperBound}-${lowerBound})\nAnswer ≤ ${lowerBound}: 0`;
-    }
-    if (outcomeIndex === 0) {
-      return `Redeem for (${primarySymbol} per token):\nAnswer ≥ ${upperBound}: 0\nAnswer within [${lowerBound}-${upperBound}]: (${upperBound}-answer)/(${upperBound}-${lowerBound})\nAnswer ≤ ${lowerBound}: 1`;
-    }
-    return "";
-  };
-
-  const _isInvalidOutcome = isInvalidOutcome(market, outcomeIndex);
-
-  return (
-    <div className="flex items-center space-x-[12px]">
-      <div className="flex-shrink-0 max-lg:hidden">
-        <OutcomeImage
-          image={images?.[outcomeIndex]}
-          isInvalidOutcome={_isInvalidOutcome}
-          title={market.outcomes[outcomeIndex]}
-        />
-      </div>
-      <div className="space-y-1">
-        <div className="text-[16px] flex items-center gap-1">
-          <p>
-            {market.type === "Generic" && <>#{loopIndex + 1}</>} {market.outcomes[outcomeIndex]}{" "}
-            {outcomeIndex <= 1 &&
-              getMarketType(market) === MarketTypes.SCALAR &&
-              `[${displayScalarBound(market.lowerBound)},${displayScalarBound(market.upperBound)}]`}{" "}
-          </p>
-          {getMarketType(market) === MarketTypes.SCALAR && outcomeIndex !== market.wrappedTokens.length - 1 && (
-            <span className="tooltip">
-              <p className="tooltiptext !whitespace-pre-wrap w-[250px] md:w-[400px] !text-left">
-                {getTooltipContent(market, outcomeIndex)}
-              </p>
-              <QuestionIcon fill="#9747FF" />
-            </span>
-          )}
-          {_isInvalidOutcome && (
-            <span className="tooltip">
-              <p className="tooltiptext !whitespace-pre-wrap w-[300px]">
-                Invalid outcome tokens can be redeemed for the underlying tokens when the question is resolved to
-                invalid.
-              </p>
-              <QuestionIcon fill="#9747FF" />
-            </span>
-          )}
-
-          {winningOutcomes?.[outcomeIndex] === true && <CheckCircleIcon className="text-success-primary" />}
-        </div>
-        <div className="text-[12px] text-black-secondary">
-          {balances && balances[outcomeIndex] > 0n && (
-            <div className="w-full">
-              {displayBalance(balances[outcomeIndex], 18, true)} {tokensInfo?.[outcomeIndex]?.symbol}
-            </div>
-          )}
-        </div>
-        <div className="text-[12px] flex items-center gap-x-4 gap-y-2 flex-wrap flex-row justify-start">
-          <a
-            href={blockExplorerUrl && `${blockExplorerUrl}/token/${wrappedAddress}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-purple-primary tooltip"
-          >
-            <p className="tooltiptext">
-              View {tokensInfo?.[outcomeIndex]?.symbol} on {SUPPORTED_CHAINS?.[market.chainId]?.name}
-            </p>
-            <EtherscanIcon width="12" height="12" />
-          </a>
-
-          {market.type === "Generic" && (
-            <AddLiquidityLinks
-              market={market}
-              outcomeIndex={outcomeIndex}
-              pools={pools}
-              openLiquidityModal={openModal}
-            />
-          )}
-
-          {market.type === "Generic" && onTogglePoolDetails && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onTogglePoolDetails();
-              }}
-              className="text-purple-primary hover:underline"
-            >
-              {isPoolDetailsOpen ? "Hide pool details" : "View pool details"}
-            </button>
-          )}
-
-          {market.type === "Generic" && (
-            <Link
-              to={`/create-market?parentMarket=${market.id}&parentOutcome=${encodeURIComponent(
-                market.outcomes[outcomeIndex],
-              )}`}
-              className="text-purple-primary hover:underline"
-            >
-              New conditional market
-            </Link>
-          )}
-        </div>
-        <div className="text-[12px] flex items-center gap-4 flex-wrap"></div>
-      </div>
-    </div>
-  );
-}
-
 function MultiScalarEstimate({
   market,
   odds,
@@ -451,180 +272,332 @@ function MultiScalarEstimate({
   }
 
   return (
-    <div className="text-[13px] font-normal">
+    <small className="mk-oest">
       ~ {estimate.value} {estimate.unit}
-    </div>
+    </small>
   );
 }
 
-const OUTCOME_CARD_SCROLL_OFFSET = 24;
-const OUTCOME_ACTIVE_PANEL_ANIMATION_MS = 300;
+function OutcomeHelp({ market, outcomeIndex }: { market: Market; outcomeIndex: number }) {
+  if (isInvalidOutcome(market, outcomeIndex)) {
+    return (
+      <Tooltip
+        trigger={<QuestionIcon fill="currentColor" />}
+        content="Invalid outcome tokens can be redeemed for the underlying tokens when the question is resolved to invalid."
+      />
+    );
+  }
+  if (getMarketType(market) !== MarketTypes.SCALAR || outcomeIndex > 1) {
+    return null;
+  }
+  const primarySymbol = getActivePrimaryCollateral(market.chainId).symbol;
+  const [lower, upper] = [displayScalarBound(market.lowerBound), displayScalarBound(market.upperBound)];
+  const [high, mid, low] =
+    outcomeIndex === 1
+      ? ["1", `(answer-${lower})/(${upper}-${lower})`, "0"]
+      : ["0", `(${upper}-answer)/(${upper}-${lower})`, "1"];
+  return (
+    <Tooltip
+      trigger={<QuestionIcon fill="currentColor" />}
+      content={
+        <div className="whitespace-pre-wrap">
+          {`Redeem for (${primarySymbol} per token):\nAnswer ≥ ${upper}: ${high}\nAnswer within [${lower}-${upper}]: ${mid}\nAnswer ≤ ${lower}: ${low}`}
+        </div>
+      }
+    />
+  );
+}
 
-const isOutcomeCardFullyVisible = (element: HTMLElement) => {
-  const { top, bottom } = element.getBoundingClientRect();
-  return top >= OUTCOME_CARD_SCROLL_OFFSET && bottom <= window.innerHeight;
-};
+function MoreIcon() {
+  return (
+    <svg className="ef-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+      <circle cx="5" cy="12" r="1" />
+    </svg>
+  );
+}
 
+type Menu = { index: number; top: number; right: number };
+
+/**
+ * The outcomes as the design's table: name, a price bar, the price, Trade, and a menu with the token's
+ * explorer page, adding liquidity, its pool details and a new conditional market. Trade picks the outcome
+ * the trade panel opens on. A Futarchy row holds one proposal outcome and its two tokens.
+ */
 export function Outcomes({ market, images, activeOutcome, onOutcomeChange }: OutcomesProps) {
+  const { address } = useAccount();
   const { data: odds = [], isLoading } = useMarketOdds(market, true);
   const { data: pools = [] } = useMarketPools(market);
+  const { data: balances } = useTokenBalances(address, market.wrappedTokens, market.chainId);
+  const { data: tokensInfo = [] } = useTokensInfo(market.wrappedTokens, market.chainId);
   const { Modal, openModal, closeModal } = useModal("liquidity-modal");
   const marketStatus = getMarketStatus(market);
+  const { data: winningOutcomes } = useWinningOutcomes(market, marketStatus);
   const { data: indexesOrderedByOdds } = useSortedOutcomes(odds, market, marketStatus);
+  const marketType = getMarketType(market);
+  const isFutarchy = market.type === "Futarchy";
+  const canTrade = marketStatus !== MarketStatus.CLOSED;
+  const explorer = SUPPORTED_CHAINS?.[market.chainId]?.blockExplorers?.default;
 
   const hasInitializedRef = useRef(false);
-  const outcomeCardRefs = useRef<Record<number, HTMLDivElement | null>>({});
-  const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
-  const [poolDetailsOutcomeIndex, setPoolDetailsOutcomeIndex] = useState<number | null>(null);
-
-  const scrollOutcomeCardIntoView = (outcomeIndex: number, waitForPanelAnimation = false) => {
-    if (scrollTimeoutRef.current) {
-      clearTimeout(scrollTimeoutRef.current);
-    }
-
-    const delay = waitForPanelAnimation ? OUTCOME_ACTIVE_PANEL_ANIMATION_MS : 0;
-
-    requestAnimationFrame(() => {
-      scrollTimeoutRef.current = setTimeout(() => {
-        const element = outcomeCardRefs.current[outcomeIndex];
-        if (!element) return;
-        if (isOutcomeCardFullyVisible(element)) return;
-
-        const top = element.getBoundingClientRect().top + window.scrollY - OUTCOME_CARD_SCROLL_OFFSET;
-        window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
-      }, delay);
-    });
-  };
-
-  useEffect(() => {
-    return () => {
-      if (scrollTimeoutRef.current) {
-        clearTimeout(scrollTimeoutRef.current);
-      }
-    };
-  }, []);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [poolDetailsIndex, setPoolDetailsIndex] = useState<number | null>(null);
+  const [liquidityIndex, setLiquidityIndex] = useState(0);
 
   useEffect(() => {
     if (indexesOrderedByOdds && !hasInitializedRef.current) {
-      const i = indexesOrderedByOdds[0];
-      onOutcomeChange(i, false);
+      onOutcomeChange(indexesOrderedByOdds[0], false);
       hasInitializedRef.current = true;
     }
   }, [indexesOrderedByOdds, onOutcomeChange]);
 
+  // The menu sits outside the scrolling table, so the table cannot clip it; it closes on a click
+  // anywhere but itself and its button, and on Escape
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (!menuRef.current?.contains(t) && !t.closest("[data-more]")) setMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
+
+  const openMenu = (index: number, button: HTMLElement) => {
+    if (menu?.index === index) return setMenu(null);
+    const box = panelRef.current?.getBoundingClientRect();
+    const b = button.getBoundingClientRect();
+    if (box) setMenu({ index, top: b.bottom - box.top + 4, right: box.right - b.right });
+  };
+
+  const rows = (isFutarchy ? [0, 1] : market.wrappedTokens.map((_, j) => j)).map((j) =>
+    indexesOrderedByOdds && !isFutarchy ? indexesOrderedByOdds[j] : j,
+  );
+  const isPercent = marketType !== MarketTypes.SCALAR && marketType !== MarketTypes.MULTI_CATEGORICAL;
+
+  const name = (i: number) => (
+    <>
+      {market.outcomes[i]}
+      {i <= 1 &&
+        marketType === MarketTypes.SCALAR &&
+        ` [${displayScalarBound(market.lowerBound)},${displayScalarBound(market.upperBound)}]`}
+    </>
+  );
+  const holding = (i: number) =>
+    balances && balances[i] > 0n ? (
+      <small className="mk-obal">
+        You hold {displayBalance(balances[i], 18, true)} {tokensInfo[i]?.symbol}
+      </small>
+    ) : null;
+
+  const menuFor = menu ? menu.index : null;
+  const menuTokens = menuFor === null ? [] : isFutarchy ? [menuFor, menuFor + 2] : [menuFor];
+  const menuHasPools = menuFor !== null && !isUndefined(pools[menuFor]) && pools[menuFor].length > 0;
+
   return (
-    <div>
-      <div className="text-[16px] font-semibold mb-[24px]">Outcomes</div>
-      <div className="space-y-3">
-        {(market.type === "Generic" ? market.wrappedTokens : ["_", "_"]).map((_, j) => {
-          const i = indexesOrderedByOdds ? indexesOrderedByOdds[j] : j;
-          const openModalCallback =
-            !isUndefined(pools[i]) && pools[i].length > 0 && market.type !== "Futarchy" ? openModal : undefined;
-          const isActive = activeOutcome === i || (market.type === "Futarchy" && activeOutcome === i + 2);
-          return (
-            <div
-              key={market.wrappedTokens[i]}
-              ref={(el) => {
-                outcomeCardRefs.current[i] = el;
-              }}
-              className={clsx("card", isActive ? "card-active" : "")}
-            >
-              <div
-                onClick={(e) => {
-                  const isClickOnLinkOrButton = (e.target as HTMLElement).closest?.("a, button");
-                  onOutcomeChange(i, !isClickOnLinkOrButton);
-                  if (!isClickOnLinkOrButton) {
-                    setPoolDetailsOutcomeIndex(null);
-                    scrollOutcomeCardIntoView(i);
-                  }
-                }}
-                className={clsx(
-                  "flex flex-row justify-between p-[12px] lg:p-[24px] shadow-sm cursor-pointer",
-                  market.type === "Futarchy" && "max-md:space-y-[12px]",
-                )}
-              >
-                {market.type === "Generic" ? (
-                  <OutcomeDetails
-                    market={market}
-                    wrappedAddress={market.wrappedTokens[i]}
-                    marketStatus={marketStatus}
-                    openModal={openModalCallback}
-                    outcomeIndex={i}
-                    pools={pools}
-                    loopIndex={j}
-                    images={images}
-                    isPoolDetailsOpen={poolDetailsOutcomeIndex === i}
-                    onTogglePoolDetails={() => {
-                      const willOpen = poolDetailsOutcomeIndex !== i;
-                      setPoolDetailsOutcomeIndex((prev) => (prev === i ? null : i));
-                      if (willOpen) {
-                        scrollOutcomeCardIntoView(i, true);
-                      }
-                    }}
-                  />
-                ) : (
-                  <div className="grid grid-cols-2 min-w-[50%]">
-                    <OutcomeDetails
-                      market={market}
-                      wrappedAddress={market.wrappedTokens[i]}
-                      marketStatus={marketStatus}
-                      openModal={openModalCallback}
-                      outcomeIndex={i}
-                      pools={pools}
-                      loopIndex={j}
-                      images={images}
-                    />
-                    <OutcomeDetails
-                      market={market}
-                      wrappedAddress={market.wrappedTokens[i + 2]}
-                      marketStatus={marketStatus}
-                      openModal={openModalCallback}
-                      outcomeIndex={i + 2}
-                      pools={pools}
-                      loopIndex={j}
-                      images={images}
-                    />
-                  </div>
-                )}
-                {market.type === "Futarchy" && (
-                  <div className="flex justify-center gap-x-4 w-full text-[12px] pt-[12px] pr-[64px]">
-                    <AddLiquidityLinks market={market} outcomeIndex={i} pools={pools} openLiquidityModal={openModal} />
-                  </div>
-                )}
-                <div className="flex space-x-2 min-[400px]:space-x-10 items-center">
-                  {market.type === "Generic" && (
-                    <div className="text-[20px] min-[400px]:text-[24px] font-semibold text-right">
-                      {isLoading ? (
+    <div ref={panelRef} className="relative">
+      {!isFutarchy && (
+        <p className="mk-panel-lead">
+          {isPercent
+            ? "The price of each outcome token. Each pool sets its own, so they need not add up to 100%."
+            : "The price of each outcome token, in the market's collateral."}
+        </p>
+      )}
+      <div className="ef-table-wrap mk-otable">
+        <table className="ef-table ef-table--dense">
+          <caption className="ef-sr-only">Outcomes of this market</caption>
+          <thead>
+            <tr>
+              <th scope="col">Outcome</th>
+              <th scope="col">
+                <span className="ef-sr-only">Price bar</span>
+              </th>
+              <th scope="col" className="num">
+                {isFutarchy ? <span className="ef-sr-only">Price</span> : "Price"}
+              </th>
+              <th scope="col">
+                <span className="ef-sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((i, j) => {
+              const invalid = !isFutarchy && isInvalidOutcome(market, i);
+              const active = activeOutcome === i || (isFutarchy && activeOutcome === i + 2);
+              const odd = odds[i];
+              return (
+                <Fragment key={market.wrappedTokens[i]}>
+                  <tr className={clsx(active && canTrade && "is-active", invalid && "is-invalid")}>
+                    <th scope="row">
+                      <span className="mk-oname">
+                        {invalid ? (
+                          <span className="ef-hatch" aria-hidden="true" />
+                        ) : (
+                          images?.[i] && <img src={images[i]} alt="" className="mk-oimg" />
+                        )}
+                        <span className="mk-otext">
+                          {isFutarchy ? (
+                            <>
+                              <span>{name(i)}</span>
+                              <span>{name(i + 2)}</span>
+                            </>
+                          ) : (
+                            <span>
+                              {market.type === "Generic" && <span className="mk-orank">#{j + 1}</span>}
+                              {name(i)}
+                            </span>
+                          )}
+                          {holding(i)}
+                          {isFutarchy && holding(i + 2)}
+                        </span>
+                        {!isFutarchy && <OutcomeHelp market={market} outcomeIndex={i} />}
+                        {winningOutcomes?.[i] === true && (
+                          <CheckCircleIcon className="text-success-primary flex-none" aria-label="Winning outcome" />
+                        )}
+                      </span>
+                    </th>
+                    <td className="mk-obar-cell">
+                      {!isFutarchy && isOdd(odd) && (
+                        <span className="ef-bar mk-obar">
+                          <i style={{ "--v": `${Math.min(100, Math.max(0, odd!))}%` } as CSSProperties} />
+                        </span>
+                      )}
+                    </td>
+                    <td className="num">
+                      {isFutarchy ? null : isLoading ? (
                         <Spinner />
                       ) : (
-                        <>
-                          <DisplayOdds odd={odds[i]} marketType={getMarketType(market)} />
-                          {!isInvalidOutcome(market, i) && <MultiScalarEstimate market={market} odds={odds[i]} />}
-                        </>
+                        <span className="mk-oprice">
+                          <DisplayOdds odd={odd} marketType={marketType} />
+                          {!invalid && <MultiScalarEstimate market={market} odds={odd} />}
+                        </span>
                       )}
-                    </div>
+                    </td>
+                    <td className="mk-oact">
+                      {canTrade ? (
+                        <button
+                          type="button"
+                          className="ef-btn ef-btn--ghost ef-btn--sm"
+                          aria-pressed={active}
+                          onClick={() => onOutcomeChange(i, true)}
+                        >
+                          Trade
+                        </button>
+                      ) : (
+                        <span className="mk-oact-gap" aria-hidden="true" />
+                      )}
+                      <button
+                        type="button"
+                        className="ef-btn ef-btn--icon ef-btn--ghost ef-btn--sm"
+                        data-more={i}
+                        aria-haspopup="menu"
+                        aria-expanded={menuFor === i}
+                        aria-label={`More for ${market.outcomes[i]}`}
+                        onClick={(e) => openMenu(i, e.currentTarget)}
+                      >
+                        <MoreIcon />
+                      </button>
+                    </td>
+                  </tr>
+                  {poolDetailsIndex === i && (
+                    <tr className="mk-opool">
+                      <td colSpan={4}>
+                        <OutcomeActivePanel market={market} outcomeIndex={i} />
+                      </td>
+                    </tr>
                   )}
-
-                  <input
-                    type="radio"
-                    name="outcome"
-                    className="radio max-lg:hidden"
-                    readOnly
-                    checked={activeOutcome === i || (market.type === "Futarchy" && activeOutcome === i + 2)}
-                  />
-                </div>
-              </div>
-              {poolDetailsOutcomeIndex === i && <OutcomeActivePanel market={market} outcomeIndex={i} />}
-            </div>
-          );
-        })}
-        <Modal
-          title="Add Liquidity"
-          content={
-            <AddLiquidityInfo chainId={market.chainId} pools={pools[activeOutcome] || []} closeModal={closeModal} />
-          }
-        />
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
+
+      {menu && menuFor !== null && (
+        <div
+          ref={menuRef}
+          className="ef-menu mk-menu"
+          role="menu"
+          aria-label={`More for ${market.outcomes[menuFor]}`}
+          style={{ top: menu.top, right: menu.right }}
+        >
+          {menuTokens.map((t) => (
+            <a
+              key={t}
+              className="ef-menu-item"
+              role="menuitem"
+              href={explorer && `${explorer.url}/token/${market.wrappedTokens[t]}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setMenu(null)}
+            >
+              View {tokensInfo[t]?.symbol ?? "token"} on {explorer?.name ?? "the explorer"} ↗
+            </a>
+          ))}
+          {menuHasPools && !isFutarchy ? (
+            <button
+              type="button"
+              className="ef-menu-item"
+              role="menuitem"
+              onClick={() => {
+                setLiquidityIndex(menuFor);
+                setMenu(null);
+                openModal();
+              }}
+            >
+              Add liquidity
+            </button>
+          ) : (
+            <a
+              className="ef-menu-item"
+              role="menuitem"
+              href={getLiquidityUrlByMarket(market, menuFor)}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setMenu(null)}
+            >
+              Add liquidity ↗
+            </a>
+          )}
+          {market.type === "Generic" && (
+            <>
+              <button
+                type="button"
+                className="ef-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setPoolDetailsIndex(poolDetailsIndex === menuFor ? null : menuFor);
+                  setMenu(null);
+                }}
+              >
+                {poolDetailsIndex === menuFor ? "Hide pool details" : "Pool details"}
+              </button>
+              <Link
+                to={`/create-market?parentMarket=${market.id}&parentOutcome=${encodeURIComponent(market.outcomes[menuFor])}`}
+                className="ef-menu-item"
+                role="menuitem"
+              >
+                New conditional market
+              </Link>
+            </>
+          )}
+        </div>
+      )}
+
+      <Modal
+        title="Add Liquidity"
+        content={
+          <AddLiquidityInfo chainId={market.chainId} pools={pools[liquidityIndex] || []} closeModal={closeModal} />
+        }
+      />
     </div>
   );
 }

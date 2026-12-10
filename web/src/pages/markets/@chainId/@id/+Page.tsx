@@ -8,7 +8,6 @@ import { MajorEvents } from "@/components/Market/MajorEvents/MajorEvents";
 import MarketChart from "@/components/Market/MarketChart/MarketChart";
 import MarketTabs from "@/components/Market/MarketTabs/MarketTabs";
 import { MobileMarketActions } from "@/components/Market/MobileMarketActions";
-import { Outcomes } from "@/components/Market/Outcomes";
 import { SwapTokens } from "@/components/Market/SwapTokens/SwapTokens";
 import { useChildMarketSwapCollateral } from "@/hooks/trade/useChildMarketSwapCollateral";
 import { useIsSmallScreen } from "@/hooks/useIsSmallScreen";
@@ -255,17 +254,8 @@ function MarketPage() {
             <MarketChart market={market} />
           </section>
 
-          <section className="mk-sec">
-            <Outcomes
-              market={market}
-              images={market?.images?.outcomes}
-              activeOutcome={outcomeIndex}
-              onOutcomeChange={onOutcomeChange}
-            />
-          </section>
-
-          <section className="mk-sec" aria-label="Activity, holders and comments">
-            <MarketTabs market={market} />
+          <section className="mk-sec" aria-label="Market details">
+            <MarketTabs market={market} activeOutcome={outcomeIndex} onOutcomeChange={onOutcomeChange} />
           </section>
         </div>
 
