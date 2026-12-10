@@ -135,11 +135,8 @@ function groupAddress(address: string) {
 
 function CardShell({ children, busy }: { children: React.ReactNode; busy?: boolean }) {
   return (
-    <div className="container-fluid py-[24px] lg:py-[65px]">
-      <div
-        className="max-w-[480px] mx-auto card shadow-sm border border-separator-100 bg-base-100 p-5 lg:p-8 space-y-6"
-        aria-busy={busy || undefined}
-      >
+    <div className="if-main">
+      <div className="max-w-[480px] mx-auto pg-panel space-y-6" aria-busy={busy || undefined}>
         {children}
       </div>
     </div>
