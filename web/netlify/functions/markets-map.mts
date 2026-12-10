@@ -47,6 +47,7 @@ function toPoint(market: Market): MarketsMapPoint {
     status: getMarketStatus(market),
     resolved: market.payoutReported,
     liquidityUSD: market.liquidityUSD,
+    maxLiquidityUSD: market.maxLiquidity,
     volumeUSD: market.volumeUSD,
     opensAt: market.openingTs,
     createdAt: market.blockTimestamp ?? 0,
