@@ -1,5 +1,6 @@
 import { Alert } from "@/components/Alert";
 import FileViewer from "@/components/FileViewer";
+import { PageHead } from "@/components/Layout/PageHead";
 import { useMarketRulesPolicy } from "@/hooks/useMarketRulesPolicy";
 import { DEFAULT_CHAIN } from "@/lib/chains";
 import type { SupportedChain } from "@seer-pm/sdk";
@@ -11,9 +12,15 @@ export default function RulesPolicyPage() {
 
   if (!marketRulesPolicy)
     return (
-      <Alert className="m-4" type="warning">
-        Market Rules Policy not found for {chain?.name ?? `chain ${chainId}`}.
-      </Alert>
+      <div className="if-main pg">
+        <PageHead title="Market rules policy" />
+        <Alert type="warning">Market Rules Policy not found for {chain?.name ?? `chain ${chainId}`}.</Alert>
+      </div>
     );
-  return <FileViewer url={marketRulesPolicy} />;
+  return (
+    <div className="if-main pg">
+      <PageHead title="Market rules policy" />
+      <FileViewer url={marketRulesPolicy} />
+    </div>
+  );
 }
