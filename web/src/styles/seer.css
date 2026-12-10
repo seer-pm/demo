@@ -4,3 +4,22 @@
    `.ef-sheet a:not([class])` (link colour) outranks `.if-menu-nav a` and `.if-apps a`. */
 .if-menu .if-menu-nav a,
 .if-menu .if-apps a { color: var(--text); }
+
+/* Home: the Try chips are real questions, so each is cut to one line */
+.home-try .if-examples { list-style: none; margin: 0; padding: 0; }
+.home-try .if-example { max-width: 260px; }
+.home-try .if-example span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The need and app tiles that carry a sentence instead of a number */
+.home-need-num span:only-child { font-size: var(--fs-sm); }
+/* Every hero child stacks at z-index 1 above the cells; the field's suggestions must also cover the Try chips below it */
+.home-hero > .home-field { z-index: 2; }
+/* The hero's one column stays inside the page: one-line Try chips would otherwise widen it past a phone screen */
+.home-hero { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 767px) {
+  .home-try .if-examples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-try .if-example { max-width: 100%; }
+}
+
+/* #root is a flex column, where the footer's auto side margins (.sa-foot) size it to its content; the full
+   width keeps it, and the apps grid in it, inside a phone screen */
+#root > .sa-foot { width: 100%; }
