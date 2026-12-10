@@ -1,9 +1,11 @@
+import { SEER_FONTS_URL } from "@seer-pm/ui-kit";
+
 export default () => {
   return (
     <>
       <link rel="preconnect" href="https://fonts.googleapis.com" />
       <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-      <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400..700&display=swap" rel="stylesheet" />
+      <link href={SEER_FONTS_URL} rel="stylesheet" />
       <meta property="og:type" content="website" />
       <meta property="og:site_name" content="Seer" />
 

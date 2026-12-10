@@ -1,21 +1,8 @@
-import ConnectWallet from "@/components/ConnectWallet";
-import { Link } from "@/components/Link";
+import { AddressOrName } from "@/components/ConnectWallet/AccountDisplay";
 import { useModal } from "@/hooks/useModal";
+import { useTheme } from "@/hooks/useTheme";
 import { filterChain } from "@/lib/chains";
-import {
-  BookIcon,
-  BugIcon,
-  CloseCircleOutlineIcon,
-  CloseIcon,
-  DiscordIcon,
-  DownArrow,
-  EthIcon,
-  Menu,
-  PersonAdd,
-  PolicyIcon,
-  QuestionIcon,
-  SeerLogo,
-} from "@/lib/icons";
+import { NETWORK_ICON_MAPPING } from "@/lib/config";
 import { paths } from "@/lib/paths";
 import { displayBalance } from "@/lib/utils";
 import { useTokenBalance } from "@seer-pm/react";
@@ -25,17 +12,29 @@ import {
   getActiveCollateralProfile,
   getActiveCollateralProfileName,
 } from "@seer-pm/sdk";
-import clsx from "clsx";
-import { Fragment, ReactElement, useEffect, useRef, useState } from "react";
+import { AppIcon, EfIcon, SEER_APPS, SeerLockup, Sheet } from "@seer-pm/ui-kit";
+import { useWeb3Modal } from "@web3modal/wagmi/react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { gnosis } from "viem/chains";
 import { usePageContext } from "vike-react/usePageContext";
 import { useAccount } from "wagmi";
 import DepositGuide from "../DepositGuide";
-import Button from "../Form/Button";
-import { ThemeToggleButton } from "./ThemeToggleButton";
 import { UseSmartAccountToggle } from "./UseSmartAccountToggle";
 
-// ── Hooks ────────────────────────────────────────────────────────────────────
+const NAV = [
+  { href: "/", label: "Markets" },
+  { href: "/leaderboard", label: "Leaderboard" },
+  { href: "/create-market", label: "Create market" },
+];
+
+const HELP_LINKS = [
+  { href: paths.getHelp(), label: "Get help" },
+  { href: paths.bugReport(), label: "Report a bug" },
+  { href: paths.dappGuide(), label: "DApp guide" },
+  { href: paths.beginnerGuide(), label: "Crypto beginner's guide" },
+  { href: "/policy/verified", label: "Verified market policy" },
+  { href: "/policy/rules", label: "Market rules policy" },
+];
 
 function useWalletBalance() {
   const { chainId: raw, address } = useAccount();
@@ -48,7 +47,180 @@ function useWalletBalance() {
   return { balance, isFetching, symbol: token.symbol, chainId };
 }
 
-// ── Small components ─────────────────────────────────────────────────────────
+/** A menu that closes on a click outside it, on Escape and when the page changes */
+function useMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const { urlParsed } = usePageContext();
+  useEffect(() => setOpen(false), [urlParsed.pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  return { open, setOpen, ref };
+}
+
+function MenuButton({
+  label,
+  trigger,
+  className,
+  children,
+}: { label: string; trigger: ReactNode; className: string; children: ReactNode }) {
+  const { open, setOpen, ref } = useMenu();
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        className={className}
+        aria-label={label}
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {trigger}
+      </button>
+      {open && (
+        <div className="ef-menu top-[calc(100%+8px)] right-0 w-[260px]" onClick={() => setOpen(false)}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProductsMenu() {
+  const { open, setOpen, ref } = useMenu();
+  return (
+    <div ref={ref} className="if-prod">
+      <button
+        type="button"
+        className="if-nav-a if-prod-btn"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <span className="if-prod-l">Products</span>
+        <EfIcon name="chevron-down" className="if-prod-chev" />
+      </button>
+      {open && (
+        <div className="ef-apps-menu if-prod-menu" data-align="left">
+          {SEER_APPS.map((a) => (
+            <a
+              key={a.id}
+              className="ef-apps-item if-prod-item"
+              href={a.id === "seer" ? "/" : a.href}
+              aria-current={a.id === "seer" ? "page" : undefined}
+            >
+              <span className="ef-apps-tile">
+                <AppIcon name={a.icon} />
+              </span>
+              <span>
+                <span className="ef-apps-name">{a.id === "seer" ? "Seer app" : a.name}</span>
+                <br />
+                <span className="ef-apps-desc">{a.note}</span>
+              </span>
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ThemeButton() {
+  const { theme, toggleTheme } = useTheme();
+  const next = theme === "dark" ? "light" : "dark";
+  return (
+    <button
+      type="button"
+      className="if-iconbtn"
+      onClick={toggleTheme}
+      aria-label={`Switch to ${next} theme`}
+      title={`Switch to ${next} theme`}
+    >
+      <EfIcon name={theme === "dark" ? "sun" : "moon"} />
+    </button>
+  );
+}
+
+/** The wallet pill: connect, switch to a supported network, or the account with its menu */
+function Wallet({ onDeposit }: { onDeposit: () => void }) {
+  const { open } = useWeb3Modal();
+  const { isConnected, chain } = useAccount();
+  const { balance, isFetching, symbol, chainId } = useWalletBalance();
+
+  if (!isConnected) {
+    return (
+      <button type="button" className="ef-pill-btn if-wallet" onClick={() => open({ view: "Connect" })}>
+        Connect wallet
+      </button>
+    );
+  }
+  if (!chain) {
+    return (
+      <button type="button" className="ef-pill-btn if-wallet" onClick={() => open({ view: "Networks" })}>
+        Switch network
+      </button>
+    );
+  }
+  const item = "ef-menu-item";
+  return (
+    <MenuButton
+      label="Account"
+      className="ef-pill-btn if-wallet"
+      trigger={
+        <>
+          {NETWORK_ICON_MAPPING[chainId] && (
+            <img alt="" className="size-5 rounded-full" src={NETWORK_ICON_MAPPING[chainId]} />
+          )}
+          <AddressOrName className="font-mono text-[13px]" />
+          <EfIcon name="chevron-down" className="ef-chev" />
+        </>
+      }
+    >
+      {!isFetching && (
+        <p className="ef-label px-3 py-2">
+          Balance{" "}
+          <b className="text-fg font-mono">
+            {displayBalance(balance, 18, true)} {symbol}
+          </b>
+        </p>
+      )}
+      <button type="button" className={item} onClick={() => open({ view: "Account" })}>
+        Wallet and network
+      </button>
+      <button type="button" className={item} onClick={onDeposit}>
+        Deposit
+      </button>
+      <a className={item} href={paths.profile()}>
+        Account
+      </a>
+      <a className={item} href="/portfolio">
+        Portfolio
+      </a>
+      <a className={item} href="/collections/default">
+        Market collections
+      </a>
+      <a className={item} href={paths.tradeCollateral()}>
+        Trade collateral
+      </a>
+      <div onClick={(e) => e.stopPropagation()}>
+        <UseSmartAccountToggle className={`${item} h-auto py-2`} />
+      </div>
+    </MenuButton>
+  );
+}
 
 function BetaWarning() {
   const [visible, setVisible] = useState(false);
@@ -61,395 +233,128 @@ function BetaWarning() {
     setVisible(false);
   };
   return (
-    <div className="bg-[#40055B] text-white text-[12px] py-[8px] px-[30px] flex items-center justify-center gap-2">
-      <span>Note that this is a Beta version and can still be unstable</span>
-      <button type="button" className="hover:opacity-80" onClick={dismiss}>
-        <CloseCircleOutlineIcon width={12} height={12} fill="white" />
+    <div className="flex items-center justify-center gap-2 bg-warn-soft px-4 py-2 text-caption text-warn">
+      <span>Seer is in beta and can still be unstable.</span>
+      <button type="button" className="if-iconbtn size-8 text-warn" aria-label="Dismiss" onClick={dismiss}>
+        <EfIcon name="x" />
       </button>
     </div>
   );
 }
 
-// ── Nav tree ─────────────────────────────────────────────────────────────────
-type NavItemType = "container" | "link" | "custom" | "nested_links" | "connected-container";
-
-type NavItem = {
-  id: string;
-  type: NavItemType;
-  url?: string;
-  title?: string;
-  icon?: ReactElement;
-  element?: ReactElement;
-  className?: string;
-  children?: NavItem[];
-};
-
-const getNestedLinkClassName = (isMobile: boolean) =>
-  isMobile
-    ? "flex gap-2 items-center py-[16px] hover:font-semibold whitespace-nowrap"
-    : "flex items-center gap-2 px-[16px] py-[16px] border-l-[3px] border-transparent hover:bg-purple-medium dark:hover:bg-neutral hover:border-l-purple-primary";
-
-const appLink = (id: string, key: keyof typeof paths, label: string, isMobile: boolean): NavItem => ({
-  id,
-  type: "link",
-  url: (paths[key] as () => string)(),
-  title: label,
-  className: getNestedLinkClassName(isMobile),
-  icon: <img className="h-[32px] w-auto" src={paths.logoImage(id)} alt={label} />,
-});
-
-// ── Renderer ──────────────────────────────────────────────────────────────────
-
-function useNavRenderer(isMobile: boolean, isConnected: boolean) {
-  function render(item: NavItem): ReactElement | null {
-    const renderChildren = () => item.children?.map(render);
-    switch (item.type) {
-      case "container":
-        return (
-          <ul key={item.id} className={item.className}>
-            {renderChildren()}
-          </ul>
-        );
-      case "link":
-        return (
-          <Link
-            key={item.id}
-            to={item.url ?? ""}
-            className={
-              item.className ?? (isMobile ? "hover:font-semibold block" : "whitespace-nowrap hover:opacity-85 py-3")
-            }
-          >
-            {item.icon} {item.title}
-          </Link>
-        );
-      case "custom":
-        return <Fragment key={item.id}>{item.element}</Fragment>;
-      case "nested_links":
-        return isMobile ? (
-          <div key={item.id} className={item.className}>
-            {item.element ?? <p className="font-semibold text-[16px]">{item.title}</p>}
-            <ul>{renderChildren()}</ul>
-          </div>
-        ) : (
-          <div key={item.id} className={item.className ?? "dropdown dropdown-end"}>
-            {item.element ?? (
-              <button type="button" tabIndex={0} className="flex items-center space-x-2 hover:opacity-85 py-3">
-                <span>{item.title}</span> {item.icon}
-              </button>
-            )}
-            <ul tabIndex={0} className="dropdown-content z-20 w-[248px] [&_svg]:text-purple-primary font-normal">
-              {renderChildren()}
-            </ul>
-          </div>
-        );
-      case "connected-container":
-        return isConnected ? <Fragment key={item.id}>{renderChildren()}</Fragment> : null;
-      default:
-        return null;
-    }
-  }
-  return render;
-}
-
-// ── Header ────────────────────────────────────────────────────────────────────
-
 export default function Header() {
   const { urlParsed } = usePageContext();
-  const { isConnected } = useAccount();
-  const { balance, isFetching, symbol, chainId } = useWalletBalance();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [topOffset, setTopOffset] = useState(0);
-  const navRef = useRef<HTMLDivElement>(null);
+  const { balance, symbol, chainId } = useWalletBalance();
+  const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const { Modal, openModal, closeModal } = useModal("deposit-modal", true);
-
-  const toggle = () => {
-    const next = !mobileOpen;
-    document.body.classList.toggle("overflow-hidden", next);
-    setMobileOpen(next);
-  };
+  const path = urlParsed.pathname;
+  const isCurrent = (href: string) =>
+    href === "/" ? path === "/" || path.startsWith("/markets") : path.startsWith(href);
 
   useEffect(() => {
-    if (mobileOpen) setMobileOpen(false);
-  }, [urlParsed.pathname]);
-  useEffect(() => {
-    const updateTop = () => {
-      if (navRef.current) {
-        const rect = navRef.current.getBoundingClientRect();
-        const scrollY = window.scrollY || window.pageYOffset;
-        const menuPos = rect.top + rect.height + scrollY;
-
-        // Set the top offset for menu relative to navbar
-        setTopOffset(menuPos);
-      }
-    };
-
-    // update top offset for menu if header dom changes
-    const observer = new MutationObserver(updateTop);
-    const header = document.getElementById("header");
-    if (header) {
-      observer.observe(header, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-      });
-    }
-
-    return () => observer.disconnect();
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
+  useEffect(() => setMenuOpen(false), [path]);
 
-  useEffect(() => {
-    function handleResize() {
-      setMobileOpen(false);
-    }
-
-    window.addEventListener("resize", handleResize);
-
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
-
-  const buildAndRender = (isMobile: boolean) => {
-    const nestedLinkClassName = getNestedLinkClassName(isMobile);
-    const profileMenuLinkClassName = clsx(nestedLinkClassName, !isMobile && "text-[14px] w-full");
-    const render = useNavRenderer(isMobile, isConnected);
-
-    const deposit = isMobile ? (
-      <Button type="button" text="Deposit" onClick={openModal} />
-    ) : (
-      <button type="button" onClick={openModal} className={profileMenuLinkClassName}>
-        Deposit
-      </button>
-    );
-
-    const balanceDisplay = isMobile ? (
-      <>
-        {!isFetching && (
-          <p className="text-[14px]">
-            Current balance:{" "}
-            <span className="text-purple-primary font-semibold">{displayBalance(balance, 18, true)}</span> {symbol}
-          </p>
-        )}
-      </>
-    ) : (
-      <button type="button" tabIndex={0} className="flex flex-col items-center hover:opacity-85">
-        <PersonAdd />
-        {!isFetching && (
-          <p className="text-[10px]">
-            {displayBalance(balance, 18, true)} {symbol}
-          </p>
-        )}
-      </button>
-    );
-
-    const items: NavItem[] = [
-      {
-        id: "container-1",
-        type: "container",
-        className: isMobile
-          ? "space-y-[24px]"
-          : "hidden [@media(min-width:900px)]:menu-horizontal ml-[16%] [@media(min-width:1000px)]:ml-[25%] [@media(min-width:1200px)]:!ml-[0] text-[16px] space-x-[24px]",
-        children: [
-          { id: "market", type: "link", url: "/", title: "Markets" },
-          { id: "leaderboard", type: "link", url: "/leaderboard", title: "Leaderboard" },
-          { id: "create-market", type: "link", url: "/create-market", title: "Create Market" },
-          {
-            id: "policies-dropdown",
-            type: "nested_links",
-            title: "Policies",
-            icon: <DownArrow />,
-            children: [
-              {
-                id: "verified-policy",
-                type: "link",
-                url: "/policy/verified",
-                title: "Verified Market Policy",
-                icon: <PolicyIcon />,
-                className: nestedLinkClassName,
-              },
-              {
-                id: "market-rules-policy",
-                type: "link",
-                url: "/policy/rules",
-                title: "Market Rules Policy",
-                icon: <PolicyIcon />,
-                className: nestedLinkClassName,
-              },
-            ],
-          },
-          {
-            id: "app-dropdown",
-            type: "nested_links",
-            title: "App",
-            icon: <DownArrow />,
-            children: [
-              appLink("futarchy", "futarchy", "Futarchy", isMobile),
-              appLink("deepfund", "deepfund", "Deepfunding", isMobile),
-              appLink("foresight", "foresight", "Foresight", isMobile),
-              appLink("opportunity-markets", "opportunity-markets", "Opportunity Markets", isMobile),
-            ],
-          },
-        ],
-      },
-      {
-        id: "container-2",
-        type: "container",
-        className: isMobile
-          ? "space-y-[24px] mt-5"
-          : "hidden [@media(min-width:900px)]:menu-horizontal gap-2 absolute right-[12px]",
-        children: [
-          { id: "connect-wallet", type: "custom", element: <ConnectWallet isMobile={isMobile} /> },
-          {
-            id: "container-connected",
-            type: "connected-container",
-            children: [
-              {
-                id: "connected-dropdown",
-                type: "nested_links",
-                className: isMobile ? "space-y-[12px]" : undefined,
-                element: balanceDisplay,
-                children: [
-                  {
-                    id: "account",
-                    type: "link",
-                    url: paths.profile(),
-                    title: "Account",
-                    className: profileMenuLinkClassName,
-                  },
-                  { id: "deposit", type: "custom", element: deposit },
-                  {
-                    id: "portfolio",
-                    type: "link",
-                    url: "/portfolio",
-                    title: "Portfolio",
-                    className: profileMenuLinkClassName,
-                  },
-                  {
-                    id: "collections",
-                    type: "link",
-                    url: "/collections/default",
-                    title: "Market Collections",
-                    className: profileMenuLinkClassName,
-                  },
-                  {
-                    id: "trade-collateral",
-                    type: "link",
-                    url: paths.tradeCollateral(),
-                    title: "Trade Collateral",
-                    className: profileMenuLinkClassName,
-                  },
-                  {
-                    id: "use-smart-account",
-                    type: "custom",
-                    element: <UseSmartAccountToggle className={profileMenuLinkClassName} />,
-                  },
-                ],
-              },
-            ],
-          },
-          {
-            id: "container-3",
-            type: "container",
-            className: isMobile ? "" : "flex items-center space-x-2",
-            children: [
-              {
-                id: "information",
-                type: "nested_links",
-                icon: <QuestionIcon />,
-                children: [
-                  {
-                    id: "help",
-                    type: "link",
-                    title: "Get Help",
-                    icon: <DiscordIcon />,
-                    url: paths.getHelp(),
-                    className: nestedLinkClassName,
-                  },
-                  {
-                    id: "bug-report",
-                    type: "link",
-                    title: "Report a Bug",
-                    icon: <BugIcon />,
-                    url: paths.bugReport(),
-                    className: nestedLinkClassName,
-                  },
-                  {
-                    id: "dapp-guide",
-                    type: "link",
-                    title: "DApp Guide",
-                    icon: <BookIcon />,
-                    url: paths.dappGuide(),
-                    className: nestedLinkClassName,
-                  },
-                  {
-                    id: "beginner-guide",
-                    type: "link",
-                    title: "Crypto Beginner's Guide",
-                    icon: <EthIcon />,
-                    url: paths.beginnerGuide(),
-                    className: nestedLinkClassName,
-                  },
-                ],
-              },
-              {
-                id: "dark-mode",
-                type: "custom",
-                element: isMobile ? (
-                  <div className="py-[16px]">
-                    <ThemeToggleButton iconFill="#9747FF" iconSize="17" showLabel />
-                  </div>
-                ) : (
-                  <ThemeToggleButton
-                    iconFill="white"
-                    iconSize="20"
-                    className="flex items-center justify-center w-[32px] h-[32px] rounded hover:bg-white/10 transition-colors"
-                  />
-                ),
-              },
-            ],
-          },
-        ],
-      },
-    ];
-    const renderedItems = items.map((item) => <Fragment key={item.id}>{render(item)}</Fragment>);
-    if (isMobile) {
-      return (
-        <div
-          style={{ top: `${topOffset}px` }}
-          className="bg-base-100 text-base-content fixed left-0 right-0 bottom-0 w-full block z-[100] overflow-y-auto"
-        >
-          <div className="px-[24px] py-[48px]">
-            <div className="text-[24px] font-semibold mb-[32px]">Explore</div>
-            {renderedItems}
-          </div>
-        </div>
-      );
-    }
-    return renderedItems;
+  const deposit = () => {
+    setMenuOpen(false);
+    openModal();
   };
 
   return (
-    <header id="header" className="bg-purple-dark">
+    <>
+      <a className="ef-skip" href="#main">
+        Skip to content
+      </a>
+      <header className={`if-topbar${scrolled ? " is-scrolled" : ""}`}>
+        <div className="if-topbar-row">
+          <a className="if-logo" href="/" aria-label="Seer home">
+            <SeerLockup size={24} label="Seer" />
+          </a>
+          <nav className="if-nav if-hide-sm" aria-label="Seer app">
+            <ul>
+              {NAV.map((n) => (
+                <li key={n.href}>
+                  <a className="if-nav-a" href={n.href} aria-current={isCurrent(n.href) ? "page" : undefined}>
+                    {n.label}
+                  </a>
+                </li>
+              ))}
+              <li>
+                <ProductsMenu />
+              </li>
+            </ul>
+          </nav>
+          <div className="if-actions">
+            <span className="if-hide-sm contents">
+              <Wallet onDeposit={deposit} />
+            </span>
+            <MenuButton label="Help and policies" className="if-iconbtn" trigger={<EfIcon name="info" />}>
+              {HELP_LINKS.map((l) => (
+                <a key={l.href} className="ef-menu-item" href={l.href}>
+                  {l.label}
+                </a>
+              ))}
+            </MenuButton>
+            <ThemeButton />
+            <button
+              type="button"
+              className="if-iconbtn if-only-sm"
+              aria-label="Menu"
+              aria-haspopup="dialog"
+              onClick={() => setMenuOpen(true)}
+            >
+              <EfIcon name="menu" />
+            </button>
+          </div>
+        </div>
+      </header>
+      <BetaWarning />
+
+      <Sheet
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        title="Seer"
+        closeLabel="Close menu"
+        className="if-menu"
+      >
+        <ul className="if-menu-nav">
+          {NAV.map((n) => (
+            <li key={n.href}>
+              <a href={n.href} aria-current={isCurrent(n.href) ? "page" : undefined}>
+                {n.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <div className="mb-4">
+          <Wallet onDeposit={deposit} />
+        </div>
+        <p className="if-menu-h">Seer apps</p>
+        <ul className="if-apps if-apps--menu">
+          {SEER_APPS.map((a) => (
+            <li key={a.id}>
+              <a href={a.id === "seer" ? "/" : a.href} aria-current={a.id === "seer" ? "page" : undefined}>
+                <AppIcon name={a.icon} />
+                <span>
+                  <b>{a.name}</b>
+                  <small>{a.note}</small>
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
+
       <Modal
         title="Deposit"
         className="w-[400px]"
         content={<DepositGuide closeModal={closeModal} chainId={chainId} balance={balance} symbol={symbol ?? ""} />}
       />
-      <BetaWarning />
-      <nav
-        ref={navRef}
-        className="navbar container-fluid text-white gap-4 flex items-center justify-start [@media(min-width:1200px)]:justify-center relative"
-      >
-        <div className="absolute left-[24px] lg:left-[12px]">
-          <Link className="text-white hover:opacity-85" to="/">
-            <SeerLogo width="99.2px" height="46px" />
-          </Link>
-        </div>
-        {buildAndRender(mobileOpen)}
-        <div className="[@media(min-width:900px)]:hidden ml-auto">
-          <button type="button" onClick={toggle}>
-            {mobileOpen ? <CloseIcon /> : <Menu />}
-          </button>
-        </div>
-      </nav>
-    </header>
+    </>
   );
 }

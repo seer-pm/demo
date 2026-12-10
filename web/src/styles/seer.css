@@ -1,0 +1,6 @@
+/* The Seer app's own rules on top of the kit, for the redesigned screens. */
+
+/* The menu sheet's links read as text, as the top bar's do: without this the kit's
+   `.ef-sheet a:not([class])` (link colour) outranks `.if-menu-nav a` and `.if-apps a`. */
+.if-menu .if-menu-nav a,
+.if-menu .if-apps a { color: var(--text); }
