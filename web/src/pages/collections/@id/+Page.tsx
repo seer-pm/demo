@@ -1,4 +1,3 @@
-import { Alert } from "@/components/Alert";
 import { DisplayName } from "@/components/DisplayName";
 import Button from "@/components/Form/Button";
 import DropdownWrapper from "@/components/Form/DropdownWrapper";
@@ -19,9 +18,10 @@ import { useModal } from "@/hooks/useModal";
 import { usePublicUser } from "@/hooks/usePublicUser";
 import { useSignIn } from "@/hooks/useSignIn";
 import { useMarkets } from "@seer-pm/react";
+import { EfIcon } from "@seer-pm/ui-kit";
 
 import { useSortAndFilterResults } from "@/hooks/useSortAndFilterResults";
-import { EditIcon, PlusCircleIcon } from "@/lib/icons";
+import { EditIcon } from "@/lib/icons";
 import { paths } from "@/lib/paths";
 import { isAccessTokenExpired, isTwoStringsEqual } from "@/lib/utils";
 import { checkWalletConnectCallback } from "@/lib/wallet";
@@ -96,7 +96,7 @@ function CollectionsPage() {
   });
 
   return (
-    <div className="px-[64px] py-[24px] space-y-[24px]">
+    <div className="if-main mk pg">
       <AddCollectionModal
         className="max-w-[500px]"
         title="Add Collection"
@@ -173,21 +173,17 @@ function CollectionsPage() {
         }
       />
       {(!address || isAccessTokenExpired(accessToken)) && (
-        <button
-          className="text-purple-primary hover:opacity-80"
-          type="button"
-          onClick={() => checkWalletConnectAndSignIn()}
-        >
+        <button className="mk-link" type="button" onClick={() => checkWalletConnectAndSignIn()}>
           Sign in to view and manage your market collections
         </button>
       )}
 
       {isAccountConnectedAndSignedIn && collections.length > 0 && (
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="pg-group">
           {collections.map((collection) => {
             return (
               <button
-                className={clsx("pill-button", id === collection.id && "pill-button-active")}
+                className={clsx("ef-chip", id === collection.id && "is-active")}
                 key={collection.id}
                 onClick={() => navigate(paths.collection(collection.url ?? collection.id))}
                 type="button"
@@ -196,15 +192,9 @@ function CollectionsPage() {
               </button>
             );
           })}
-          <button
-            className={clsx(
-              "flex items-center gap-2 px-[16px] py-[6.5px] text-[14px] text-center cursor-pointer text-purple-primary font-semibold hover:opacity-80 transition-all",
-            )}
-            onClick={() => openAddCollectionModal()}
-            type="button"
-          >
-            <PlusCircleIcon width={20} />
-            <p>Add new collection</p>
+          <button className="ef-btn ef-btn--ghost ef-btn--pill" onClick={() => openAddCollectionModal()} type="button">
+            <EfIcon name="plus" />
+            Add a collection
           </button>
         </div>
       )}
@@ -212,7 +202,7 @@ function CollectionsPage() {
       {currentCollection && (
         <div>
           <div className="flex gap-2 items-center">
-            <p className="text-[24px] font-semibold">
+            <h1 className="pg-h1">
               {currentCollection.name}
               {isTwoStringsEqual(currentCollection.userId, address) ? null : currentCollection.userId ? (
                 <>
@@ -221,7 +211,7 @@ function CollectionsPage() {
                   {"'s collection)"}
                 </>
               ) : null}
-            </p>
+            </h1>
             {id !== "default" &&
               isAccountConnectedAndSignedIn &&
               isTwoStringsEqual(currentCollection.userId, address) && (
@@ -263,15 +253,21 @@ function CollectionsPage() {
         </div>
       )}
       {isLoading && (
-        <div className="grid grid-cols-1 min-[700px]:grid-cols-2 min-[1000px]:grid-cols-3 min-[1350px]:grid-cols-4 gap-5">
-          <div className="shimmer-container h-[225px]"></div>
-          <div className="shimmer-container h-[225px]"></div>
-          <div className="shimmer-container h-[225px]"></div>
-          <div className="shimmer-container h-[225px]"></div>
+        <div className="mk-grid" aria-hidden>
+          {[0, 1, 2].map((n) => (
+            <div key={n} className="shimmer-container h-[300px] rounded-card" />
+          ))}
         </div>
       )}
 
-      {!isLoading && data.markets.length === 0 && <Alert type="warning">No markets in this collection.</Alert>}
+      {!isLoading && data.markets.length === 0 && (
+        <div className="mk-empty">
+          <p className="mk-empty-t">No markets in this collection</p>
+          <p>
+            Add one with the star on any <a href="/markets">market</a>.
+          </p>
+        </div>
+      )}
 
       <div className="mk-grid mb-8">
         {data.markets.map((market) => (
