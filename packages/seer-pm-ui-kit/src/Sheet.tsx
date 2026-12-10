@@ -24,7 +24,7 @@ const CLOSE_MS = 350;
 
 /**
  * Modal panel, the winner's sheet (ef-sheet + t-panel-slide over an ef-scrim): a bottom sheet on
- * phones, a floating panel near the bottom of the screen from 768px. Escape and the scrim close it,
+ * phones, a centred modal from 768px. Escape and the scrim close it,
  * focus stays inside while it is open and returns to the trigger after.
  */
 export function Sheet({
