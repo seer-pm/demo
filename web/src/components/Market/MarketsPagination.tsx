@@ -1,5 +1,8 @@
-import { ChevronLeft, ChevronRight } from "@/lib/icons";
+import { EfIcon } from "@seer-pm/ui-kit";
 import ReactPaginate from "react-paginate";
+
+const cell =
+  "inline-grid size-10 place-items-center rounded-row text-ui font-medium text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg";
 
 function MarketsPagination({
   pageCount,
@@ -12,23 +15,20 @@ function MarketsPagination({
 }) {
   return (
     <ReactPaginate
-      breakLabel="..."
-      nextLabel={<ChevronRight fill="currentColor" />}
+      breakLabel="…"
+      nextLabel={<EfIcon name="chevron-right" label="Next page" />}
       onPageChange={handlePageClick}
       forcePage={page - 1}
       pageCount={pageCount}
-      previousLabel={<ChevronLeft fill="currentColor" />}
+      previousLabel={<EfIcon name="chevron-right" className="rotate-180" label="Previous page" />}
       renderOnZeroPageCount={null}
-      className="flex gap-2 items-center justify-center"
-      activeClassName="!border-purple-primary text-purple-primary"
-      pageClassName="w-[32px] h-[32px] border border-solid border-separator-100 flex items-center justify-center rounded-[3px]"
-      nextClassName="w-[32px] h-[32px] border border-solid border-separator-100 flex items-center justify-center rounded-[3px]"
-      previousClassName="w-[32px] h-[32px] border border-solid border-separator-100 flex items-center justify-center rounded-[3px]"
-      disabledLinkClassName="text-black-medium"
-      pageLinkClassName="w-full h-full flex items-center justify-center"
-      previousLinkClassName="w-full h-full flex items-center justify-center"
-      nextLinkClassName="w-full h-full flex items-center justify-center"
-      breakLinkClassName="w-full h-full flex items-center justify-center"
+      className="flex flex-wrap items-center justify-center gap-1 font-mono"
+      activeLinkClassName="!bg-surface !text-fg shadow-elev-1"
+      disabledLinkClassName="opacity-40 pointer-events-none"
+      pageLinkClassName={cell}
+      previousLinkClassName={cell}
+      nextLinkClassName={cell}
+      breakLinkClassName={cell}
     />
   );
 }
