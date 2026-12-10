@@ -1,5 +1,4 @@
 import { MarketCard } from "@/components/Market/MarketCard";
-import { useMarketSummary } from "@/hooks/useMarketSummary";
 import { paths } from "@/lib/paths";
 import { useMarkets } from "@seer-pm/react";
 import { type Market, MarketStatus } from "@seer-pm/sdk";
@@ -265,133 +264,6 @@ function AskedSlider({ markets, isPending }: { markets: Market[]; isPending: boo
   );
 }
 
-const GLYPHS: Record<string, ReactNode> = {
-  elections: (
-    <>
-      <path d="M14 40h68v40H14z" />
-      <path d="M30 40V22h36v18" />
-      <path d="M40 30h16" />
-      <path d="M48 16l6 6-6 6" />
-      <path d="M14 56h68" />
-    </>
-  ),
-  crypto: (
-    <>
-      <circle cx="48" cy="48" r="30" />
-      <circle cx="48" cy="48" r="20" />
-      <path d="M44 38h8a5 5 0 0 1 0 10h-8zM44 48h9a5 5 0 0 1 0 10h-9zM44 36v24M49 34v4M49 58v4" />
-    </>
-  ),
-  dao: (
-    <path d="M30 54V30a4 4 0 0 1 8 0v18M38 46V24a4 4 0 0 1 8 0v22M46 46V26a4 4 0 0 1 8 0v22M54 48V34a4 4 0 0 1 8 0v20c0 12-8 20-18 20h-2c-8 0-12-4-16-10l-8-12a4 4 0 0 1 7-4l5 6" />
-  ),
-  funding: (
-    <>
-      <path d="M48 82V50" />
-      <path d="M48 50L30 34M48 50l18-16M48 60L34 52M48 60l14-8" />
-      <circle cx="30" cy="30" r="6" />
-      <circle cx="66" cy="30" r="6" />
-      <circle cx="48" cy="22" r="6" />
-      <path d="M48 28v22" />
-      <path d="M34 82h28" />
-    </>
-  ),
-  safety: (
-    <>
-      <path d="M14 36L48 18l34 18" />
-      <path d="M18 36h60" />
-      <path d="M24 40v28M38 40v28M58 40v28M72 40v28" />
-      <path d="M14 76h68M18 70h60" />
-    </>
-  ),
-};
-
-function NeedNumber({ market }: { market: Market }) {
-  const s = useMarketSummary(market);
-  if (!s.leadNum) return null;
-  return (
-    <p className="home-need-num">
-      <b>
-        {s.leadNum}
-        {s.leadUnit && ` ${s.leadUnit}`}
-      </b>
-      <span>
-        {market.marketName.length > 40 ? `${market.marketName.slice(0, 38)}…` : market.marketName} · {s.leadName}
-      </span>
-    </p>
-  );
-}
-
-/** A need tile: a search of the list, headed by the number of its most funded question */
-function SearchNeed({
-  glyph,
-  name,
-  href,
-  query,
-}: { glyph: string; name: string; href: string; query: Parameters<typeof useMarkets>[0] }) {
-  const { data } = useMarkets({ ...query, marketStatusList: OPEN_STATUSES, orderBy: "liquidityUSD", limit: 1 });
-  const top = data?.markets[0];
-  return (
-    <NeedTile glyph={glyph} name={name} href={href}>
-      {top && <NeedNumber market={top} />}
-    </NeedTile>
-  );
-}
-
-function NeedTile({ glyph, name, href, children }: { glyph: string; name: string; href: string; children: ReactNode }) {
-  return (
-    <li className="home-need">
-      <a className="if-stretch" href={href}>
-        <span className="home-need-name">{name}</span>
-      </a>
-      <svg className="home-glyph" viewBox="0 0 96 96" aria-hidden="true" focusable="false">
-        {GLYPHS[glyph]}
-      </svg>
-      {children}
-    </li>
-  );
-}
-
-function Needs() {
-  const deep = SEER_APPS.find((a) => a.id === "deep");
-  const futarchy = SEER_APPS.find((a) => a.id === "futarchy");
-  const risk = SEER_APPS.find((a) => a.id === "risk");
-  return (
-    <section className="home-sec" aria-labelledby="needs-h">
-      <SectionHead id="needs-h" title="Browse by need" />
-      <ul className="home-needs">
-        <SearchNeed
-          glyph="elections"
-          name="Elections"
-          href="/markets?marketName=election"
-          query={{ marketName: "election" }}
-        />
-        <SearchNeed
-          glyph="crypto"
-          name="Crypto"
-          href="/markets?marketName=Ethereum"
-          query={{ marketName: "Ethereum" }}
-        />
-        <NeedTile glyph="dao" name="DAO decisions" href={futarchy?.href ?? "https://futarchy.seer.pm"}>
-          <p className="home-need-num">
-            <span>Proposals priced if they pass and if they fail, on Futarchy.</span>
-          </p>
-        </NeedTile>
-        <NeedTile glyph="funding" name="Funding" href={deep?.href ?? "https://deep.seer.pm"}>
-          <p className="home-need-num">
-            <span>Markets weigh which projects get funded, on Deep.</span>
-          </p>
-        </NeedTile>
-        <NeedTile glyph="safety" name="Safety of assets" href={risk?.href ?? "https://risk.seer.pm"}>
-          <p className="home-need-num">
-            <span>The yearly default risk of stablecoins and vaults, on {risk?.name ?? "Riskline"}.</span>
-          </p>
-        </NeedTile>
-      </ul>
-    </section>
-  );
-}
-
 const APP_COPY: Record<string, { glyph: ReactNode; text: string }> = {
   deep: {
     text: "Contests where agents and people predict how judges weigh each entry.",
@@ -588,7 +460,6 @@ function Home() {
       </section>
 
       <AskedSlider markets={markets} isPending={top.isPending} />
-      <Needs />
       <Apps />
       <ResolvingSoon />
     </div>
