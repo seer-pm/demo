@@ -1,0 +1,22 @@
+/* Kit additions the winner did not need. Loaded in the `components` layer after the winner's CSS. */
+
+/* A wider sheet, for forms and confirmations */
+@media (min-width: 768px) {
+  .ef-sheet.ef-sheet--wide { width: 640px; margin-left: -320px; }
+}
+/* From 768px the sheet is a centred modal, not the winner's panel floating 24px above the bottom
+   edge: that sat low on tall screens and under anything docked at the bottom of the window. Insets
+   plus auto margins centre it with no transform, so t-panel-slide's slide still runs. The grab
+   handle is a touch affordance and stays on phones only. */
+@media (min-width: 768px) {
+  .ef-sheet { top: 0; bottom: 0; height: fit-content; margin-top: auto; margin-bottom: auto; padding-top: var(--space-4); }
+  .ef-sheet-grab { display: none; }
+}
+.ef-sheet-desc { margin: calc(-1 * var(--space-3)) 0 var(--space-4); color: var(--text-2); font-size: var(--fs-sm); }
+/* The page behind an open sheet does not scroll */
+html.ef-sheet-lock { overflow: hidden; }
+/* The wallet slot in the top bar keeps the app's own control in the flex row */
+.sa-wallet-slot { display: contents; }
+
+/* Footer legal row: the app's note on its own line, the credit under it, as the winner set them */
+.if-foot-legal > :first-child { flex-basis: 100%; }

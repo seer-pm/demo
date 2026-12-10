@@ -1,6 +1,6 @@
-export { AppHeader, type AppHeaderProps, type NavItem } from "./AppHeader";
-export { AppFooter, type AppFooterProps } from "./AppFooter";
-export { AppShell, type AppShellProps } from "./AppShell";
+export { AppHeader, pillButtonClass, type AppHeaderProps, type NavItem } from "./AppHeader";
+export { AppFooter, SEER_DESIGN_CREDIT, type AppFooterProps } from "./AppFooter";
+export { AppShell, useAppDocument, type AppShellProps } from "./AppShell";
 export { SeerMark, SeerLockup } from "./brand";
 export {
   ChartTip,
@@ -22,7 +22,7 @@ export {
   type SegmentedOption,
   type SortDir,
 } from "./controls";
-export { Icon, type IconName, type IconProps } from "./Icon";
+export { AppIcon, EfIcon, Icon, type IconName, type IconProps } from "./Icon";
 export {
   SEER_APPS,
   SEER_FOOTER_COLUMNS,
@@ -51,7 +51,7 @@ export {
   type NoticeTone,
 } from "./primitives";
 export { DetailList, Sheet, type DetailRow, type SheetProps } from "./Sheet";
-export { THEME_STORAGE_KEY, ThemeScript, ThemeToggle, themeScript, useTheme, type Theme } from "./theme";
+export { THEME_STORAGE_KEY, ThemeScript, ThemeToggle, iconButton, themeScript, useTheme, type Theme, type ThemeDefault } from "./theme";
 export { cn } from "./cn";
 
 /** Google Fonts stylesheet for the three faces, for apps that do not self-host them */
