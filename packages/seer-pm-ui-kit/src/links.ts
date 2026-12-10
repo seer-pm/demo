@@ -73,3 +73,8 @@ export const SEER_TAGLINE =
 export function isExternal(href: string) {
   return /^https?:\/\//.test(href);
 }
+
+/** seer.pm or one of its subdomains: Seer's own sites, which the footer links without the ↗ (as the winner does) */
+export function isSeerSite(href: string) {
+  return /^https?:\/\/([a-z0-9-]+\.)*seer\.pm(\/|$)/i.test(href);
+}

@@ -200,7 +200,7 @@ export function chartBoxClass(zoom: ChartZoom) {
 }
 
 const ctlBtn =
-  "inline-grid size-7 place-items-center rounded-card border border-line bg-[color-mix(in_srgb,var(--surface)_88%,transparent)] text-fg-2 hover:border-fg-3 hover:text-fg";
+  "inline-grid size-7 cursor-pointer place-items-center rounded-card border border-line bg-[color-mix(in_srgb,var(--surface)_88%,transparent)] text-fg-2 hover:border-fg-3 hover:text-fg";
 
 /** Zoom buttons and the ⌘-scroll hint, top right of the box */
 export function ChartZoomControls({ zoom }: { zoom: ChartZoom }) {

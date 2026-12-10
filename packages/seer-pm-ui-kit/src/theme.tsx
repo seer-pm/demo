@@ -93,4 +93,4 @@ export function ThemeToggle({ className }: { className?: string }) {
 }
 
 /** 44px round icon button used in the top bar */
-export const iconButton = "sa-iconbtn";
+export const iconButton = "sa-iconbtn cursor-pointer disabled:cursor-default";

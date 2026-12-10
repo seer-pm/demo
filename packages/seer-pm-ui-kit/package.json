@@ -1,6 +1,6 @@
 {
   "name": "@seer-pm/ui-kit",
-  "version": "0.0.3-infofi.4",
+  "version": "0.0.5",
   "description": "Design tokens, Tailwind 4 theme and shared React components for Seer's sites",
   "license": "MIT",
   "author": "Seer",
@@ -45,8 +45,8 @@
   "devDependencies": {
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
-    "react-dom": "^18.2.0",
     "react": "^18.2.0",
+    "react-dom": "^18.2.0",
     "tsup": "^8.0.2",
     "typescript": "^5.2.2"
   },
