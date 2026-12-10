@@ -1,5 +1,7 @@
 import { AskField } from "@/components/AskField";
 import { MarketCard } from "@/components/Market/MarketCard";
+import { MarketsMapChart, MarketsMapTally } from "@/components/MarketsMapChart";
+import { useMarketsMap } from "@/hooks/useMarketsMap";
 import { paths } from "@/lib/paths";
 import { useMarkets } from "@seer-pm/react";
 import { type Market, MarketStatus } from "@seer-pm/sdk";
@@ -298,6 +300,32 @@ function ResolvingSoon() {
   );
 }
 
+/** Every market on one chart: the ones whose pools ever held real money, by answer date and money in pools */
+function EveryMarket() {
+  const { data, isPending, isError } = useMarketsMap();
+  if (isError || (data && data.markets.length === 0)) return null;
+  return (
+    <section className="home-sec" aria-labelledby="every-h">
+      <div className="home-sec-head">
+        <div>
+          <h2 className="home-h2" id="every-h">
+            Every market on one chart
+          </h2>
+          {data && <MarketsMapTally byChain={data.byChain} />}
+        </div>
+        <a className="ef-btn ef-btn--secondary ef-btn--pill home-all" href="/markets">
+          All markets →
+        </a>
+      </div>
+      {isPending || !data ? (
+        <div className="shimmer-container w-full h-[560px] rounded-[var(--radius-card)]" />
+      ) : (
+        <MarketsMapChart markets={data.markets} minMaxLiquidity={data.minMaxLiquidity} />
+      )}
+    </section>
+  );
+}
+
 function Home() {
   const top = useMarkets({ marketStatusList: OPEN_STATUSES, orderBy: "liquidityUSD", limit: 8 });
   const markets = top.data?.markets ?? [];
@@ -332,6 +360,7 @@ function Home() {
         </div>
       </section>
 
+      <EveryMarket />
       <AskedSlider markets={markets} isPending={top.isPending} />
       <Apps />
       <ResolvingSoon />
