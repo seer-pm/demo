@@ -196,18 +196,23 @@ export function MarketsToolbar({ count }: { count?: number }) {
   // The setter reads the URL each time it runs, so one debounced instance serves the whole mount
   const pushName = useMemo(() => debounce((v: string) => p.setMarketName(v), 300), []);
 
+  /** Every applied filter as a removable chip, with the setter value that drops just that one */
+  const without = <T,>(list: T[] | undefined, x: T) => {
+    const rest = list?.filter((v) => v !== x);
+    return rest?.length ? rest : undefined;
+  };
   const active: { label: string; clear: () => void }[] = [
     ...(p.chainsList ?? []).map((c) => ({
       label: CHAIN_OPTIONS.find((o) => o.value === c)?.label ?? c,
-      clear: () =>
-        p.setChains(p.chainsList?.filter((x) => x !== c).length ? p.chainsList?.filter((x) => x !== c) : undefined),
+      clear: () => p.setChains(without(p.chainsList, c)),
     })),
     ...(p.marketStatusList ?? []).map((s) => ({
       label: STATUS_BADGE[s].label,
-      clear: () => {
-        const rest = p.marketStatusList?.filter((x) => x !== s);
-        p.setMarketStatus(rest?.length ? rest : undefined);
-      },
+      clear: () => p.setMarketStatus(without(p.marketStatusList, s)),
+    })),
+    ...(p.verificationStatusList ?? []).map((v) => ({
+      label: VERIFICATION_OPTIONS.find((o) => o.value === v)?.label ?? v,
+      clear: () => p.setVerificationStatus(without(p.verificationStatusList, v)),
     })),
   ];
 
