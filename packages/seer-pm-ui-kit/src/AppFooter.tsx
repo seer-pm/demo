@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import { SeerLockup } from "./brand";
 import { cn } from "./cn";
 import { AppIcon } from "./Icon";
-import { SEER_APPS, SEER_FOOTER_COLUMNS, SEER_TAGLINE, isExternal, type FooterColumn, type SeerAppId } from "./links";
+import { SEER_APPS, SEER_FOOTER_COLUMNS, SEER_TAGLINE, isExternal, isSeerSite, type FooterColumn, type SeerAppId } from "./links";
 
 export type AppFooterProps = {
   /** Marks the current app in the Seer apps row */
@@ -76,7 +76,7 @@ export function AppFooter({ appId, columns = SEER_FOOTER_COLUMNS, tagline = SEER
                 <li key={l.label}>
                   <a href={l.href} {...(isExternal(l.href) ? { target: "_blank", rel: "noopener" } : {})}>
                     {l.label}
-                    {isExternal(l.href) && " ↗"}
+                    {isExternal(l.href) && !isSeerSite(l.href) && " ↗"}
                   </a>
                 </li>
               ))}
