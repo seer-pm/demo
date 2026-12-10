@@ -26,10 +26,10 @@ const FileViewer: React.FC<{ url: string }> = ({ url }) => {
           theme={{
             primary: "oklch(var(--purple-primary))",
             secondary: "oklch(var(--purple-secondary))",
-            tertiary: "oklch(var(--b1))",
-            textPrimary: "oklch(var(--bc))",
-            textSecondary: "oklch(var(--bc))",
-            textTertiary: "oklch(var(--bc))",
+            tertiary: "var(--surface)",
+            textPrimary: "var(--text)",
+            textSecondary: "var(--text)",
+            textTertiary: "var(--text)",
           }}
           config={{
             header: {

@@ -166,6 +166,7 @@ export default defineConfig({
         find: "@seer-pm/discussions",
         replacement: path.resolve(__dirname, "../packages/seer-pm-discussions/src/index.ts"),
       },
+      { find: "@seer-pm/ui-kit", replacement: path.resolve(__dirname, "../packages/seer-pm-ui-kit/src/index.ts") },
       { find: "@seer-pm/sdk", replacement: path.resolve(seerPmSdkSrc, "index.ts") },
     ],
   },

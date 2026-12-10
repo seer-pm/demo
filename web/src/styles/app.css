@@ -1,0 +1,27 @@
+/* The app's stylesheet. `source(none)` and the @source lines below name what Tailwind scans,
+   relative to this file, because `netlify dev` runs the server from the repo root. */
+@import "tailwindcss" source(none);
+@import "./legacy-theme.css";
+
+/* The kit from its source, as the app takes the other workspace packages (see vite.config.ts).
+   Its files one by one rather than its index.css, so the winner's reset (ef/base.css) sits in the
+   `base` layer: element rules such as `p { max-width }` and `h1 { font-size }` then give way to the
+   app's own components and to utilities, which the `components` layer would not let them do. */
+@import "../../../packages/seer-pm-ui-kit/src/styles/ef/tokens.css";
+@import "../../../packages/seer-pm-ui-kit/src/styles/theme.css";
+@import "../../../packages/seer-pm-ui-kit/src/styles/ef/base.css" layer(base);
+@import "../../../packages/seer-pm-ui-kit/src/styles/base.css" layer(base);
+@import "../../../packages/seer-pm-ui-kit/src/styles/ef/core.css" layer(components);
+@import "../../../packages/seer-pm-ui-kit/src/styles/ef/infofi.css" layer(components);
+@import "../../../packages/seer-pm-ui-kit/src/styles/ef/chartkit.css" layer(components);
+@import "../../../packages/seer-pm-ui-kit/src/styles/kit.css" layer(components);
+/* The footer's frame (.sa-foot), which the kit's AppFooter renders */
+@import "../../../packages/seer-pm-ui-kit/src/styles/ef/standalone.css" layer(components);
+@import "./seer.css" layer(components);
+
+@import "react-datepicker/dist/react-datepicker.css" layer(components);
+@import "./legacy.css" layer(components);
+
+@source "../";
+@source "../../../packages/seer-pm-ui-kit/src";
+@source "../../../packages/seer-pm-discussions/src";

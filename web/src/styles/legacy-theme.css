@@ -1,0 +1,73 @@
+/* Colour utilities of the screens that are not on the redesign yet (bg-base-100, text-purple-primary,
+   border-separator-100…). Each one points at the kit's tokens, so those screens already take the new
+   palette in both themes. Delete a name once nothing uses it, and this file with legacy.css once
+   every screen is redesigned.
+
+   `--color-*: initial` keeps Tailwind's default palette out, as the app never had it: a stray
+   `text-gray-500` stays a no-op instead of painting a colour no design asked for. It runs before the
+   kit's theme, which adds its own colours (bg-surface, text-fg-2…) afterwards. */
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #fff;
+  --color-black: #000;
+
+  --color-purple-primary: var(--violet);
+  --color-purple-secondary: var(--violet-80);
+  --color-purple-medium: var(--violet-soft);
+  --color-purple-light: var(--violet-soft);
+  --color-purple-dark: var(--btn-2-fg);
+  --color-black-primary: var(--text);
+  --color-black-secondary: var(--text-3);
+  --color-black-secondary-fg: var(--text-2);
+  --color-black-medium: var(--border);
+  --color-black-light: var(--surface-2);
+  --color-gray-light: var(--surface-2);
+  --color-success-primary: var(--pos);
+  --color-success-light: var(--pos-soft);
+  --color-warning-primary: var(--warn);
+  --color-warning-light: var(--warn-soft);
+  --color-error-primary: var(--neg);
+  --color-error-light: var(--neg-soft);
+  --color-signed-up: var(--pos);
+  --color-signed-down: var(--neg);
+  /* No counterpart in the kit: kept at their own values */
+  --color-blue-primary: oklch(var(--blue-primary));
+  --color-blue-secondary: oklch(var(--blue-secondary));
+  --color-blue-medium: oklch(var(--blue-medium));
+  --color-blue-light: oklch(var(--blue-light));
+  --color-tint-blue-primary: oklch(var(--tint-blue-primary));
+  --color-tint-blue-light: oklch(var(--tint-blue-light));
+
+  /* daisyUI's names */
+  --color-base-100: var(--surface);
+  --color-base-200: var(--surface-2);
+  --color-base-300: var(--surface-3);
+  --color-base-content: var(--text);
+  --color-neutral: var(--surface-3);
+  --color-primary: var(--violet);
+  --color-secondary: var(--btn-2-fg);
+  --color-error: var(--neg);
+  --color-separator-100: var(--border);
+
+  /* @seer-pm/discussions */
+  --color-sd-bg-main: var(--sd-bg-main);
+  --color-sd-bg-secondary: var(--sd-bg-secondary);
+  --color-sd-bg-tertiary: var(--sd-bg-tertiary);
+  --color-sd-color-main: var(--sd-color-main);
+  --color-sd-color-secondary: var(--sd-color-secondary);
+  --color-sd-color-tertiary: var(--sd-color-tertiary);
+  --color-sd-color-active: var(--sd-color-active);
+  --color-sd-color-danger: var(--sd-color-danger);
+  --color-sd-color-success: var(--sd-color-success);
+  --color-sd-border-main: var(--sd-border-main);
+  --color-sd-border-secondary: var(--sd-border-secondary);
+  --color-sd-badge-bg: var(--sd-badge-bg);
+  --color-sd-badge-color: var(--sd-badge-color);
+  --color-sd-input-placeholder: var(--sd-input-placeholder);
+  --color-sd-focus-border: var(--sd-focus-border);
+}

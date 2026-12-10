@@ -20,7 +20,7 @@ export function isTraderTier(value: unknown): value is TraderTier {
 }
 
 /**
- * Pill styles, from the `--tier-*` tokens in `index.scss` rather than the shared success/warning/
+ * Pill styles, from the `--tier-*` tokens in `styles/legacy.css` rather than the shared success/warning/
  * error accents: those are calibrated as accent colours and read at ~2:1 as text on their own
  * `-light` fill. Every pair below clears WCAG AA in both themes.
  *
