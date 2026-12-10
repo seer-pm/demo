@@ -118,7 +118,7 @@ export default async function onBeforePrerenderStart() {
     };
 
     data.push({
-      url: "/",
+      url: "/markets",
       pageContext: {
         data: {},
         dehydratedState: dehydrate(getQueryClient([homePageConfig].concat(homeMarketsConfig))),

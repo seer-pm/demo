@@ -17,6 +17,13 @@
 @import "../../../packages/seer-pm-ui-kit/src/styles/kit.css" layer(components);
 /* The footer's frame (.sa-foot), which the kit's AppFooter renders */
 @import "../../../packages/seer-pm-ui-kit/src/styles/ef/standalone.css" layer(components);
+/* The design's page stylesheets, verbatim */
+@import "./design/market-chart.css" layer(components);
+@import "./design/home.css" layer(components);
+@import "./design/markets.css" layer(components);
+@import "./design/market.css" layer(components);
+@import "./design/how.css" layer(components);
+@import "./design/developers.css" layer(components);
 @import "./seer.css" layer(components);
 
 @import "react-datepicker/dist/react-datepicker.css" layer(components);

@@ -1,0 +1,117 @@
+/* Verbatim from the Rebrand Part II winner, InfoFi (info-fin.netlify.app, designs/infofi/app/market.css). Do not edit by hand:
+   change the look in seer.css, so this stays diffable against the source.
+   One change: .mk-grid, .mk-bar, .mk-menu and .mk-empty are scoped to .mk-main, because the app bundles
+   every page's CSS and markets.css uses the same names for the list page. */
+/* Market route (SPEC-v4 §B.6). Layout only; the trade panel, chart and timeline are styled in infofi.css. */
+.mk-main { max-width: 1200px; }
+.mk-main .mk-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-4); }
+.mk-back { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-2); text-decoration: none; font-size: var(--fs-ui); }
+@media (hover: hover) { .mk-back:hover { color: var(--text); } }
+.mk-main .mk-bar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.mk-follow { flex: none; }
+
+.mk-main .mk-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-10, 40px); align-items: start; }
+.mk-col { min-width: 0; }
+.mk-side { position: sticky; top: calc(var(--if-top, 64px) + var(--space-4)); min-width: 0; }
+.mk-trade-host { min-width: 0; }
+
+#mk-answer .if-card-q { font-size: var(--fs-2xl, 28px); display: block; -webkit-line-clamp: unset; overflow: visible; text-wrap: balance; }
+.mk-runs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: var(--space-3); font-size: var(--fs-sm); color: var(--text-2); }
+.mk-runs .ef-icon { color: var(--text-2); }
+.mk-runs a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); text-decoration: none; }
+@media (hover: hover) { .mk-runs a:hover { text-decoration: underline; } }
+
+.mk-sec { margin-top: var(--space-12); }
+.mk-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-4); }
+.mk-sec-note { max-width: 56ch; font-size: var(--fs-xs); color: var(--text-2); }
+.mk-sec-note a { color: var(--link); text-decoration: none; }
+@media (hover: hover) { .mk-sec-note a:hover { text-decoration: underline; } }
+.mk-chart { min-height: 240px; }
+
+/* No series: the frame, today's prices as dots at the right edge */
+.mk-nochart { position: relative; height: 260px; padding-bottom: 0; border-radius: var(--radius-card); background: var(--surface-2); overflow: hidden; }
+.mk-nochart-plot { position: absolute; inset: 20px 24px 52px 24px; border-bottom: 1px solid var(--chart-axis); background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--chart-grid) calc(25% - 1px) 25%); }
+.mk-nochart-plot { left: 56px; right: 220px; }
+.mk-nochart-tick { position: absolute; right: calc(100% + 8px); bottom: var(--y); transform: translateY(50%); font: 400 var(--fs-xs)/1 var(--font-mono); color: var(--chart-axis); }
+.mk-nochart-pt { position: absolute; right: -4px; bottom: var(--y); width: 8px; height: 8px; margin-bottom: -4px; border-radius: 50%; background: var(--c); }
+.mk-nochart-label { position: absolute; left: calc(100% + 12px); bottom: var(--y); transform: translateY(50%); font: 500 var(--fs-xs)/1 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.mk-nochart--flat { height: auto; padding: 32px 24px 48px; }
+.mk-nochart-now { margin: 0; }
+.mk-nochart-vals { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.mk-nochart-vals { font-size: var(--fs-md); color: var(--text-2); }
+.mk-nochart-vals b { font: 500 var(--fs-xl) var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; }
+.mk-nochart-msg { position: absolute; left: 24px; right: 24px; bottom: 14px; display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text-2); }
+
+.mk-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.mk-tabs::-webkit-scrollbar { display: none; }
+.mk-tabs .t-tab { flex: none; }
+.mk-panel { position: relative; margin-top: var(--space-4); }
+.mk-panel:focus-visible { outline-offset: 4px; }
+.mk-panel-lead { margin-bottom: var(--space-3); font-size: var(--fs-sm); color: var(--text-2); }
+.mk-panel-note { margin-top: var(--space-3); font-size: var(--fs-xs); color: var(--text-2); }
+.mk-otable th[scope="row"] { font-weight: var(--fw-regular); }
+.mk-oname { display: inline-flex; align-items: center; gap: 8px; }
+.mk-otable tr.is-invalid th, .mk-otable tr.is-invalid td { color: var(--text-2); }
+.mk-oact-gap { display: inline-block; width: 72px; }
+.mk-otable .ef-hatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.mk-obar-cell { width: 34%; }
+.mk-obar { display: block; }
+.mk-oact { width: 1%; white-space: nowrap; text-align: right; }
+.mk-oact .ef-btn { vertical-align: middle; }
+.mk-main .mk-menu { position: absolute; z-index: 20; min-width: 240px; }
+.mk-main .mk-menu .ef-menu-item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; }
+.mk-main .mk-menu .if-concept { pointer-events: none; }
+
+.mk-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-4) var(--space-6); }
+.mk-kv dt { font-size: var(--fs-xs); color: var(--text-2); }
+.mk-kv dd { margin: 4px 0 0; font: 500 var(--fs-md)/1.3 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.mk-main .mk-empty { margin-top: var(--space-4); }
+.mk-main .mk-empty a { color: var(--link); }
+
+.mk-h3 { margin: var(--space-4) 0 var(--space-3); font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.mk-h3:first-child { margin-top: 0; }
+.mk-rels, .mk-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.mk-rel, .mk-pick a { display: grid; gap: 4px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-row, 6px); background: var(--surface-2); color: var(--text); text-decoration: none; transition: background-color var(--dur-state, 150ms) var(--ease-colour, ease-out); }
+@media (hover: hover) { .mk-rel:hover, .mk-pick a:hover { background: var(--surface-3); } }
+.mk-rel-k { font-size: var(--fs-xs); color: var(--text-2); }
+.mk-rel-q, .mk-pick-q { font-size: var(--fs-ui); overflow-wrap: anywhere; }
+.mk-rel-n, .mk-pick-n { font-size: var(--fs-sm); color: var(--text-2); }
+.mk-rel-n b, .mk-pick-n b { font: 500 var(--fs-sm) var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; }
+
+.mk-missing { max-width: 760px; }
+.mk-missing-h { margin-bottom: var(--space-4); }
+.mk-missing-id { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: var(--fs-sm); color: var(--text-2); }
+.mk-missing-id code { font: 400 var(--fs-sm) var(--font-mono); color: var(--text); overflow-wrap: anywhere; }
+.mk-missing-line { margin-top: var(--space-3); color: var(--text-2); }
+.mk-missing-line a { color: var(--link); }
+.mk-missing-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-6); }
+.mk-missing-sub { margin: var(--space-12) 0 var(--space-4); }
+.mk-missing .mk-pick { margin-top: var(--space-6); }
+.mk-missing-sub + .mk-pick { margin-top: 0; }
+
+.mk-foot { margin-top: var(--space-16); }
+.mk-tradebtn { display: none; }
+.mk-sheet { max-height: 88vh; overflow-y: auto; }
+
+@media (max-width: 1023px) {
+  .mk-main .mk-grid { grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-6); }
+}
+@media (max-width: 767px) {
+  .mk-main .mk-grid { grid-template-columns: minmax(0, 1fr); }
+  .mk-side { display: none; }
+  .mk-sec { margin-top: var(--space-8); }
+  #mk-answer .if-card-q { font-size: var(--fs-xl); }
+  .mk-main { padding-bottom: calc(var(--space-12) + 72px); }
+  .mk-tradebtn:not([hidden]) { display: inline-flex; position: fixed; z-index: 29; left: 16px; right: 16px; bottom: calc(56px + 12px + env(safe-area-inset-bottom)); height: 56px; justify-content: center; box-shadow: var(--elev-overlay); }
+  .mk-obar-cell { display: none; }
+  .mk-nochart { height: 240px; }
+  .mk-nochart-plot { left: 44px; right: 132px; bottom: 64px; }
+  .mk-nochart-label { max-width: 112px; }
+}
+.mk-pick-n > span + span, .mk-rel-n > span + span { margin-left: var(--space-3); }
+/* Zoomable price chart (market.js): ChartKit's buttons replace the range tabs and sit right of the readout */
+.mk-chart.ck-box .if-chart-ranges { display: none; }
+.mk-chart.ck-box .if-chart-head { padding-right: 104px; }
+.mk-tip-row { display: flex; align-items: center; gap: 6px; }
+.mk-tip-row i { width: 10px; height: 3px; border-radius: 2px; flex: none; }
+.mk-tip-row b { margin-left: auto; padding-left: var(--space-3); }

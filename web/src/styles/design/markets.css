@@ -1,0 +1,88 @@
+/* Verbatim from the Rebrand Part II winner, InfoFi (info-fin.netlify.app, designs/infofi/app/markets.css). Do not edit by hand:
+   change the look in seer.css, so this stays diffable against the source.
+   One change: .mk-grid, .mk-bar, .mk-menu and .mk-empty are scoped to .mk, because the app bundles
+   every page's CSS and market.css uses the same names for the market page. */
+/* Seer app explorer (SPEC-v4 §B.5). Loads after infofi.css. */
+.if-main.mk { max-width: calc(1200px + 2 * 40px); }
+.mk-head { display: grid; gap: var(--space-2); }
+.mk-h1 { font-size: var(--fs-3xl); font-weight: var(--fw-medium); letter-spacing: var(--track-heading); line-height: var(--lh-heading); }
+.mk-lede { color: var(--text-2); font-size: var(--fs-md); max-width: none; }
+/* Toolbar: search and one dropdown per facet in a row; a Filters sheet on phones */
+.mk-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-6); }
+.mk-search { flex: 1 1 320px; min-width: 0; }
+.mk-search-box { display: flex; align-items: center; gap: var(--space-2); height: 44px; padding: 0 16px; border-radius: var(--radius-pill); background: var(--surface); box-shadow: var(--elev-1); }
+.mk-search-box:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mk-search-ic { display: inline-flex; color: var(--text-2); }
+.mk-search-box input { flex: 1 1 auto; min-width: 0; height: 100%; border: 0; background: transparent; color: var(--text); font-size: var(--fs-ui); }
+.mk-search-box input:focus-visible { outline: none; }
+.mk-search-box input::placeholder { color: var(--text-2); opacity: 1; }
+.mk-search-box input::-webkit-search-cancel-button { display: none; }
+.mk-facets { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.mk-facet-w { position: relative; }
+.mk-facet, .mk-fbtn { height: 44px; gap: 6px; }
+.mk-facet.is-on { box-shadow: inset 0 0 0 1.5px var(--violet); }
+.mk-facet-n, .mk-fbtn-n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--violet); color: var(--on-violet); font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+.mk-facet-n[hidden], .mk-fbtn-n[hidden] { display: none; }
+.mk-facet[aria-expanded="true"] .ef-chev { transform: rotate(180deg); }
+.mk-facet .ef-chev { transition: transform var(--dur-state) var(--ease-move); }
+.mk .mk-menu { top: calc(100% + 6px); left: 0; min-width: 240px; max-height: min(420px, 70vh); overflow: auto; }
+.mk .mk-menu.is-right { left: auto; right: 0; }
+.mk-opt { height: 40px; }
+.mk-opt-l { flex: 1 1 auto; text-align: left; }
+.mk-check { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--text-3); color: transparent; flex: none; }
+.mk-opt[aria-checked="true"] .mk-check { background: var(--violet); box-shadow: none; color: var(--on-violet); }
+.mk-opt[data-zero] { color: var(--text-3); }
+.mk-toggle { height: 44px; }
+.mk-toggle .ef-icon, .mk-toggle svg { display: none; }
+.mk-toggle[aria-pressed="true"] svg { display: inline; }
+.mk-toggle[data-zero] { opacity: .55; }
+.mk-fcount { font-family: var(--font-mono); font-size: var(--fs-xs); opacity: .72; font-variant-numeric: tabular-nums; }
+.mk-fbtn { display: none; }
+.mk-fbtn-ic { display: inline-flex; }
+/* Sheet (phones) */
+.mk-sheet-body { display: grid; gap: var(--space-4); }
+.mk-fgroup { display: grid; gap: var(--space-2); min-width: 0; }
+.mk-flabel { font-size: var(--fs-xs); color: var(--text-2); }
+.mk-fchips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.mk-fchips .ef-chip { height: 36px; font-size: var(--fs-sm); }
+.mk-fchips .ef-chip[data-zero] { opacity: .55; }
+.mk-sheet-foot { position: sticky; bottom: calc(-1 * (var(--space-4) + env(safe-area-inset-bottom))); display: flex; gap: var(--space-2); justify-content: flex-end; margin-top: var(--space-6); padding: var(--space-3) 0 var(--space-4); background: var(--overlay-bg); }
+.mk-sheet-foot .ef-btn { min-height: 44px; }
+/* Result bar: count, active filters, sort and view */
+.mk .mk-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-4) 0 var(--space-4); }
+.mk-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
+.mk-count { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-3); font-size: var(--fs-ui); color: var(--text); max-width: none; }
+.mk-active { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.mk-active:empty { display: none; }
+.mk-achip { height: 32px; font-size: var(--fs-sm); }
+.mk-clear, .mk .mk-empty button { min-height: 44px; color: var(--link); font-size: var(--fs-ui); }
+.mk-controls { display: flex; align-items: center; gap: var(--space-3); }
+.mk-sort { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--text-2); }
+.mk-sort select { height: 36px; width: auto; padding-right: 32px; }
+.mk-board { margin-bottom: var(--space-4); font-size: var(--fs-ui); }
+.mk-board a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); text-decoration: none; }
+@media (hover: hover) { .mk-board a:hover { text-decoration: underline; } }
+.mk .mk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.mk-table th[scope="row"] { font-weight: var(--fw-regular); min-width: 240px; max-width: 360px; white-space: normal; }
+.mk-table th[scope="row"] a { color: var(--text); text-decoration: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.mk-table tbody th, .mk-table tbody td { height: 52px; }
+.mk-table .mk-cut { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.mk-table .mk-asked .if-asked { color: var(--text); font-size: inherit; }
+.mk-table .mk-asked .if-ident { width: 16px; height: 16px; }
+@media (max-width: 767px) { .mk-table th[scope="row"] { min-width: 168px; max-width: 200px; } }
+@media (hover: hover) { .mk-table th[scope="row"] a:hover { text-decoration: underline; } }
+.mk .mk-empty { padding: var(--space-8); border-radius: var(--radius-card); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-ui); }
+.mk .mk-empty-t { color: var(--text); font-size: var(--fs-lg); font-weight: var(--fw-medium); margin-bottom: var(--space-2); }
+.mk .mk-empty a { color: var(--link); text-decoration: none; }
+@media (max-width: 1100px) { .mk .mk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 767px) {
+  .mk-h1 { font-size: var(--fs-2xl); }
+  .mk-lede { font-size: var(--fs-ui); }
+  .mk-tools { flex-wrap: nowrap; }
+  .mk-search { flex: 1 1 auto; }
+  .mk-facets { display: none; }
+  .mk-fbtn { display: inline-flex; flex: none; padding: 0 14px; }
+  .mk .mk-grid { grid-template-columns: 1fr; gap: var(--space-3); }
+}
+/* Chart view (SPEC-v5 §C.1, §F local chart contract) */
+.mk-sort[hidden] { display: none; }

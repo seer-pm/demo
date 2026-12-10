@@ -4,8 +4,8 @@ import Button from "@/components/Form/Button";
 import DropdownWrapper from "@/components/Form/DropdownWrapper";
 import Input from "@/components/Form/Input";
 import { Link } from "@/components/Link";
+import { MarketCard } from "@/components/Market/MarketCard";
 import MarketsPagination from "@/components/Market/MarketsPagination";
-import { PreviewCard } from "@/components/Market/PreviewCard";
 import { useCollectionMarkets } from "@/hooks/collections/useCollectionMarkets";
 import { useCreateCollection } from "@/hooks/collections/useCreateCollection";
 import { useDeleteCollection } from "@/hooks/collections/useDeleteCollection";
@@ -273,9 +273,9 @@ function CollectionsPage() {
 
       {!isLoading && data.markets.length === 0 && <Alert type="warning">No markets in this collection.</Alert>}
 
-      <div className="mb-8 grid grid-cols-1 min-[700px]:grid-cols-2 min-[1000px]:grid-cols-3 min-[1350px]:grid-cols-4 gap-5">
+      <div className="mk-grid mb-8">
         {data.markets.map((market) => (
-          <PreviewCard key={market.id} market={market} />
+          <MarketCard key={market.id} market={market} />
         ))}
       </div>
       <MarketsPagination pageCount={pageCount} handlePageClick={handlePageClick} page={page} />

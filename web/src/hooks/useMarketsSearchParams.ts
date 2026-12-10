@@ -179,6 +179,25 @@ function useMarketsSearchParams() {
     });
   };
 
+  /** One navigation: each setter rebuilds the query from the current URL, so calling several in a row keeps only the last */
+  const clearFilters = () => {
+    setSearchParams((params) => {
+      for (const key of [
+        "marketStatus",
+        "verificationStatus",
+        "chains",
+        "conditionalMarkets",
+        "rewardsMarkets",
+        "type",
+        "minLiquidity",
+      ]) {
+        params.delete(key);
+      }
+      params.set("page", "1");
+      return params;
+    });
+  };
+
   return {
     marketName,
     marketStatusList,
@@ -207,6 +226,7 @@ function useMarketsSearchParams() {
     toggleShowFutarchyMarkets,
     setOrderDirection,
     setMinLiquidity,
+    clearFilters,
 
     hasFilters:
       verificationStatusList?.length ||

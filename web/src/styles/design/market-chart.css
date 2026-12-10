@@ -1,0 +1,61 @@
+/* Verbatim from the Rebrand Part II winner, InfoFi (info-fin.netlify.app, designs/infofi/app/market-chart.css). Do not edit by hand:
+   change the look in seer.css, so this stays diffable against the source. */
+/* Every market on one chart (market-chart.js): markets.html?view=chart and the app home */
+.mk-dv { --s-open: var(--chart-1); --s-waiting: var(--warn); --s-pending: var(--info); --s-dispute: var(--neg); --s-closed: var(--text-2);
+  margin: 0; padding: 20px 20px var(--space-4); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--elev-1); }
+.dv-head { display: grid; gap: 4px; }
+.dv-title { font-size: var(--fs-md); font-weight: var(--fw-medium); color: var(--text); max-width: none; }
+.dv-sum { font-size: var(--fs-sm); color: var(--text-2); max-width: none; }
+.dv-legend { display: flex; flex-wrap: wrap; gap: 6px var(--space-4); margin: var(--space-4) 0 var(--space-2); padding: 0; list-style: none; font-size: var(--fs-xs); color: var(--text-2); }
+.dv-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.dv-legend b { color: var(--text); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
+.dv-legend svg { flex: none; overflow: visible; }
+.dv-key { fill: none; stroke: var(--text-2); stroke-width: 1.5; }
+.dv-plot { position: relative; }
+.dv-svg { display: block; overflow: visible; font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+.dv-grid { stroke: var(--border); stroke-width: 1; opacity: .6; }
+.dv-grid.is-major { opacity: 1; }
+.dv-axis { font-size: 12px; fill: var(--text-2); }
+.dv-axis-label { font-size: 12px; fill: var(--text-2); font-weight: var(--fw-medium); }
+.dv-lane { fill: var(--surface-2); }
+.dv-now { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 4 4; }
+.dv-now-l { font-size: 12px; fill: var(--text); font-weight: var(--fw-medium); }
+.dv-label { font-size: 12px; fill: var(--text); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.dv-pt { cursor: pointer; outline: none; }
+.dv-ring { fill: var(--surface); }
+.dv-focus { fill: none; stroke: transparent; stroke-width: 2; }
+.dv-pt:focus-visible .dv-focus { stroke: var(--violet); }
+@media (hover: hover) { .dv-pt:hover .dv-focus { stroke: var(--text-3); } }
+.dv-dot { stroke-width: 0; fill-opacity: .9; }
+.dv-dot.s-open { fill: var(--s-open); }
+.dv-dot.s-notopen { fill: color-mix(in srgb, var(--chart-1) 28%, var(--surface)); stroke: var(--chart-1); stroke-width: 1.5; }
+.dv-dot.s-waiting { fill: var(--s-waiting); }
+.dv-dot.s-pending { fill: var(--s-pending); }
+.dv-dot.s-dispute { fill: var(--s-dispute); }
+.dv-dot.s-closed, .dv-dot.is-hollow { fill: var(--surface); stroke: var(--s-closed); stroke-width: 2; }
+.dv-tip { position: absolute; z-index: 5; width: 300px; max-width: 100%; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--surface-2); color: var(--text); box-shadow: var(--elev-1), 0 8px 24px oklch(0 0 0 / .18); font-size: var(--fs-sm); pointer-events: none; }
+.dv-tip[hidden] { display: none; }
+.dv-tip-q { font-weight: var(--fw-medium); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: none; }
+.dv-tip-lead { margin-top: 4px; color: var(--text-2); max-width: none; }
+.dv-tip-lead b { color: var(--text); font-weight: var(--fw-medium); }
+.dv-tip-dl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px var(--space-3); margin: var(--space-3) 0; }
+.dv-tip-dl dt { font-size: var(--fs-xs); color: var(--text-2); }
+.dv-tip-dl dd { margin: 0; font-variant-numeric: tabular-nums; }
+.dv-tip-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); color: var(--text-2); font-size: var(--fs-xs); max-width: none; }
+.dv-sheet .dv-tip-foot .ef-btn { min-height: 44px; }
+.dv-sheet-body { font-size: var(--fs-ui); }
+.dv-source { margin-top: var(--space-3); font-size: var(--fs-xs); color: var(--text-2); max-width: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .dv.is-enter .dv-mark { transform-box: fill-box; transform-origin: center; animation: dv-pop 300ms var(--ease-move, cubic-bezier(.2,.8,.2,1)) both; animation-delay: calc(var(--i) * 12ms); }
+}
+@keyframes dv-pop { from { transform: scale(0); } to { transform: scale(1); } }
+@media (max-width: 767px) {
+  .mk-dv { padding: var(--space-4) var(--space-3) var(--space-3); margin: 0 -4px; }
+  .dv-title { font-size: var(--fs-ui); }
+}
+.dv-sum-tap { display: none; }
+@media (max-width: 767px) { .dv-sum-hover { display: none; } .dv-sum-tap { display: inline; } }
+.dv-legend--apps { margin-top: 0; }
+.dv-tip-app { display: inline-flex; align-items: center; gap: 6px; }
+.dv-tip-app .if-picon { flex: none; color: var(--accent-fg); }
+.dv-head[hidden] + .dv-legend { margin-top: 0; }

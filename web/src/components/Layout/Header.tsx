@@ -1,4 +1,5 @@
 import { AddressOrName } from "@/components/ConnectWallet/AccountDisplay";
+import { useMenu } from "@/hooks/useMenu";
 import { useModal } from "@/hooks/useModal";
 import { useTheme } from "@/hooks/useTheme";
 import { filterChain } from "@/lib/chains";
@@ -14,7 +15,7 @@ import {
 } from "@seer-pm/sdk";
 import { AppIcon, EfIcon, SEER_APPS, SeerLockup, Sheet } from "@seer-pm/ui-kit";
 import { useWeb3Modal } from "@web3modal/wagmi/react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { gnosis } from "viem/chains";
 import { usePageContext } from "vike-react/usePageContext";
 import { useAccount } from "wagmi";
@@ -22,7 +23,7 @@ import DepositGuide from "../DepositGuide";
 import { UseSmartAccountToggle } from "./UseSmartAccountToggle";
 
 const NAV = [
-  { href: "/", label: "Markets" },
+  { href: "/markets", label: "Markets" },
   { href: "/leaderboard", label: "Leaderboard" },
   { href: "/create-market", label: "Create market" },
 ];
@@ -45,30 +46,6 @@ function useWalletBalance() {
   const token = useGnosisDefaultSecondary ? (profile.secondary ?? profile.primary) : profile.primary;
   const { data: balance = BigInt(0), isFetching } = useTokenBalance(address, token.address, chainId as SupportedChain);
   return { balance, isFetching, symbol: token.symbol, chainId };
-}
-
-/** A menu that closes on a click outside it, on Escape and when the page changes */
-function useMenu() {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const { urlParsed } = usePageContext();
-  useEffect(() => setOpen(false), [urlParsed.pathname]);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-  return { open, setOpen, ref };
 }
 
 function MenuButton({
@@ -249,8 +226,7 @@ export default function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const { Modal, openModal, closeModal } = useModal("deposit-modal", true);
   const path = urlParsed.pathname;
-  const isCurrent = (href: string) =>
-    href === "/" ? path === "/" || path.startsWith("/markets") : path.startsWith(href);
+  const isCurrent = (href: string) => path.startsWith(href);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);

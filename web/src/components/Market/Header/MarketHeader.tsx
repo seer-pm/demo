@@ -291,7 +291,7 @@ export function MarketHeader({ market, images, type = "default", outcomesCount =
                 <img alt="network-icon" className="w-5 h-5 rounded-full" src={NETWORK_ICON_MAPPING[market.chainId]} />
               </a>
             </div>
-            {market.id !== "0x000" && <MarketFavorite market={market} colorClassName={colors?.text} />}
+            {market.id !== "0x000" && <MarketFavorite market={market} />}
           </div>
         </div>
         <div>{market.index && `#${market.index}`}</div>
