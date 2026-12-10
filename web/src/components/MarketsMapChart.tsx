@@ -194,7 +194,12 @@ function usePhone() {
   return phone;
 }
 
-function layoutOf(markets: MarketsMapPoint[], width: number, phone: boolean) {
+/** Money in pools: what they hold now among the markets still trading, the most they ever held across all of them */
+function poolsOf(m: MarketsMapPoint, activeOnly: boolean) {
+  return activeOnly ? m.liquidityUSD : m.maxLiquidityUSD;
+}
+
+function layoutOf(markets: MarketsMapPoint[], width: number, phone: boolean, activeOnly: boolean) {
   const now = Date.now();
   const W = Math.max(300, width);
   const ML = phone ? 44 : 64;
@@ -219,7 +224,7 @@ function layoutOf(markets: MarketsMapPoint[], width: number, phone: boolean) {
   const ends = markets.map(whenOf).filter((t): t is number => t !== null);
   const A = qStart(Math.min(...created, ...ends, now));
   const B = qNext(Math.max(...ends, now));
-  const DEC = Math.max(5, Math.ceil(Math.log10(Math.max(10, ...markets.map((m) => m.liquidityUSD || 0)))));
+  const DEC = Math.max(5, Math.ceil(Math.log10(Math.max(10, ...markets.map((m) => poolsOf(m, activeOnly) || 0)))));
   const VMAX = Math.sqrt(Math.max(1, ...markets.map((m) => m.volumeUSD || 0)));
   const px = (t: number) => ML + ((t - A) / (B - A)) * (XR - ML);
   const py = (v: number) => bot - (Math.log10(v) / DEC) * PH;
@@ -241,13 +246,14 @@ function layoutOf(markets: MarketsMapPoint[], width: number, phone: boolean) {
 
   const pts: Pt[] = markets.map((m) => {
     const t = whenOf(m);
-    const lane = !(m.liquidityUSD >= 1);
+    const pools = poolsOf(m, activeOnly);
+    const lane = !(pools >= 1);
     return {
       m,
       t: t ?? 0,
       dated: t !== null,
       x: t !== null ? px(t) : colX,
-      y: lane ? laneY : py(m.liquidityUSD),
+      y: lane ? laneY : py(pools),
       r: (10 + (18 * Math.sqrt(Math.max(0, m.volumeUSD || 0))) / VMAX) / 2,
       lane,
       i: 0,
@@ -338,6 +344,10 @@ function TipBody({ p, link }: { p: Pt; link: boolean }) {
           <dd>{money(m.liquidityUSD)}</dd>
         </div>
         <div>
+          <dt>Most in pools</dt>
+          <dd>{money(m.maxLiquidityUSD)}</dd>
+        </div>
+        <div>
           <dt>Traded</dt>
           <dd>{money(m.volumeUSD)}</dd>
         </div>
@@ -382,6 +392,11 @@ export function MarketsMapChart({ markets, minMaxLiquidity }: { markets: Markets
   const [at, setAt] = useState(0);
   const [tip, setTip] = useState<number | null>(null);
   const [sheet, setSheet] = useState<{ open: boolean; i: number }>({ open: false, i: 0 });
+  const [activeOnly, setActiveOnly] = useState(false);
+  const shown = useMemo(
+    () => (activeOnly ? markets.filter((m) => m.status !== MarketStatus.CLOSED) : markets),
+    [markets, activeOnly],
+  );
 
   useEffect(() => {
     const el = hostRef.current;
@@ -406,8 +421,8 @@ export function MarketsMapChart({ markets, minMaxLiquidity }: { markets: Markets
   }, [entered]);
 
   const layout = useMemo(
-    () => (width && markets.length ? layoutOf(markets, width, phone) : null),
-    [markets, width, phone],
+    () => (width && shown.length ? layoutOf(shown, width, phone, activeOnly) : null),
+    [shown, width, phone, activeOnly],
   );
   const tipPt = layout && tip !== null ? layout.order[tip] : null;
 
@@ -424,12 +439,12 @@ export function MarketsMapChart({ markets, minMaxLiquidity }: { markets: Markets
   const counts = useMemo(() => {
     const status: Partial<Record<MarketStatus, number>> = {};
     const apps: Partial<Record<MarketsMapApp, number>> = {};
-    for (const m of markets) {
+    for (const m of shown) {
       status[m.status] = (status[m.status] ?? 0) + 1;
       apps[m.app] = (apps[m.app] ?? 0) + 1;
     }
     return { status, apps };
-  }, [markets]);
+  }, [shown]);
 
   const onKeyDown = (e: KeyboardEvent<SVGGElement>) => {
     if (!layout) return;
@@ -448,7 +463,7 @@ export function MarketsMapChart({ markets, minMaxLiquidity }: { markets: Markets
 
   const mark = (p: Pt) => {
     const m = p.m;
-    const aria = `${APP_NAME[m.app]}. ${m.name}. ${STATUS_BADGE[m.status].label}. In pools ${money(m.liquidityUSD)}, traded ${money(m.volumeUSD)}. ${p.dated ? `Answers open ${day(p.t)}` : "No close date"}.`;
+    const aria = `${APP_NAME[m.app]}. ${m.name}. ${STATUS_BADGE[m.status].label}. In pools ${money(m.liquidityUSD)}, at most ${money(m.maxLiquidityUSD)}, traded ${money(m.volumeUSD)}. ${p.dated ? `Answers open ${day(p.t)}` : "No close date"}.`;
     return (
       <a
         key={`${m.chainId}-${m.id}`}
@@ -490,6 +505,21 @@ export function MarketsMapChart({ markets, minMaxLiquidity }: { markets: Markets
   return (
     <div className={clsx("home-chart", !entered && "is-pre")}>
       <figure ref={figRef} className={clsx("dv mk-dv", entered && "is-enter")} aria-label="Every market on one chart">
+        <div className="dv-filter">
+          <label className="ef-switch">
+            <input
+              type="checkbox"
+              checked={activeOnly}
+              onChange={(e) => {
+                setActiveOnly(e.target.checked);
+                setTip(null);
+                setAt(0);
+              }}
+            />
+            <span className="ef-switch-track" aria-hidden="true" />
+            <span className="ef-switch-label">Active markets only</span>
+          </label>
+        </div>
         <ul className="dv-legend">
           {ORDER.filter((s) => counts.status[s]).map((s) => (
             <li key={s}>
@@ -617,9 +647,10 @@ export function MarketsMapChart({ markets, minMaxLiquidity }: { markets: Markets
           </div>
         </div>
         <p className="dv-source">
-          Markets whose pools ever held ${minMaxLiquidity} or more. Placed at the date answers open; without one, in the
-          No date column. Height: money in the pools now; under $1, the bottom lane. Size: total traded. Shape: the app.
-          Hollow points are resolved.{" "}
+          {activeOnly ? "Unresolved markets" : "Markets"} whose pools ever held ${minMaxLiquidity} or more. Placed at
+          the date answers open; without one, in the No date column. Height:{" "}
+          {activeOnly ? "money in the pools now; under $1, the bottom lane" : "the most money its pools ever held"}.
+          Size: total traded. Shape: the app. Hollow points are resolved.{" "}
           <span className="dv-sum-hover">Arrow keys move between points; Enter opens the market.</span>
           <span className="dv-sum-tap">Tap a point to read it.</span>
         </p>

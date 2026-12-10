@@ -14,6 +14,8 @@ export type MarketsMapPoint = {
   /** The payout is reported */
   resolved: boolean;
   liquidityUSD: number;
+  /** The most its pools ever held, in USD */
+  maxLiquidityUSD: number;
   volumeUSD: number;
   /** When answers open, in seconds; 0 when the market has no date */
   opensAt: number;
