@@ -3,14 +3,17 @@
      @import "@seer-pm/ui-kit/standalone.css";   (apps on the kit's AppShell / AppHeader)
      @import "./your-product.css" layer(components);
    The look is the Rebrand Part II winner (InfoFi), loaded verbatim from ./ef/ in the winner's own
-   order, all in one layer (`components`), so the winner's specificity decides between its rules as
-   it does on its pages, and an app's product CSS added to the same layer afterwards comes last.
-   Tailwind utilities still win over all of it where an app sets them. theme.css maps the tokens to
-   utilities (bg-surface, text-fg-2…). @source lets Tailwind find the classes the kit's components use. */
+   order. Its reset (ef/base.css and base.css) sits in the `base` layer, beside Tailwind's preflight:
+   element rules such as `p { max-width }`, `h1 { font-size }` and `a { color }` then give way to an
+   app's own `@layer base` rules and to any component. The rest is one layer (`components`), so the
+   winner's specificity decides between its rules as it does on its pages, and an app's product CSS
+   added to the same layer afterwards comes last. Tailwind utilities still win over all of it.
+   theme.css maps the tokens to utilities (bg-surface, text-fg-2…). @source lets Tailwind find the
+   classes the kit's components use. */
 @import "./ef/tokens.css";
 @import "./theme.css";
-@import "./ef/base.css" layer(components);
-@import "./base.css" layer(components);
+@import "./ef/base.css" layer(base);
+@import "./base.css" layer(base);
 @import "./ef/core.css" layer(components);
 @import "./ef/infofi.css" layer(components);
 @import "./ef/chartkit.css" layer(components);
