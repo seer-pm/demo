@@ -55,3 +55,7 @@
 .pg > * + * { margin-top: var(--space-6); }
 .pg > .pg-head + * { margin-top: 0; }
 @media (max-width: 767px) { .pg-h1 { font-size: var(--fs-2xl); } .pg-lede { font-size: var(--fs-ui); } }
+/* Kit tabs without the design's sliding pill (it needs measuring script): the selected tab carries the pill itself */
+.pg-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.pg-tabs .t-tab { flex: none; }
+.pg-tabs .t-tab[aria-selected="true"] { background: var(--tabs-pill-bg); }

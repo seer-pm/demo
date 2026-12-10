@@ -75,7 +75,7 @@
   min-height: var(--control-h);
   padding: 0 var(--space-4);
   border: 1px solid transparent;
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
   color: var(--text);
   font-size: var(--fs-ui);
@@ -92,6 +92,9 @@
 .btn-secondary,
 .btn-accent { background: var(--btn-2-bg); color: var(--btn-2-fg); }
 .btn-ghost { background: transparent; color: var(--text-2); }
+/* Unmigrated screens draw toggle chips as btn-ghost plus a border utility; they read as the kit's
+   ef-chip instead. Utilities outrank this layer, so only !important clears that border. */
+.btn-ghost.border { border-color: transparent !important; background: var(--surface-2); color: var(--text); }
 @media (hover: hover) {
   .btn:hover { background: var(--surface-raised); }
   .btn-primary:hover { background: var(--violet-hover); }
