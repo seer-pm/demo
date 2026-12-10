@@ -1,11 +1,11 @@
-import { Dropdown } from "@/components/Dropdown";
+import { PillTabs } from "@/components/PillTabs";
 import { useMarketTradeDraft, useTradeOrderType } from "@/hooks/useTradeFormDraft";
+import { SUPPORTED_CHAINS } from "@/lib/chains";
 import { getLiquidityUrlByMarket, isFillToEstimateEnabled } from "@seer-pm/sdk";
 import { Market } from "@seer-pm/sdk";
 import type { Token } from "@seer-pm/sdk";
 import { useState } from "react";
 import { Alert } from "../../Alert";
-import { OutcomeImage } from "../OutcomeImage";
 import { SwapTokensFillToEstimate } from "./SwapTokensFillToEstimate";
 import { SwapTokensLimitUpto } from "./SwapTokensLimitUpTo";
 import { SwapTokensMarket } from "./SwapTokensMarket";
@@ -49,6 +49,7 @@ export function SwapTokens({
   const outcomeText = market.outcomes[outcomeIndex];
   const isInvalidOutcome = market.type === "Generic" && outcomeIndex === market.wrappedTokens.length - 1;
   const showFillToEstimate = isFillToEstimateEnabled(market);
+  const chain = SUPPORTED_CHAINS?.[market.chainId];
 
   const orderTypeOptions = [
     { text: "Market", value: "market" as const },
@@ -57,12 +58,26 @@ export function SwapTokens({
   ];
 
   return (
-    <div className="space-y-5 bg-base-100 p-[24px] shadow-md">
-      <div className="flex items-center space-x-[12px]">
-        <div className="flex-shrink-0">
-          <OutcomeImage image={outcomeImage} isInvalidOutcome={isInvalidOutcome} title={outcomeText} />
-        </div>
-        <div className="text-[16px]">{outcomeText}</div>
+    <section className="if-trade mk-trade" aria-labelledby="mk-trade-h">
+      <div className="if-trade-head">
+        <h2 className="if-trade-title" id="mk-trade-h">
+          Trade
+        </h2>
+        {chain && (
+          <span className="if-trade-coll">
+            <span className="if-chain" data-chain={market.chainId}>
+              {chain.name}
+            </span>
+          </span>
+        )}
+      </div>
+      <div className="mk-tout">
+        {isInvalidOutcome ? (
+          <span className="ef-hatch" aria-hidden="true" />
+        ) : (
+          outcomeImage && <img src={outcomeImage} alt="" className="mk-oimg" />
+        )}
+        <span className="mk-tout-name">{outcomeText}</span>
       </div>
       {hasEnoughLiquidity === false && (
         <Alert type="warning">
@@ -71,7 +86,7 @@ export function SwapTokens({
             href={getLiquidityUrlByMarket(market, outcomeIndex)}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-purple-primary"
+            className="mk-link"
           >
             provide liquidity.
           </a>
@@ -81,14 +96,14 @@ export function SwapTokens({
         <div className="space-y-5">
           {/* Futarchy markets only support Market orders */}
           {market.type === "Generic" && (
-            <div className="flex items-center justify-between">
-              <Dropdown
-                options={orderTypeOptions}
-                value={orderType}
-                onClick={(value) => setDraft({ orderType: value })}
-                defaultLabel="Order Type"
-              />
-            </div>
+            <PillTabs
+              kind="radios"
+              label="Order type"
+              className="if-trade-side mk-tside"
+              value={orderType}
+              onChange={(value) => setDraft({ orderType: value })}
+              options={orderTypeOptions.map((o) => ({ value: o.value, label: o.text }))}
+            />
           )}
           {orderType === "market" && (
             <SwapTokensMarket
@@ -128,6 +143,6 @@ export function SwapTokens({
         </div>
       )}
       {isShowMaxSlippage && <SwapTokensMaxSlippage onReturn={() => setShowMaxSlippage(false)} />}
-    </div>
+    </section>
   );
 }

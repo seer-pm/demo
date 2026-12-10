@@ -48,6 +48,38 @@
 .mk-pchart-key b { font-family: var(--font-mono); font-weight: var(--fw-medium); color: var(--text); }
 .mk-pchart-kname { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 .mk-pchart-arrows { display: flex; flex: none; }
+/* Trade panel: Seer's own structure (order type, You pay / You will get with the flip, the quote, the
+   parameters) in the design's card (.if-trade). The boxes are the design's quote surface; the one being
+   typed in drops its fill for the input's border */
+.mk-trade { gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
+.mk-tout { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.mk-tout-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-tout .ef-hatch { width: 16px; height: 16px; border-radius: 4px; flex: none; }
+.mk-tside .t-tab { padding-inline: 8px; }
+.mk-tbox { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--surface-2); box-shadow: inset 0 0 0 1px transparent; transition: background-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out); }
+.mk-tbox.is-clickable { cursor: text; }
+.mk-tbox.is-focus { background: var(--surface); box-shadow: inset 0 0 0 1px var(--input-border); }
+@media (hover: hover) { .mk-tbox.is-clickable:not(.is-focus):hover { background: var(--surface-3); } }
+.mk-tlabel { font-size: var(--fs-sm); color: var(--text-2); }
+/* The form's Input adds the utilities bg-base-100 and focus:outline-purple-primary, which outrank this layer */
+.mk-tbox .mk-tamount { width: 100%; min-width: 50px; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent !important; outline: none !important; font: var(--fw-medium) var(--fs-xl, 24px)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); appearance: textfield; }
+.mk-tamount::-webkit-outer-spin-button, .mk-tamount::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.mk-tamount::placeholder { color: var(--text-3); }
+.mk-tbal { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-2); }
+.mk-tmax { height: 28px; font-size: var(--fs-xs); }
+.mk-tflip-row { position: relative; height: 4px; }
+.mk-tflip { position: absolute; z-index: 1; top: 50%; left: 50%; translate: -50% -50%; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); color: var(--text); box-shadow: 0 0 0 4px var(--surface); cursor: pointer; }
+@media (hover: hover) { .mk-tflip:hover { background: var(--surface-3); } }
+.mk-tflip svg { width: 16px; height: 16px; }
+.mk-ttoken { display: inline-flex; align-items: center; gap: 6px; max-width: 180px; height: 36px; padding: 0 12px 0 6px; border-radius: 999px; background: var(--surface); box-shadow: var(--elev-1); color: var(--text); }
+.mk-ttoken-sym { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.mk-tquote { display: grid; gap: 6px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--surface-2); font-size: var(--fs-sm); }
+.mk-trow { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); color: var(--text-2); }
+.mk-trow > :last-child { font-family: var(--font-mono); color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+.mk-tparams { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); color: var(--text-2); }
+.mk-tparams-link { display: inline-flex; align-items: center; gap: 6px; color: var(--link); cursor: pointer; }
+@media (hover: hover) { .mk-tparams-link:hover { text-decoration: underline; } }
+.mk-trade .btn { width: 100%; height: 48px; min-height: 48px; border-radius: var(--radius-row); }
 /* Outcomes table: names wrap (some are whole sentences), each with its image, rank and the user's balance.
    The outcome the trade panel holds is marked by a violet edge and a pressed Trade */
 .mk-otable th[scope="row"] { white-space: normal; min-width: 200px; padding-block: 6px; }
