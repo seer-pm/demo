@@ -23,3 +23,16 @@
 /* #root is a flex column, where the footer's auto side margins (.sa-foot) size it to its content; the full
    width keeps it, and the apps grid in it, inside a phone screen */
 #root > .sa-foot { width: 100%; }
+
+/* Market page. The answer rows carry no branch curve, so they start at the card's edge */
+.mk-answer .if-row, .mk-answer .if-means { padding-left: 0; }
+.mk-answer .if-card-q { font-size: var(--fs-2xl, 28px); display: block; -webkit-line-clamp: unset; overflow: visible; text-wrap: balance; }
+.mk-answer .if-quiet { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); font-size: var(--fs-sm); color: var(--text-2); }
+.mk-answer .if-drawer-row { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.mk-alerts { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
+.mk-alerts:empty { display: none; }
+.mk-side { display: grid; gap: var(--space-4); }
+.mk-link { color: var(--link); font-weight: var(--fw-medium); }
+.mk-trade-fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 99; min-height: 48px; padding-inline: 24px; box-shadow: var(--elev-2, var(--elev-1)); }
+/* The trade column drops under the content below 1200px, where the drawer holds the trade panel */
+@media (max-width: 1199px) { .mk-main .mk-grid { grid-template-columns: minmax(0, 1fr); } .mk-side { position: static; } }

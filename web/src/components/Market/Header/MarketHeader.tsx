@@ -55,7 +55,7 @@ interface MarketHeaderProps {
   outcomesCount?: number;
 }
 
-function MarketPnL({
+export function MarketPnL({
   account,
   chainId,
   marketId,
