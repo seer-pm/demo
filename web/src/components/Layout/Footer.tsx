@@ -16,5 +16,5 @@ const COLUMNS = [
 ];
 
 export default function Footer() {
-  return <AppFooter appId="seer" columns={COLUMNS} />;
+  return <AppFooter appId="seer" columns={COLUMNS} credit={null} />;
 }
