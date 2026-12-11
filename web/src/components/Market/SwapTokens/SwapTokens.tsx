@@ -1,4 +1,3 @@
-import { PillTabs } from "@/components/PillTabs";
 import { useMarketTradeDraft, useTradeOrderType } from "@/hooks/useTradeFormDraft";
 import { getLiquidityUrlByMarket, isFillToEstimateEnabled } from "@seer-pm/sdk";
 import { Market } from "@seer-pm/sdk";
@@ -45,7 +44,6 @@ export function SwapTokens({
   const { setDraft } = useMarketTradeDraft(market);
   const [isShowMaxSlippage, setShowMaxSlippage] = useState(false);
 
-  const outcomeText = market.outcomes[outcomeIndex];
   const isInvalidOutcome = market.type === "Generic" && outcomeIndex === market.wrappedTokens.length - 1;
   const showFillToEstimate = isFillToEstimateEnabled(market);
 
@@ -61,14 +59,21 @@ export function SwapTokens({
         <h2 className="if-trade-title" id="mk-trade-h">
           Trade
         </h2>
-      </div>
-      <div className="mk-tout">
-        {isInvalidOutcome ? (
-          <span className="ef-hatch" aria-hidden="true" />
-        ) : (
-          outcomeImage && <img src={outcomeImage} alt="" className="mk-oimg" />
+        {/* Futarchy markets only support Market orders. A select fits however many order types a market offers */}
+        {market.type === "Generic" && !isShowMaxSlippage && (
+          <select
+            className="ef-input mk-otype"
+            aria-label="Order type"
+            value={orderType}
+            onChange={(e) => setDraft({ orderType: e.target.value as typeof orderType })}
+          >
+            {orderTypeOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.text}
+              </option>
+            ))}
+          </select>
         )}
-        <span className="mk-tout-name">{outcomeText}</span>
       </div>
       {hasEnoughLiquidity === false && (
         <Alert type="warning">
@@ -85,17 +90,6 @@ export function SwapTokens({
       )}
       {!isShowMaxSlippage && (
         <div className="space-y-5">
-          {/* Futarchy markets only support Market orders */}
-          {market.type === "Generic" && (
-            <PillTabs
-              kind="radios"
-              label="Order type"
-              className="if-trade-side mk-tside"
-              value={orderType}
-              onChange={(value) => setDraft({ orderType: value })}
-              options={orderTypeOptions.map((o) => ({ value: o.value, label: o.text }))}
-            />
-          )}
           {orderType === "market" && (
             <SwapTokensMarket
               market={market}
