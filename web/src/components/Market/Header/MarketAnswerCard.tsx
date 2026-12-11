@@ -5,7 +5,7 @@ import { formatUsd } from "@/lib/market-status";
 import { statusBadge } from "@/lib/market-status";
 import { paths } from "@/lib/paths";
 import { shortenAddress } from "@/lib/utils";
-import { useMarket, useTokenInfo } from "@seer-pm/react";
+import { useTokenInfo } from "@seer-pm/react";
 import { type Market, MarketTypes } from "@seer-pm/sdk";
 import { CHAINS, EfIcon } from "@seer-pm/ui-kit";
 import clsx from "clsx";
@@ -28,7 +28,6 @@ export function MarketAnswerCard({ market }: { market: Market }) {
   const badge = statusBadge(s.status, market.hasLiquidity);
   const { address } = useAccount();
   const isConditional = market.parentMarket.id !== zeroAddress;
-  const { data: parent } = useMarket(market.parentMarket.id, market.chainId);
   const { data: collateral } = useTokenInfo(market.collateralToken, market.chainId);
   const [open, setOpen] = useState(false);
   const drawerId = useId();
@@ -84,17 +83,6 @@ export function MarketAnswerCard({ market }: { market: Market }) {
       </div>
 
       <h1 className="if-card-q">{market.marketName}</h1>
-
-      {isConditional && parent && (
-        <p className="mk-runs mk-runs--text">
-          Only resolves if <a href={paths.market(parent)}>“{parent.marketName}”</a> resolves to{" "}
-          <a
-            href={`${paths.market(parent)}?outcome=${encodeURIComponent(parent.outcomes[Number(market.parentOutcome)])}`}
-          >
-            “{parent.outcomes[Number(market.parentOutcome)]}”
-          </a>
-        </p>
-      )}
 
       <dl className="if-key if-key--head">
         <div className="if-key-i" data-k="asked">
