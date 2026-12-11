@@ -43,6 +43,9 @@
 /* Below 768px the kit stacks the stages with the dot in its own column */
 @media (max-width: 767px) { .mk-life-desc, .mk-life-admin { grid-column: 2; } }
 .mk-life-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
+/* AskField: each suggestion is a link that fills its row */
+.if-suggest li { padding: 0; }
+.if-suggest li > a { display: flex; flex: 1; align-items: center; gap: var(--space-2); min-width: 0; min-height: 44px; padding: 0 var(--space-3); color: inherit; text-decoration: none; }
 .mk-answer .if-card-q { font-size: var(--fs-2xl, 28px); display: block; -webkit-line-clamp: unset; overflow: visible; text-wrap: balance; }
 .mk-answer .if-quiet { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); font-size: var(--fs-sm); color: var(--text-2); }
 .mk-answer .if-drawer-row { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
