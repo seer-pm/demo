@@ -1,4 +1,4 @@
-import { MarketStatus } from "@seer-pm/sdk";
+import { MarketStatus } from "@seer-pm/sdk/market-types";
 
 /** A status as the redesign names it: a short badge label and the sentence its tooltip explains it with */
 export const STATUS_BADGE: Record<
