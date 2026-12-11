@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 type Branch = { kind: string; y: number };
 type Geometry = { pad: number; xs: number; xa: number; W: number; H: number; rows: Branch[] };
@@ -12,14 +12,17 @@ const CLS: Record<string, string> = {
 
 /**
  * The design's split line: a trunk from the card's edge that forks into one curve per outcome row.
- * Rows are the `[data-branch]` children of `host` (lead, branch, more, invalid); the kit's .if-split
+ * Rows are the `[data-branch]` siblings of the svg (lead, branch, more, invalid); the kit's .if-split
  * styles each kind (solid, accent, dashed, dotted). It redraws whenever the rows change size.
+ * The svg renders from the first commit, so the effect can find the block through it: React attaches a
+ * parent's ref only after its children's layout effects have run.
  */
-export function AnswerSplit({ host, conditional }: { host: RefObject<HTMLDivElement | null>; conditional?: boolean }) {
+export function AnswerSplit({ conditional }: { conditional?: boolean }) {
   const [g, setG] = useState<Geometry | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
 
   useLayoutEffect(() => {
-    const block = host.current;
+    const block = svgRef.current?.parentElement;
     if (!block) return;
     const measure = () => {
       const card = block.closest(".if-card") ?? block;
@@ -44,13 +47,15 @@ export function AnswerSplit({ host, conditional }: { host: RefObject<HTMLDivElem
     ro.observe(block);
     for (const el of block.querySelectorAll("[data-branch]")) ro.observe(el);
     return () => ro.disconnect();
-  }, [host]);
+  }, []);
 
-  if (!g || !g.W || g.rows.length === 0) return null;
+  if (!g || !g.W || g.rows.length === 0)
+    return <svg ref={svgRef} className="if-split" aria-hidden="true" display="none" />;
   const ym = (g.rows[0].y + g.rows[g.rows.length - 1].y) / 2;
   const R = g.xa - g.xs;
   return (
     <svg
+      ref={svgRef}
       className="if-split"
       aria-hidden="true"
       focusable="false"

@@ -9,7 +9,7 @@ import { useTokenInfo } from "@seer-pm/react";
 import { type Market, MarketTypes } from "@seer-pm/sdk";
 import { CHAINS, EfIcon } from "@seer-pm/ui-kit";
 import clsx from "clsx";
-import { type MouseEvent, useId, useRef, useState } from "react";
+import { type MouseEvent, useId, useState } from "react";
 import { zeroAddress } from "viem";
 import { useAccount } from "wagmi";
 import { AnswerSplit } from "./AnswerSplit";
@@ -41,7 +41,6 @@ export function MarketAnswerCard({ market }: { market: Market }) {
   const { data: collateral } = useTokenInfo(market.collateralToken, market.chainId);
   const [open, setOpen] = useState(false);
   const drawerId = useId();
-  const answerRef = useRef<HTMLDivElement>(null);
 
   const lead = s.rows[0];
   const others = s.rows.slice(1, 4);
@@ -121,8 +120,8 @@ export function MarketAnswerCard({ market }: { market: Market }) {
       {s.loading ? (
         <div className="shimmer-container h-[120px] rounded-card" aria-hidden />
       ) : (
-        <div className="if-answer" ref={answerRef}>
-          <AnswerSplit host={answerRef} conditional={isConditional} />
+        <div className="if-answer">
+          <AnswerSplit conditional={isConditional} />
           <div className="if-row is-lead" data-branch="lead">
             <span className="if-row-name">
               <span>{s.leadName}</span>
