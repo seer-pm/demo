@@ -25,6 +25,8 @@
       "@/*": ["./src/*"],
       "@seer-pm/sdk": ["../packages/seer-pm-sdk/src/index.ts"],
       "@seer-pm/sdk/sign-in": ["../packages/seer-pm-sdk/src/sign-in.ts"],
+      "@seer-pm/sdk/market-types": ["../packages/seer-pm-sdk/src/market-types.ts"],
+      "@seer-pm/sdk/market": ["../packages/seer-pm-sdk/src/market.ts"],
       "@seer-pm/react": ["../packages/seer-pm-react/src/index.ts"],
       "@seer-pm/discussions": ["../packages/seer-pm-discussions/src/index.ts"],
       "@seer-pm/ui-kit": ["../packages/seer-pm-ui-kit/src/index.ts"],

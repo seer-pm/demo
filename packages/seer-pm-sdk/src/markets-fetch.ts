@@ -22,6 +22,8 @@ export type FetchMarketParams = {
   showConditionalMarkets?: boolean;
   showMarketsWithRewards?: boolean;
   minLiquidity?: number;
+  /** Only markets whose pools ever held at least this much, in USD */
+  minMaxLiquidity?: number;
   creator?: Address | "";
   participant?: Address | "";
   orderBy?: MarketsOrderBy;
