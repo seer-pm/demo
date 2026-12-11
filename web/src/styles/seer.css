@@ -197,3 +197,12 @@
 .if-main:not(.pg) > .pg-head { margin-bottom: var(--space-6); }
 /* Form wizards (create market, create proposal, verify) keep their 924px centred form under a left-aligned head */
 .if-main.pg-form { max-width: calc(924px + 2 * 40px); }
+
+/* The beta warning sits above the top bar's row, inside the fixed bar, and reports its height as
+   --if-beta. The kit's bar heights (64px, and 120px with the field row below 768px) grow by it, and so
+   does the offset of the field row the kit places under the bar's row. */
+body.if-app { --if-top: calc(64px + var(--if-beta, 0px)); }
+@media (max-width: 767px) {
+  body.if-app.if-has-fieldrow { --if-top: calc(120px + var(--if-beta, 0px)); }
+  .if-topbar .if-slot { top: calc(64px + var(--if-beta, 0px)); }
+}

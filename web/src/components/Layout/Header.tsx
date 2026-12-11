@@ -16,7 +16,7 @@ import {
 } from "@seer-pm/sdk";
 import { AppIcon, EfIcon, SEER_APPS, SeerLockup, Sheet } from "@seer-pm/ui-kit";
 import { useWeb3Modal } from "@web3modal/wagmi/react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { gnosis } from "viem/chains";
 import { usePageContext } from "vike-react/usePageContext";
 import { useAccount } from "wagmi";
@@ -208,18 +208,33 @@ function Wallet({ onDeposit }: { onDeposit: () => void }) {
   );
 }
 
+/**
+ * The first row of the fixed top bar. Its height goes to --if-beta, which seer.css adds to the bar's height
+ * (--if-top), so the page and its sticky panels start below both.
+ */
 function BetaWarning() {
   const [visible, setVisible] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setVisible(localStorage.getItem("beta-warning-closed") !== "1");
   }, []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!visible || !el) return;
+    const ro = new ResizeObserver(() => document.body.style.setProperty("--if-beta", `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      document.body.style.removeProperty("--if-beta");
+    };
+  }, [visible]);
   if (!visible) return null;
   const dismiss = () => {
     localStorage.setItem("beta-warning-closed", "1");
     setVisible(false);
   };
   return (
-    <div className="flex items-center justify-center gap-2 bg-warn-soft px-4 py-2 text-caption text-warn">
+    <div ref={ref} className="flex items-center justify-center gap-2 bg-warn-soft px-4 py-1 text-caption text-warn">
       <span>Seer is in beta and can still be unstable.</span>
       <button type="button" className="if-iconbtn size-8 text-warn" aria-label="Dismiss" onClick={dismiss}>
         <EfIcon name="x" />
@@ -263,6 +278,7 @@ export default function Header() {
         Skip to content
       </a>
       <header className={`if-topbar${scrolled ? " is-scrolled" : ""}`}>
+        <BetaWarning />
         <div className="if-topbar-row">
           <a className="if-logo" href="/" aria-label="Seer home">
             <SeerLockup size={24} label="Seer" />
@@ -306,7 +322,6 @@ export default function Header() {
           </div>
         </div>
       </header>
-      <BetaWarning />
 
       <Sheet
         open={menuOpen}
