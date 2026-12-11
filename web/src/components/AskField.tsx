@@ -123,13 +123,15 @@ export function AskField({
             role="option"
             aria-selected={i === active}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => navigate(paths.market(m))}
           >
-            <svg className="ef-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <span>{m.marketName}</span>
+            {/* A link, so the router follows a click and the browser can open it in a new tab */}
+            <a href={paths.market(m)} tabIndex={-1} onClick={() => setFocused(false)}>
+              <svg className="ef-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <span>{m.marketName}</span>
+            </a>
           </li>
         ))}
       </ul>
