@@ -189,3 +189,5 @@ body.if-app { --if-top: calc(64px + var(--if-beta, 0px)); }
 
 /* Markets list: the sort and the Grid / List / Chart switch take a second line where they do not fit beside each other */
 .mk .mk-controls { flex-wrap: wrap; }
+.mk-dir { flex: none; width: 36px; height: 36px; margin-left: calc(-1 * var(--space-2)); border: 1px solid var(--input-border); border-radius: var(--radius-row); background: var(--surface-2); }
+.mk-dir:disabled { color: var(--text-3); cursor: not-allowed; }
