@@ -161,7 +161,7 @@ function MarketPage() {
         <div className="mk-empty">
           <p className="mk-empty-t">Market not found</p>
           <p>
-            Check the link, or <a href="/markets">browse every market</a>.
+            Check the link, or <a href="/">browse every market</a>.
           </p>
         </div>
       </div>
@@ -172,7 +172,7 @@ function MarketPage() {
     return (
       <div className="if-main mk-main" aria-busy="true">
         <div className="mk-bar">
-          <a className="mk-back" href="/markets">
+          <a className="mk-back" href="/">
             ← Markets
           </a>
         </div>
@@ -195,7 +195,7 @@ function MarketPage() {
   return (
     <div className="if-main mk-main">
       <div className="mk-bar">
-        <a className="mk-back" href="/markets">
+        <a className="mk-back" href="/">
           ← Markets
         </a>
         <div className="mk-bar-actions">{market.id !== "0x000" && <MarketFavorite market={market} label />}</div>

@@ -37,7 +37,7 @@ export function AskField({
       setError("Type a question first.");
       return;
     }
-    navigate(`/markets?marketName=${encodeURIComponent(q.trim())}`);
+    navigate(`/?marketName=${encodeURIComponent(q.trim())}`);
   };
 
   return (

@@ -192,10 +192,9 @@ function FiltersSheet({ p }: { p: ReturnType<typeof useMarketsSearchParams> }) {
 const VIEW_OPTIONS: { value: MarketsView; label: string }[] = [
   { value: "grid", label: "Grid" },
   { value: "list", label: "List" },
-  { value: "chart", label: "Chart" },
 ];
 
-/** Search, facets, sort and view of the markets list. The chart draws every match, so it has no order */
+/** Search, facets, sort and view of the markets list */
 export function MarketsToolbar({
   count,
   view,
@@ -310,7 +309,7 @@ export function MarketsToolbar({
           )}
         </div>
         <div className="mk-controls">
-          <label className="mk-sort" hidden={view === "chart"}>
+          <label className="mk-sort">
             Sort
             <select
               className="ef-input"

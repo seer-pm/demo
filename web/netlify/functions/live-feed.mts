@@ -1,13 +1,14 @@
 import { SUPPORTED_CHAINS, sepolia } from "@/lib/chains";
 import { type LiveFeed, buildFeed } from "@/lib/live-feed";
-import { MARKETS_MAP_MIN_LIQUIDITY } from "@/lib/markets-map";
 import type { SupportedChain } from "@seer-pm/sdk";
 import { CORS_HEADERS } from "./utils/common";
 import { searchAllMarkets } from "./utils/markets";
 
-/** The Live pane's "For you" tab, from the markets the home charts */
+/** The Live pane's "For you" tab */
 const MAX_EVENTS = 150;
 const MAX_LATEST = 30;
+/** USD the pools must have held at some point for a market to appear */
+const MIN_MAX_LIQUIDITY = 100;
 
 export default async () => {
   const chainIds =
@@ -18,8 +19,8 @@ export default async () => {
           .map((chain) => Number(chain)) as SupportedChain[]);
 
   try {
-    // Automated batches create many markets nobody funds; the chart's floor keeps the feed to markets with money
-    const { markets } = await searchAllMarkets({ chainIds, minMaxLiquidity: MARKETS_MAP_MIN_LIQUIDITY });
+    // Automated batches create many markets nobody funds, so the feed keeps to markets whose pools ever held money
+    const { markets } = await searchAllMarkets({ chainIds, minMaxLiquidity: MIN_MAX_LIQUIDITY });
     const now = Date.now();
     const { events, latest } = buildFeed(markets, now);
     const body: LiveFeed = {
