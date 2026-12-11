@@ -310,4 +310,9 @@ function MarketPage() {
   );
 }
 
-export default MarketPage;
+// The router keeps this page mounted when a link leads to another market, and the selected outcome (and the
+// rest of the page's state) belongs to one market: an index past the next market's outcomes breaks its widgets.
+export default function Page() {
+  const { routeParams } = usePageContext();
+  return <MarketPage key={`${routeParams.chainId}-${routeParams.id}`} />;
+}
