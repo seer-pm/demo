@@ -117,21 +117,22 @@ const ORDER: Record<MarketStatus, number> = {
   [MarketStatus.CLOSED]: 6,
 };
 
-/** The design's six stages of a market, from its own dates and status */
+/**
+ * The design's stages of a market, from its own dates and status. It has no stage for the opening date:
+ * a market is usually created with the creation date as its opening date, so that date says nothing.
+ */
 function lifeStops(market: Market): Stop[] {
   const status = getMarketStatus(market);
   const order = ORDER[status];
   const state = (reached: boolean, current: boolean): StopState =>
     current ? "current" : reached ? "reached" : "ahead";
   const created = market.blockTimestamp ? new Date(market.blockTimestamp * 1000) : null;
-  const due = market.openingTs > 0 ? new Date(market.openingTs * 1000) : null;
   const finalizeTs = Math.max(0, ...market.questions.map((q) => q.finalize_ts));
   const answeredEnd = finalizeTs > 0 ? new Date(finalizeTs * 1000) : null;
   const timeout = market.questions[0]?.timeout ?? 0;
   const disputed = status === MarketStatus.IN_DISPUTE;
   const settled = order >= 5;
   const t0 = created?.getTime() ?? 0;
-  const tDue = due?.getTime() ?? t0;
   const tEnd = order >= 3 && answeredEnd ? answeredEnd.getTime() : Number.POSITIVE_INFINITY;
   return [
     { key: "created", name: "Created", at: created, state: "reached", sortAt: t0 },
@@ -139,16 +140,9 @@ function lifeStops(market: Market): Stop[] {
       key: "trading",
       name: "Trading",
       at: null,
-      sub: order === 1 ? "open now" : undefined,
-      state: state(true, order === 1),
+      sub: order <= 2 ? "open now" : undefined,
+      state: state(true, order <= 2),
       sortAt: t0,
-    },
-    {
-      key: "due",
-      name: market.type === "Futarchy" ? "Trading closes" : "Answer due",
-      at: due,
-      state: state(order >= 2, order === 2),
-      sortAt: tDue,
     },
     {
       key: "challenge",
@@ -214,9 +208,9 @@ function LifeStop({
     ? formatDate(stop.at, !!stop.event)
     : stop.state === "skipped"
       ? "not needed"
-      : stop.state === "reached"
-        ? ""
-        : "not yet";
+      : stop.state === "ahead"
+        ? "not yet"
+        : "";
   const label =
     stop.state === "current"
       ? ", current stage"
