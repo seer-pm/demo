@@ -1,19 +1,20 @@
 import { useMarketSummary } from "@/hooks/useMarketSummary";
+import { usePoolTokensInfo } from "@/hooks/usePoolTokensInfo";
 import { isVerificationEnabled } from "@/lib/config";
 import { getChallengeRemainingTime } from "@/lib/date";
 import { formatUsd } from "@/lib/market-status";
 import { statusBadge } from "@/lib/market-status";
 import { paths } from "@/lib/paths";
-import { shortenAddress } from "@/lib/utils";
+import { formatBigNumbers, shortenAddress } from "@/lib/utils";
 import { useTokenInfo } from "@seer-pm/react";
-import { type Market, MarketTypes } from "@seer-pm/sdk";
+import { type Market, type MarketStatus, MarketTypes } from "@seer-pm/sdk";
 import { CHAINS, EfIcon } from "@seer-pm/ui-kit";
 import clsx from "clsx";
-import { type MouseEvent, useId, useState } from "react";
+import { type CSSProperties, type MouseEvent, useId, useState } from "react";
 import { zeroAddress } from "viem";
 import { useAccount } from "wagmi";
 import { AnswerSplit } from "./AnswerSplit";
-import { MarketPnL, PoolTokensInfo } from "./MarketHeader";
+import { MarketPnL } from "./MarketHeader";
 import { MarketInfo } from "./MarketInfo";
 
 const VERIFICATION = {
@@ -22,6 +23,44 @@ const VERIFICATION = {
   challenged: { label: "Challenged", tone: "warn", tip: "Someone challenged this market's verification" },
   not_verified: { label: "Verify it", tone: "", tip: "Not verified yet: submit it to the registry" },
 } as const;
+
+/** What each outcome's pool holds: a generic market's outcome token and its collateral, a futarchy pool's pair */
+function PoolsTable({ market, status }: { market: Market; status: MarketStatus }) {
+  const pools = usePoolTokensInfo(market, status, "default");
+  const futarchy = market.type === "Futarchy";
+  if (pools.length === 0) return <p>No pools yet.</p>;
+  return (
+    <div className="ef-table-wrap" data-max-h style={{ "--max-h": "320px" } as CSSProperties}>
+      <table className="ef-table ef-table--dense mk-dtable">
+        <caption className="ef-sr-only">Tokens in each outcome's pool</caption>
+        <thead>
+          <tr>
+            <th scope="col">Outcome</th>
+            <th scope="col" className="num">
+              {futarchy ? "Token 1" : "Outcome token"}
+            </th>
+            <th scope="col" className="num">
+              {futarchy ? "Token 2" : "Collateral"}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {pools.map((pool) => (
+            <tr key={pool.outcome}>
+              <th scope="row">{pool.outcome}</th>
+              <td className="num">
+                {formatBigNumbers(pool.token0.balance)} <span className="muted">{pool.token0.symbol}</span>
+              </td>
+              <td className="num">
+                {formatBigNumbers(pool.token1.balance)} <span className="muted">{pool.token1.symbol}</span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 /** "+N more" opens the Outcomes tab, which lists every outcome, and scrolls to it */
 function showOutcomes(e: MouseEvent<HTMLAnchorElement>) {
@@ -218,11 +257,11 @@ export function MarketAnswerCard({ market }: { market: Market }) {
             <div className="if-drawer-body">
               <div className="if-drawer-row">
                 <b>Resolves</b>
-                <MarketInfo market={market} marketStatus={s.status} isPreview={false} />
+                <MarketInfo market={market} marketStatus={s.status} isPreview={false} variant="table" />
               </div>
               <div className="if-drawer-row">
                 <b>Pools</b>
-                <PoolTokensInfo market={market} marketStatus={s.status} type="default" />
+                <PoolsTable market={market} status={s.status} />
               </div>
             </div>
           </div>
