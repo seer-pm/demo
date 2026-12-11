@@ -58,6 +58,12 @@ const ICONS = {
     </>
   ),
   "app-risk": <path d="M3 7h18M12 4v3M7 9v8M12 9v8M17 9v8M3 19h18" />,
+  "app-foresight": (
+    <>
+      <path d="M12 4v16M8 20h8M5 7h14" />
+      <path d="M2 14a3 3 0 0 0 6 0L5 7zM16 14a3 3 0 0 0 6 0L19 7z" />
+    </>
+  ),
   "app-futarchy": (
     <>
       <rect x="4" y="10" width="16" height="10" rx="1" />
