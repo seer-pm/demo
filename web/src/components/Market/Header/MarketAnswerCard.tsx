@@ -9,9 +9,10 @@ import { useTokenInfo } from "@seer-pm/react";
 import { type Market, MarketTypes } from "@seer-pm/sdk";
 import { CHAINS, EfIcon } from "@seer-pm/ui-kit";
 import clsx from "clsx";
-import { useId, useState } from "react";
+import { type MouseEvent, useId, useRef, useState } from "react";
 import { zeroAddress } from "viem";
 import { useAccount } from "wagmi";
+import { AnswerSplit } from "./AnswerSplit";
 import { MarketPnL, PoolTokensInfo } from "./MarketHeader";
 import { MarketInfo } from "./MarketInfo";
 
@@ -22,6 +23,15 @@ const VERIFICATION = {
   not_verified: { label: "Verify it", tone: "", tip: "Not verified yet: submit it to the registry" },
 } as const;
 
+/** "+N more" opens the Outcomes tab, which lists every outcome, and scrolls to it */
+function showOutcomes(e: MouseEvent<HTMLAnchorElement>) {
+  e.preventDefault();
+  const tab = document.getElementById("mk-t-outcomes");
+  tab?.click();
+  // The tab, not its panel: a panel that was hidden until this click has no position to scroll to yet
+  tab?.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
 /** The market page's answer card (the design's if-card): what the market says, how to read it and how it resolves */
 export function MarketAnswerCard({ market }: { market: Market }) {
   const s = useMarketSummary(market);
@@ -31,6 +41,7 @@ export function MarketAnswerCard({ market }: { market: Market }) {
   const { data: collateral } = useTokenInfo(market.collateralToken, market.chainId);
   const [open, setOpen] = useState(false);
   const drawerId = useId();
+  const answerRef = useRef<HTMLDivElement>(null);
 
   const lead = s.rows[0];
   const others = s.rows.slice(1, 4);
@@ -110,8 +121,9 @@ export function MarketAnswerCard({ market }: { market: Market }) {
       {s.loading ? (
         <div className="shimmer-container h-[120px] rounded-card" aria-hidden />
       ) : (
-        <div className="if-answer">
-          <div className="if-row is-lead">
+        <div className="if-answer" ref={answerRef}>
+          <AnswerSplit host={answerRef} conditional={isConditional} />
+          <div className="if-row is-lead" data-branch="lead">
             <span className="if-row-name">
               <span>{s.leadName}</span>
             </span>
@@ -140,7 +152,7 @@ export function MarketAnswerCard({ market }: { market: Market }) {
           {!s.closed &&
             s.type !== MarketTypes.SCALAR &&
             others.map((r) => (
-              <div key={r.i} className="if-row">
+              <div key={r.i} className="if-row" data-branch="branch">
                 <span className="if-row-name">
                   <span title={r.name}>{r.name}</span>
                 </span>
@@ -148,9 +160,22 @@ export function MarketAnswerCard({ market }: { market: Market }) {
               </div>
             ))}
           {!s.closed && s.type !== MarketTypes.SCALAR && more > 0 && (
-            <p className="if-row-cap">
-              and {more} more {more === 1 ? "outcome" : "outcomes"} below
-            </p>
+            <div className="if-row" data-branch="more">
+              <a className="if-more" href="#mk-p-outcomes" onClick={showOutcomes}>
+                +{more} more
+              </a>
+            </div>
+          )}
+          {!s.closed && s.invalid && (
+            <div className="if-row is-invalid" data-branch="invalid">
+              <span className="if-row-name">
+                <span className="ef-hatch" aria-hidden="true" />
+                <span title="Invalid outcome tokens can be redeemed for the underlying tokens when the question is resolved to invalid.">
+                  Invalid
+                </span>
+              </span>
+              <span className="if-row-num">{s.invalid.odd === null ? "no pool" : `${s.invalid.odd.toFixed(1)}%`}</span>
+            </div>
           )}
         </div>
       )}
