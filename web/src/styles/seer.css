@@ -84,14 +84,12 @@
 .mk-pchart-key b { font-family: var(--font-mono); font-weight: var(--fw-medium); color: var(--text); }
 .mk-pchart-kname { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 .mk-pchart-arrows { display: flex; flex: none; }
-/* Trade panel: Seer's own structure (order type, You pay / You will get with the flip, the quote, the
+/* Trade panel: Seer's own structure (order type in the head, You pay / You will get with the flip, the quote, the
    parameters) in the design's card (.if-trade). The boxes are the design's quote surface; the one being
    typed in drops its fill for the input's border */
 .mk-trade { gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
-.mk-tout { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-size: var(--fs-md); font-weight: var(--fw-medium); }
-.mk-tout-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mk-tout .ef-hatch { width: 16px; height: 16px; border-radius: 4px; flex: none; }
-.mk-tside .t-tab { padding-inline: 8px; }
+.mk-trade .if-trade-head { align-items: center; }
+.mk-otype { width: auto; height: 36px; font-weight: var(--fw-medium); }
 .mk-tbox { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--surface-2); box-shadow: inset 0 0 0 1px transparent; transition: background-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out); }
 .mk-tbox.is-clickable { cursor: text; }
 .mk-tbox.is-focus { background: var(--surface); box-shadow: inset 0 0 0 1px var(--input-border); }
