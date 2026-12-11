@@ -30,6 +30,8 @@ Utilities follow the tokens and the theme: `bg-surface`, `text-fg-2`, `border-li
 
 ## Changes
 
+- **0.0.8:** `SEER_APPS` lists Foresight ("judgement at scale", icon `app-foresight`). `AppFooter`
+  takes `apps={false}` to leave out the Seer apps row, for a site whose menu already lists them.
 - **0.0.7:** `AppFooter` prints no design credit. Breaking: its `credit` prop and the
   `SEER_DESIGN_CREDIT` export are gone.
 - **0.0.6:** `styles.css` loads the reset (`ef/base.css`, `base.css`) in the `base` layer, so an app's

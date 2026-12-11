@@ -14,7 +14,7 @@ export type LinkComponent = ComponentType<{
   onClick?: () => void;
 }>;
 
-export type SeerAppId = "seer" | "deep" | "futarchy" | "opportunity" | "risk";
+export type SeerAppId = "seer" | "deep" | "futarchy" | "opportunity" | "risk" | "foresight";
 
 export type SeerApp = {
   id: SeerAppId;
@@ -31,6 +31,7 @@ export const SEER_APPS: SeerApp[] = [
   { id: "futarchy", name: "Futarchy", note: "DAO proposals", icon: "app-futarchy", href: "https://futarchy.seer.pm" },
   { id: "opportunity", name: "Opportunity", note: "calls for entries", icon: "app-opportunity", href: "https://opportunity.seer.pm" },
   { id: "risk", name: "Riskline", note: "default risk", icon: "app-risk", href: "https://risk.seer.pm" },
+  { id: "foresight", name: "Foresight", note: "judgement at scale", icon: "app-foresight", href: "https://foresight.kleros.io" },
 ];
 
 export type FooterLink = { label: string; href: string };
