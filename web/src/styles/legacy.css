@@ -345,7 +345,9 @@
   color: var(--text);
   animation: modal-pop 0.2s ease-out;
 }
+/* Relative, because modal contents pin their close button to the box's corner with absolute positioning */
 .modal-box {
+  position: relative;
   width: 100%;
   max-width: 620px;
   max-height: calc(100dvh - 2 * var(--space-4));
