@@ -1,7 +1,6 @@
 import { PillTabs } from "@/components/PillTabs";
 import { useModal } from "@/hooks/useModal";
 import { useMarketTradeDraft, useTradeOrderType } from "@/hooks/useTradeFormDraft";
-import { SUPPORTED_CHAINS } from "@/lib/chains";
 import { getLiquidityUrl, marketSupportsOrderBook, marketSupportsSwaprLiquidity } from "@seer-pm/order-book";
 import { isFillToEstimateEnabled } from "@seer-pm/sdk";
 import { Market } from "@seer-pm/sdk";
@@ -60,7 +59,6 @@ export function SwapTokens({
   const showFillToEstimate = isFillToEstimateEnabled(market);
   const supportsOrderBook = marketSupportsOrderBook(market);
   const useInAppLiquidity = supportsOrderBook || marketSupportsSwaprLiquidity(market);
-  const chain = SUPPORTED_CHAINS?.[market.chainId];
 
   const orderTypeOptions = [
     { text: "Market", value: "market" as const },
@@ -75,13 +73,6 @@ export function SwapTokens({
         <h2 className="if-trade-title" id="mk-trade-h">
           Trade
         </h2>
-        {chain && (
-          <span className="if-trade-coll">
-            <span className="if-chain" data-chain={market.chainId}>
-              {chain.name}
-            </span>
-          </span>
-        )}
       </div>
       <div className="mk-tout">
         {isInvalidOutcome ? (
