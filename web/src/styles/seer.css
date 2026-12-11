@@ -206,3 +206,6 @@ body.if-app { --if-top: calc(64px + var(--if-beta, 0px)); }
   body.if-app.if-has-fieldrow { --if-top: calc(120px + var(--if-beta, 0px)); }
   .if-topbar .if-slot { top: calc(64px + var(--if-beta, 0px)); }
 }
+
+/* Markets list: the sort and the Grid / List / Chart switch take a second line where they do not fit beside each other */
+.mk .mk-controls { flex-wrap: wrap; }

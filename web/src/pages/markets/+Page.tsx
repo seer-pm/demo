@@ -1,8 +1,11 @@
 import { MarketCard } from "@/components/Market/MarketCard";
 import MarketsPagination from "@/components/Market/MarketsPagination";
+import { MarketsTable } from "@/components/Market/MarketsTable";
 import { MarketsToolbar } from "@/components/Market/MarketsToolbar";
-import useMarketsSearchParams from "@/hooks/useMarketsSearchParams";
+import { MarketsMapChart } from "@/components/MarketsMapChart";
+import useMarketsSearchParams, { type MarketsView } from "@/hooks/useMarketsSearchParams";
 import { useSortAndFilterResults } from "@/hooks/useSortAndFilterResults";
+import { MARKETS_MAP_MIN_LIQUIDITY, toMarketsMapPoint } from "@/lib/markets-map";
 import { getAppUrl } from "@/lib/utils";
 import {
   UseMarketsProps,
@@ -13,7 +16,7 @@ import {
 } from "@seer-pm/react";
 import type { FetchMarketParams, Market, PoolHourDatasSets } from "@seer-pm/sdk";
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Address } from "viem";
 
 async function fetchCharts(markets: Market[]): Promise<Record<Address, PoolHourDatasSets>> {
@@ -95,8 +98,47 @@ async function preLoadNextPage(params: UseMarketsProps, queryClient: QueryClient
   }
 }
 
-function PageContent({ params }: { params: UseMarketsProps }) {
-  const results = useMarkets(params);
+/** Grid or list carries over between visits; the chart opens only from the switch or ?view=chart */
+const VIEW_KEY = "markets.view";
+
+/** More than every market that ever held the chart's minimum, so the chart draws all the matches */
+const CHART_LIMIT = 1000;
+
+/** The chart view: every market matching the filters whose pools ever held the chart's minimum */
+function MarketsChartView({ results: { data, isPending } }: { results: ReturnType<typeof useMarkets> }) {
+  const points = useMemo(() => (data?.markets ?? []).map(toMarketsMapPoint), [data?.markets]);
+  if (isPending) return <div className="shimmer-container w-full h-[560px] rounded-card" aria-hidden />;
+  if (points.length === 0) {
+    return (
+      <div className="mk-empty">
+        <p className="mk-empty-t">No market to chart</p>
+        <p>
+          The chart draws the markets whose pools ever held ${MARKETS_MAP_MIN_LIQUIDITY} or more. Try fewer filters, or
+          the grid.
+        </p>
+      </div>
+    );
+  }
+  return <MarketsMapChart markets={points} minMaxLiquidity={MARKETS_MAP_MIN_LIQUIDITY} />;
+}
+
+function PageContent({
+  params,
+  view,
+  onViewChange,
+}: { params: UseMarketsProps; view: MarketsView; onViewChange: (view: MarketsView) => void }) {
+  const chart = view === "chart";
+  // `disabled` stays out of the grid's query key, as in the next page's prefetch, so that prefetch is the one used
+  const results = useMarkets({ ...params, disabled: chart || undefined });
+  const chartResults = useMarkets({
+    ...params,
+    minMaxLiquidity: MARKETS_MAP_MIN_LIQUIDITY,
+    orderBy: undefined,
+    orderDirection: undefined,
+    limit: CHART_LIMIT,
+    page: 1,
+    disabled: !chart,
+  });
   const {
     data,
     isPending,
@@ -110,8 +152,8 @@ function PageContent({ params }: { params: UseMarketsProps }) {
   }, [data.markets, queryClient]);
 
   useEffect(() => {
-    preLoadNextPage(params, queryClient);
-  }, [params.page, queryClient]);
+    if (!chart) preLoadNextPage(params, queryClient);
+  }, [params.page, queryClient, chart]);
 
   return (
     <div className="if-main mk">
@@ -119,9 +161,11 @@ function PageContent({ params }: { params: UseMarketsProps }) {
         <h1 className="mk-h1">Markets</h1>
         <p className="mk-lede">Every question on Seer, priced by people with money on the line.</p>
       </header>
-      <MarketsToolbar count={results.data?.count} />
+      <MarketsToolbar count={(chart ? chartResults : results).data?.count} view={view} onViewChange={onViewChange} />
 
-      {isPending && (
+      {chart && <MarketsChartView results={chartResults} />}
+
+      {!chart && isPending && (
         <div className="mk-grid" aria-hidden>
           {[0, 1, 2, 3, 4, 5].map((n) => (
             <div key={n} className="shimmer-container h-[300px] rounded-card" />
@@ -129,7 +173,7 @@ function PageContent({ params }: { params: UseMarketsProps }) {
         </div>
       )}
 
-      {!isPending && data.markets.length === 0 && (
+      {!chart && !isPending && data.markets.length === 0 && (
         <div className="mk-empty">
           <p className="mk-empty-t">No markets match</p>
           <p>
@@ -138,19 +182,37 @@ function PageContent({ params }: { params: UseMarketsProps }) {
         </div>
       )}
 
-      <div className="mk-grid mb-8">
-        {data.markets.map((market) => (
-          <MarketCard key={`${market.id}_${market.chainId}`} market={market} />
-        ))}
-      </div>
-      <MarketsPagination pageCount={pageCount} handlePageClick={handlePageClick} page={page} />
+      {view === "grid" && (
+        <div className="mk-grid mb-8">
+          {data.markets.map((market) => (
+            <MarketCard key={`${market.id}_${market.chainId}`} market={market} />
+          ))}
+        </div>
+      )}
+      {view === "list" && data.markets.length > 0 && (
+        <div className="mb-8">
+          <MarketsTable markets={data.markets} />
+        </div>
+      )}
+      {!chart && <MarketsPagination pageCount={pageCount} handlePageClick={handlePageClick} page={page} />}
     </div>
   );
 }
 
 function Markets() {
   const params = useMarketsSearchParams();
-  return <PageContent params={params} />;
+  // Read after hydration: the server renders the grid, which has no stored choice to know about
+  const [stored, setStored] = useState<MarketsView | undefined>();
+  useEffect(() => {
+    const v = localStorage.getItem(VIEW_KEY);
+    if (v === "grid" || v === "list") setStored(v);
+  }, []);
+  const view = params.view ?? stored ?? "grid";
+  const onViewChange = (v: MarketsView) => {
+    if (v !== "chart") localStorage.setItem(VIEW_KEY, v);
+    params.setView(v);
+  };
+  return <PageContent params={params} view={view} onViewChange={onViewChange} />;
 }
 
 export default Markets;
