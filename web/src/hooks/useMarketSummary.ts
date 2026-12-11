@@ -32,6 +32,10 @@ export function useMarketSummary(market: Market) {
     .filter((i) => market.outcomes[i] !== INVALID_RESULT_OUTCOME_TEXT || (closed && winning?.[i] === true))
     .map((i) => ({ i, name: market.outcomes[i], odd: isOdd(odds[i]) ? odds[i] : null }));
   const outcomesCount = market.outcomes.filter((o) => o !== INVALID_RESULT_OUTCOME_TEXT).length;
+  const invalidIndex = market.outcomes.indexOf(INVALID_RESULT_OUTCOME_TEXT);
+  /** The Invalid outcome, kept out of `rows`; its price is null without a pool */
+  const invalid =
+    invalidIndex === -1 ? null : { i: invalidIndex, odd: isOdd(odds[invalidIndex]) ? odds[invalidIndex] : null };
   const loading = market.odds.length === 0;
 
   const unit = getMarketUnit(market);
@@ -71,5 +75,5 @@ export function useMarketSummary(market: Market) {
     useIt = hasEstimate ? "= market estimate" : "";
   }
 
-  return { status, type, rows, outcomesCount, loading, prices, leadName, leadNum, leadUnit, useIt, closed };
+  return { status, type, rows, invalid, outcomesCount, loading, prices, leadName, leadNum, leadUnit, useIt, closed };
 }
