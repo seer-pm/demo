@@ -25,6 +25,24 @@
 #root > .sa-foot { width: 100%; }
 
 /* Market page. The answer rows carry no branch curve, so they start at the card's edge */
+/* Life of this market: the kit lays out six stages; the major events between them add columns, and a long
+   run scrolls sideways instead of squeezing the labels. Events take a violet diamond so they read apart
+   from the market's own stages */
+@media (min-width: 768px) {
+  .mk-life .if-life { grid-template-columns: repeat(var(--n, 6), minmax(96px, 1fr)); overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+}
+.mk-life .if-life-stop[data-event] .if-life-dot { border-radius: 3px; transform: rotate(45deg) scale(0.8); background: var(--bg); box-shadow: inset 0 0 0 2px var(--violet); }
+.mk-life .if-life-stop[data-event][data-state="reached"] .if-life-dot { background: var(--violet); box-shadow: none; }
+.mk-life .if-life-stop[data-live] .if-life-dot { background: var(--violet); box-shadow: 0 0 0 4px var(--violet-soft); }
+.mk-life .if-life-stop[data-event] .if-life-name { color: var(--text); font-weight: var(--fw-medium); }
+.mk-life-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.mk-life-admin { display: flex; gap: var(--space-2); font-size: var(--fs-xs); }
+.mk-life-admin button { color: var(--link); cursor: pointer; }
+.mk-life-admin button.is-danger { color: var(--neg); }
+@media (hover: hover) { .mk-life-admin button:hover { text-decoration: underline; } }
+/* Below 768px the kit stacks the stages with the dot in its own column */
+@media (max-width: 767px) { .mk-life-desc, .mk-life-admin { grid-column: 2; } }
+.mk-life-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
 .mk-answer .if-card-q { font-size: var(--fs-2xl, 28px); display: block; -webkit-line-clamp: unset; overflow: visible; text-wrap: balance; }
 .mk-answer .if-quiet { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); font-size: var(--fs-sm); color: var(--text-2); }
 .mk-answer .if-drawer-row { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
