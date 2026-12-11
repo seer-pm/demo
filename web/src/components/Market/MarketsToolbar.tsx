@@ -1,4 +1,5 @@
-import useMarketsSearchParams from "@/hooks/useMarketsSearchParams";
+import { PillTabs } from "@/components/PillTabs";
+import useMarketsSearchParams, { type MarketsView } from "@/hooks/useMarketsSearchParams";
 import { useMenu } from "@/hooks/useMenu";
 import { SUPPORTED_CHAINS } from "@/lib/chains";
 import { STATUS_BADGE } from "@/lib/market-status";
@@ -188,8 +189,18 @@ function FiltersSheet({ p }: { p: ReturnType<typeof useMarketsSearchParams> }) {
   );
 }
 
-/** Search, facets and sort of the markets list, all kept in the URL */
-export function MarketsToolbar({ count }: { count?: number }) {
+const VIEW_OPTIONS: { value: MarketsView; label: string }[] = [
+  { value: "grid", label: "Grid" },
+  { value: "list", label: "List" },
+  { value: "chart", label: "Chart" },
+];
+
+/** Search, facets, sort and view of the markets list. The chart draws every match, so it has no order */
+export function MarketsToolbar({
+  count,
+  view,
+  onViewChange,
+}: { count?: number; view: MarketsView; onViewChange: (view: MarketsView) => void }) {
   const p = useMarketsSearchParams();
   const [name, setName] = useState(p.marketName ?? "");
   useEffect(() => setName(p.marketName ?? ""), [p.marketName]);
@@ -299,7 +310,7 @@ export function MarketsToolbar({ count }: { count?: number }) {
           )}
         </div>
         <div className="mk-controls">
-          <label className="mk-sort">
+          <label className="mk-sort" hidden={view === "chart"}>
             Sort
             <select
               className="ef-input"
@@ -313,6 +324,14 @@ export function MarketsToolbar({ count }: { count?: number }) {
               ))}
             </select>
           </label>
+          <PillTabs
+            kind="radios"
+            label="Show as"
+            className="mk-view"
+            value={view}
+            onChange={onViewChange}
+            options={VIEW_OPTIONS}
+          />
         </div>
       </div>
     </>

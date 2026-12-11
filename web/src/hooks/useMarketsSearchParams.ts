@@ -3,6 +3,9 @@ import { FetchMarketParams, MarketStatus, VerificationStatus } from "@seer-pm/sd
 
 type MarketsOrderBy = NonNullable<FetchMarketParams["orderBy"]>;
 
+export const MARKETS_VIEWS = ["grid", "list", "chart"] as const;
+export type MarketsView = (typeof MARKETS_VIEWS)[number];
+
 function useMarketsSearchParams() {
   const [searchParams, setSearchParams] = useSearchParams();
   const marketName = searchParams.get("marketName") ?? undefined;
@@ -23,6 +26,8 @@ function useMarketsSearchParams() {
   const showFutarchyMarkets = searchParams.get("type") === "Futarchy";
   const orderDirection = (searchParams.get("orderDirection") || undefined) as "asc" | "desc";
   const minLiquidity = searchParams.get("minLiquidity") ? Number(searchParams.get("minLiquidity")) : 0;
+  const viewParam = searchParams.get("view");
+  const view = MARKETS_VIEWS.find((v) => v === viewParam);
 
   const setMarketName = (value: string) => {
     setSearchParams((params) => {
@@ -98,6 +103,14 @@ function useMarketsSearchParams() {
       if (page > 1) {
         params.set("page", "1");
       }
+      return params;
+    });
+  };
+
+  /** How the list shows; it keeps the page, since grid and list show the same one */
+  const setView = (view: MarketsView) => {
+    setSearchParams((params) => {
+      params.set("view", view);
       return params;
     });
   };
@@ -213,6 +226,7 @@ function useMarketsSearchParams() {
     type: (showFutarchyMarkets ? "Futarchy" : "Generic") as FetchMarketParams["type"],
     orderDirection,
     minLiquidity,
+    view,
 
     setMarketName,
     setMarketStatus,
@@ -220,6 +234,7 @@ function useMarketsSearchParams() {
     setChains,
     setOrderBy,
     setPage,
+    setView,
     toggleShowMyMarkets,
     toggleShowConditionalMarkets,
     toggleShowMarketsWithRewards,
