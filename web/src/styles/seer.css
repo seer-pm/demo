@@ -37,11 +37,6 @@
    and focus rings inside the scroll box */
 .mk-main aside.mk-side { max-height: calc(100dvh - var(--if-top, 64px) - 2 * var(--space-4)); overflow-y: auto; scrollbar-width: thin; margin: -8px; padding: 8px; }
 .mk-link { color: var(--link); font-weight: var(--fw-medium); }
-/* A conditional market's "Only resolves if … resolves to …" is a sentence, not the design's row of short
-   links: it flows as text, so a long parent question wraps line by line at body spacing. Links inside running
-   text are exempt from the 44px target size */
-.mk-runs--text { display: block; line-height: var(--lh-body); }
-.mk-runs--text a { display: inline; min-height: 0; }
 .mk-trade-fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 99; min-height: 48px; padding-inline: 24px; box-shadow: var(--elev-2, var(--elev-1)); }
 /* Price chart: the design's head (ranges, then the export) and key over the lightweight-charts plot. The key
    scrolls sideways, since a market can have dozens of outcomes */
