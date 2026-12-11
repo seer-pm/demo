@@ -116,11 +116,11 @@
 .mk-tparams-link { display: inline-flex; align-items: center; gap: 6px; color: var(--link); cursor: pointer; }
 @media (hover: hover) { .mk-tparams-link:hover { text-decoration: underline; } }
 .mk-trade .btn { width: 100%; height: 48px; min-height: 48px; border-radius: var(--radius-row); }
+/* Home chart: the active-markets switch sits above the legends, its track in line with their keys */
+.dv-filter { display: flex; justify-content: flex-start; }
+.dv-filter + .dv-legend { margin-top: 0; }
 /* Mint, merge and redeem: the trade panel's amount box and quote surface, behind the design's "More"
    disclosure while the market trades, open once it resolves */
-/* Home chart: the active-markets switch sits above the legends, on the right */
-.dv-filter { display: flex; justify-content: flex-end; }
-.dv-filter + .dv-legend { margin-top: 0; }
 .mk-tform { display: grid; gap: var(--space-3); }
 .mk-tnote { font-size: var(--fs-xs); color: var(--text-2); }
 .mk-terr { font-size: var(--fs-xs); color: var(--neg); }
