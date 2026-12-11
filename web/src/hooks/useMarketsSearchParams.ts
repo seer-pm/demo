@@ -3,7 +3,7 @@ import { FetchMarketParams, MarketStatus, VerificationStatus } from "@seer-pm/sd
 
 type MarketsOrderBy = NonNullable<FetchMarketParams["orderBy"]>;
 
-export const MARKETS_VIEWS = ["grid", "list", "chart"] as const;
+export const MARKETS_VIEWS = ["grid", "list"] as const;
 export type MarketsView = (typeof MARKETS_VIEWS)[number];
 
 function useMarketsSearchParams() {

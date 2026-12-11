@@ -22,7 +22,7 @@ function ErrorPage() {
         <a className="ef-btn ef-btn--primary ef-btn--pill" href="/">
           Go to home
         </a>
-        <a className="ef-btn ef-btn--secondary ef-btn--pill" href="/markets">
+        <a className="ef-btn ef-btn--secondary ef-btn--pill" href="/">
           Browse markets
         </a>
       </div>

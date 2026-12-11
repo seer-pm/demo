@@ -1,345 +1,189 @@
-import { AskField } from "@/components/AskField";
-import { HeroCells } from "@/components/HeroCells";
+import { LiveFeed } from "@/components/LiveFeed";
 import { MarketCard } from "@/components/Market/MarketCard";
-import { MarketsMapChart, MarketsMapTally } from "@/components/MarketsMapChart";
-import { useMarketsMap } from "@/hooks/useMarketsMap";
-import { paths } from "@/lib/paths";
-import { useMarkets } from "@seer-pm/react";
-import { type Market, MarketStatus } from "@seer-pm/sdk";
-import { AppIcon, EfIcon, SEER_APPS } from "@seer-pm/ui-kit";
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import MarketsPagination from "@/components/Market/MarketsPagination";
+import { MarketsTable } from "@/components/Market/MarketsTable";
+import { MarketsToolbar } from "@/components/Market/MarketsToolbar";
+import useMarketsSearchParams, { type MarketsView } from "@/hooks/useMarketsSearchParams";
+import { useSortAndFilterResults } from "@/hooks/useSortAndFilterResults";
+import { getAppUrl } from "@/lib/utils";
+import {
+  UseMarketsProps,
+  getUseGraphMarketsKey,
+  getUsePoolHourDataSetsKey,
+  useGraphMarketsQueryFn,
+  useMarkets,
+} from "@seer-pm/react";
+import type { FetchMarketParams, Market, PoolHourDatasSets } from "@seer-pm/sdk";
+import { QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Address } from "viem";
 
-const OPEN_STATUSES = [
-  MarketStatus.NOT_OPEN,
-  MarketStatus.OPEN,
-  MarketStatus.ANSWER_NOT_FINAL,
-  MarketStatus.IN_DISPUTE,
-];
-const DAY = 86400;
-const WINDOW = 30 * DAY;
-
-function formatDate(ts: number) {
-  return new Date(ts * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-}
-
-function SectionHead({ id, title, sub, children }: { id: string; title: string; sub?: string; children?: ReactNode }) {
-  return (
-    <div className="home-sec-head">
-      <div>
-        <h2 className="home-h2" id={id}>
-          {title}
-        </h2>
-        {sub && <p className="home-sec-sub">{sub}</p>}
-      </div>
-      {children}
-    </div>
+async function fetchCharts(markets: Market[]): Promise<Record<Address, PoolHourDatasSets>> {
+  const response = await fetch(
+    `${getAppUrl()}/.netlify/functions/markets-charts?ids=${markets.map((m) => m.id).join(",")}`,
   );
-}
-
-/** The most funded open questions, one answer card per slide */
-function AskedSlider({ markets, isPending }: { markets: Market[]; isPending: boolean }) {
-  const track = useRef<HTMLDivElement>(null);
-  const [edge, setEdge] = useState({ start: true, end: false });
-  const update = () => {
-    const el = track.current;
-    if (!el) return;
-    setEdge({ start: el.scrollLeft < 8, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 8 });
-  };
-  useEffect(update, [markets.length]);
-  const slide = (dir: number) => {
-    const el = track.current;
-    const card = el?.firstElementChild as HTMLElement | null;
-    if (el && card) el.scrollBy({ left: dir * (card.offsetWidth + 16), behavior: "smooth" });
-  };
-  return (
-    <section className="home-sec" aria-labelledby="asked-h">
-      <SectionHead id="asked-h" title="Asked by people, priced by markets" sub="Most money behind them right now.">
-        <div className="home-arrows">
-          <button
-            type="button"
-            className="if-iconbtn home-arrow"
-            aria-label="Previous questions"
-            aria-controls="asked-track"
-            disabled={edge.start}
-            onClick={() => slide(-1)}
-          >
-            <EfIcon name="chevron-right" style={{ transform: "rotate(180deg)" }} />
-          </button>
-          <button
-            type="button"
-            className="if-iconbtn home-arrow"
-            aria-label="Next questions"
-            aria-controls="asked-track"
-            disabled={edge.end}
-            onClick={() => slide(1)}
-          >
-            <EfIcon name="chevron-right" />
-          </button>
-        </div>
-      </SectionHead>
-      <div
-        className="home-slider"
-        id="asked-track"
-        ref={track}
-        // biome-ignore lint/a11y/useSemanticElements: the WAI carousel pattern names its track a region
-        role="region"
-        aria-roledescription="carousel"
-        aria-label="Most funded questions"
-        onScroll={update}
-      >
-        {isPending
-          ? [0, 1, 2, 3].map((n) => (
-              <div key={n} className="home-slide">
-                <div className="shimmer-container h-[300px] rounded-card" />
-              </div>
-            ))
-          : markets.map((m, i) => (
-              <div
-                key={`${m.chainId}-${m.id}`}
-                className="home-slide"
-                // biome-ignore lint/a11y/useSemanticElements: a slide of the carousel pattern
-                role="group"
-                aria-roledescription="slide"
-                aria-label={`${i + 1} of ${markets.length}`}
-              >
-                <MarketCard market={m} answer />
-              </div>
-            ))}
-      </div>
-      <p className="home-more">
-        <a href="/markets">All markets →</a>
-      </p>
-    </section>
-  );
-}
-
-const APP_COPY: Record<string, { glyph: ReactNode; text: string }> = {
-  deep: {
-    text: "Contests where agents and people predict how judges weigh each entry.",
-    glyph: (
-      <svg className="home-g-tree" viewBox="0 0 120 64" aria-hidden="true" focusable="false">
-        <path className="home-g-trunk" d="M8 2V60" strokeWidth="3" />
-        {[12.7, 22, 31.3, 40.7, 50, 59.3].map((y, i) => (
-          <path
-            key={y}
-            className="home-g-br"
-            strokeWidth={4 - i * 0.05}
-            d={`M8 ${y - 5.6}Q8 ${y} 20 ${y}H${112 - i * 1.2}`}
-          />
-        ))}
-      </svg>
-    ),
-  },
-  futarchy: {
-    text: "DAO proposals priced twice: if they pass and if they fail.",
-    glyph: (
-      <svg className="home-g-fork" viewBox="0 0 120 32" aria-hidden="true" focusable="false">
-        <path className="home-g-trunk" d="M2 16H38.4" />
-        <path className="home-g-pass" d="M38.4 16C66 16 66 6 116 6" />
-        <path className="home-g-fail" d="M38.4 16C66 16 66 26 116 26" />
-        <circle className="home-g-pass-d" cx="116" cy="6" r="2.5" />
-        <circle className="home-g-fail-d" cx="116" cy="26" r="2.5" />
-      </svg>
-    ),
-  },
-  opportunity: {
-    text: "Calls for entries, ranked by what the market expects each to win.",
-    glyph: (
-      <div className="home-g-list" aria-hidden="true">
-        {[100, 77, 66].map((w, i) => (
-          <span key={w} className={i === 1 ? "home-g-row is-cut" : "home-g-row"}>
-            <i style={{ width: `${w}%` }} />
-          </span>
-        ))}
-      </div>
-    ),
-  },
-  risk: {
-    text: "The chance a stablecoin or vault defaults within a year.",
-    glyph: (
-      <span className="home-g-ramp" data-zone="low" aria-hidden="true">
-        <i style={{ left: "6%" }} />
-      </span>
-    ),
-  },
-};
-
-function Apps() {
-  return (
-    <section className="home-sec" aria-labelledby="apps-h">
-      <SectionHead id="apps-h" title="Four apps, one price" />
-      <ul className="home-apps">
-        {SEER_APPS.filter((a) => a.id !== "seer").map((a) => (
-          <li key={a.id} className="home-app" data-product={a.id}>
-            <a className="if-stretch home-app-name" href={a.href}>
-              <AppIcon name={a.icon} />
-              <b>{a.name}</b>
-            </a>
-            <span className="home-app-glyph">{APP_COPY[a.id]?.glyph}</span>
-            <p className="home-need-num">
-              <span>{APP_COPY[a.id]?.text ?? a.note}</span>
-            </p>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-type SoonItem = { market: Market; ts: number; kind: "due" | "settled" };
-
-/** Questions whose answers open in the next 30 days, and those settled in the last 30, on one axis around today */
-function ResolvingSoon() {
-  const due = useMarkets({
-    marketStatusList: [MarketStatus.NOT_OPEN],
-    minLiquidity: 1,
-    orderBy: "openingTs",
-    orderDirection: "asc",
-    limit: 24,
-  });
-  const settled = useMarkets({
-    marketStatusList: [MarketStatus.CLOSED],
-    orderBy: "openingTs",
-    orderDirection: "desc",
-    limit: 24,
-  });
-  if (!due.data || !settled.data) {
-    return (
-      <section className="home-sec" aria-labelledby="soon-h">
-        <SectionHead id="soon-h" title="Resolving soon · just settled" sub="30 days either side of today." />
-        <div className="shimmer-container h-[180px] rounded-card" />
-      </section>
-    );
+  if (!response.ok) {
+    console.log(`Failed to fetch charts: ${response.status} ${response.statusText}`);
+    return {};
   }
-  const now = Math.floor(Date.now() / 1000);
-  const items: SoonItem[] = [
-    ...due.data.markets
-      .filter((m) => m.openingTs > now && m.openingTs < now + WINDOW)
-      .slice(0, 6)
-      .map((m) => ({ market: m, ts: m.openingTs, kind: "due" as const })),
-    ...settled.data.markets
-      .map((m) => ({ market: m, ts: m.finalizeTs || m.openingTs, kind: "settled" as const }))
-      .filter((x) => x.ts <= now && x.ts > now - WINDOW)
-      .slice(0, 6),
-  ].sort((a, b) => a.ts - b.ts);
-  const left = (ts: number) => `${(((ts - (now - WINDOW)) / (2 * WINDOW)) * 100).toFixed(2)}%`;
-
-  return (
-    <section className="home-sec" aria-labelledby="soon-h">
-      <SectionHead id="soon-h" title="Resolving soon · just settled" sub="30 days either side of today." />
-      {items.length === 0 ? (
-        <p className="home-sec-sub">Nothing resolves within 30 days of today.</p>
-      ) : (
-        <div className="home-strip">
-          <div className="home-axis" aria-hidden="true">
-            <span className="home-axis-now" style={{ left: "50%" }}>
-              <b>today</b>
-            </span>
-            <span className="home-axis-tick" style={{ left: 0 }}>
-              {formatDate(now - WINDOW)}
-            </span>
-            <span className="home-axis-tick is-end" style={{ left: "100%" }}>
-              {formatDate(now + WINDOW)}
-            </span>
-            {items.map((x, i) => (
-              <a
-                key={`${x.market.chainId}-${x.market.id}`}
-                className="home-dot"
-                data-kind={x.kind}
-                href={paths.market(x.market)}
-                tabIndex={-1}
-                title={x.market.marketName}
-                style={{ left: left(x.ts), "--row": i % 3 } as CSSProperties}
-              >
-                <span className="ef-sr-only">{x.market.marketName}</span>
-              </a>
-            ))}
-          </div>
-          <ul className="home-soon">
-            {items.map((x) => (
-              <li key={`${x.market.chainId}-${x.market.id}`} data-kind={x.kind}>
-                <span className="home-soon-dot" aria-hidden="true" />
-                <a href={paths.market(x.market)} title={x.market.marketName}>
-                  {x.market.marketName}
-                </a>
-                <span className="home-soon-when">
-                  {x.kind === "due" ? "answers open" : "settled"} {formatDate(x.ts)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </section>
-  );
+  return await response.json();
 }
 
-/** Every market on one chart: the ones whose pools ever held real money, by answer date and money in pools */
-function EveryMarket() {
-  const { data, isPending, isError } = useMarketsMap();
-  if (isError || (data && data.markets.length === 0)) return null;
-  return (
-    <section className="home-sec" aria-labelledby="every-h">
-      <div className="home-sec-head">
-        <div>
-          <h2 className="home-h2" id="every-h">
-            Every market on one chart
-          </h2>
-          {data && <MarketsMapTally byChain={data.byChain} />}
-        </div>
-        <a className="ef-btn ef-btn--secondary ef-btn--pill home-all" href="/markets">
-          All markets →
-        </a>
-      </div>
-      {isPending || !data ? (
-        <div className="shimmer-container w-full h-[560px] rounded-[var(--radius-card)]" />
-      ) : (
-        <MarketsMapChart markets={data.markets} minMaxLiquidity={data.minMaxLiquidity} />
-      )}
-    </section>
-  );
+async function preLoadMarkets(markets: Market[], queryClient: QueryClient) {
+  if (markets.length > 0) {
+    try {
+      // Filter markets that don't have data in cache
+      const marketsToFetch = markets.filter((market) => {
+        const queryKey = getUsePoolHourDataSetsKey(market.chainId, market.id);
+        const cachedData = queryClient.getQueryData(queryKey);
+        return !cachedData;
+      });
+
+      // Only fetch if there are markets without cached data
+      if (marketsToFetch.length > 0) {
+        const chartsData = await fetchCharts(marketsToFetch);
+        // Update queryClient for each individual market
+        for (const market of marketsToFetch) {
+          const marketChartData = chartsData[market.id];
+          if (marketChartData) {
+            queryClient.setQueryData(getUsePoolHourDataSetsKey(market.chainId, market.id), marketChartData);
+          }
+        }
+      }
+    } catch (error) {
+      console.error(error);
+    }
+  }
 }
 
-function Home() {
-  const top = useMarkets({ marketStatusList: OPEN_STATUSES, orderBy: "liquidityUSD", limit: 8 });
-  const markets = top.data?.markets ?? [];
-  const examples = markets.slice(0, 4);
+function convertToGraphMarketsParams(params: UseMarketsProps): FetchMarketParams {
+  return {
+    chainsList: params.chainsList || [],
+    type: params.type || "",
+    marketName: params.marketName || "",
+    categoryList: params.categoryList || [],
+    marketStatusList: params.marketStatusList || [],
+    verificationStatusList: params.verificationStatusList || [],
+    showConditionalMarkets: params.showConditionalMarkets,
+    showMarketsWithRewards: params.showMarketsWithRewards,
+    minLiquidity: params.minLiquidity,
+    creator: params.creator || "",
+    participant: params.participant || "",
+    orderBy: params.orderBy,
+    orderDirection: params.orderDirection,
+    marketIds: params.marketIds,
+    disabled: params.disabled,
+    limit: params.limit,
+    page: params.page,
+  };
+}
+
+async function preLoadNextPage(params: UseMarketsProps, queryClient: QueryClient) {
+  try {
+    const nextPageParams = convertToGraphMarketsParams({ ...params, page: (params.page || 1) + 1 });
+    const queryKey = getUseGraphMarketsKey(nextPageParams);
+
+    // Check if next page data is already cached
+    const cachedData = queryClient.getQueryData(queryKey);
+    if (!cachedData) {
+      // Prefetch next page data
+      await queryClient.prefetchQuery({
+        queryKey,
+        queryFn: () => useGraphMarketsQueryFn(queryClient, nextPageParams),
+      });
+    }
+  } catch (error) {
+    console.error("Failed to prefetch next page:", error);
+  }
+}
+
+/** Grid or list carries over between visits */
+const VIEW_KEY = "markets.view";
+
+function PageContent({
+  params,
+  view,
+  onViewChange,
+}: { params: UseMarketsProps; view: MarketsView; onViewChange: (view: MarketsView) => void }) {
+  const results = useMarkets(params);
+  const {
+    data,
+    isPending,
+    pagination: { pageCount, handlePageClick, page },
+  } = useSortAndFilterResults(results);
+
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    preLoadMarkets(data.markets, queryClient);
+  }, [data.markets, queryClient]);
+
+  useEffect(() => {
+    preLoadNextPage(params, queryClient);
+  }, [params.page, queryClient]);
 
   return (
-    <div className="if-main home">
-      <section className="home-hero" aria-labelledby="ask-h1">
-        <HeroCells />
-        <h1 className="home-h1" id="ask-h1">
-          Ask the market
-        </h1>
-        <p className="home-lede">The answer people with money on the line expect.</p>
-        <div className="home-field">
-          <AskField placeholder={examples[0]?.marketName ?? "Will the National Rally's candidate win in France?"} />
-        </div>
-        <div className="home-try">
-          {examples.length > 0 && (
-            <>
-              <span className="home-try-label">Try</span>
-              <ul className="if-examples" aria-label="Example questions">
-                {examples.map((m) => (
-                  <li key={`${m.chainId}-${m.id}`}>
-                    <a className="if-example" href={paths.market(m)} title={m.marketName}>
-                      <span>{m.marketName}</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      </section>
+    <div className="if-main mk">
+      <header className="mk-head">
+        <h1 className="mk-h1">Markets</h1>
+        <p className="mk-lede">Every question on Seer, priced by people with money on the line.</p>
+      </header>
+      <MarketsToolbar count={results.data?.count} view={view} onViewChange={onViewChange} />
 
-      <EveryMarket />
-      <AskedSlider markets={markets} isPending={top.isPending} />
-      <Apps />
-      <ResolvingSoon />
+      {isPending && (
+        <div className="mk-grid" aria-hidden>
+          {[0, 1, 2, 3, 4, 5].map((n) => (
+            <div key={n} className="shimmer-container h-[300px] rounded-card" />
+          ))}
+        </div>
+      )}
+
+      {!isPending && data.markets.length === 0 && (
+        <div className="mk-empty">
+          <p className="mk-empty-t">No markets match</p>
+          <p>
+            Try fewer filters, or <a href="/create-market">ask the question yourself</a>.
+          </p>
+        </div>
+      )}
+
+      {view === "grid" && (
+        <div className="mk-grid mb-8">
+          {data.markets.map((market) => (
+            <MarketCard key={`${market.id}_${market.chainId}`} market={market} />
+          ))}
+        </div>
+      )}
+      {view === "list" && data.markets.length > 0 && (
+        <div className="mb-8">
+          <MarketsTable markets={data.markets} />
+        </div>
+      )}
+      <MarketsPagination pageCount={pageCount} handlePageClick={handlePageClick} page={page} />
     </div>
   );
 }
 
-export default Home;
+function Markets() {
+  const params = useMarketsSearchParams();
+  // Read after hydration: the server renders the grid, which has no stored choice to know about
+  const [stored, setStored] = useState<MarketsView | undefined>();
+  useEffect(() => {
+    const v = localStorage.getItem(VIEW_KEY);
+    if (v === "grid" || v === "list") setStored(v);
+  }, []);
+  const view = params.view ?? stored ?? "grid";
+  const onViewChange = (v: MarketsView) => {
+    localStorage.setItem(VIEW_KEY, v);
+    params.setView(v);
+  };
+  return (
+    <>
+      <PageContent params={params} view={view} onViewChange={onViewChange} />
+      {/* Outside .if-main, whose transform would pin the fixed bookmark and pane to the page instead of the window */}
+      <LiveFeed />
+    </>
+  );
+}
+
+export default Markets;

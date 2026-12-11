@@ -264,7 +264,7 @@ function CollectionsPage() {
         <div className="mk-empty">
           <p className="mk-empty-t">No markets in this collection</p>
           <p>
-            Add one with the star on any <a href="/markets">market</a>.
+            Add one with the star on any <a href="/">market</a>.
           </p>
         </div>
       )}

@@ -388,7 +388,7 @@
 /* Tailwind's preflight lets links inherit their colour, and the old screens are drawn on that: a
    market title is a link with no colour of its own. The winner's reset paints every link violet,
    so links inherit here again. `:where` keeps it at zero specificity, so any class in the kit that
-   gives a link its colour (.home-more a, .ef-footer a…) still wins. */
+   gives a link its colour (.ef-footer a…) still wins. */
 :where(a) { color: inherit; }
 
 #root { display: flex; flex-direction: column; min-height: 100vh; }

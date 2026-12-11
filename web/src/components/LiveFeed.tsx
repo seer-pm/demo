@@ -51,8 +51,8 @@ function useFollowingItems(enabled: boolean) {
 }
 
 /**
- * The design's Live pane: a bookmark on the right edge opens a pane with what happened lately on the markets
- * the home charts ("For you") and on the markets in the reader's collections ("Following"). The bookmark
+ * The design's Live pane: a bookmark on the right edge opens a pane with what happened lately on the funded
+ * markets ("For you") and on the markets in the reader's collections ("Following"). The bookmark
  * counts what is new since the pane was last opened, slides in after load and squeezes now and then until the
  * pane has been opened once. F toggles the pane, Escape closes it.
  */

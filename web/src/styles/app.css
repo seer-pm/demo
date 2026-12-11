@@ -8,8 +8,6 @@
 /* The footer's frame (.sa-foot), which the kit's AppFooter renders */
 @import "../../../packages/seer-pm-ui-kit/src/styles/standalone.css";
 /* The design's page stylesheets, verbatim */
-@import "./design/market-chart.css" layer(components);
-@import "./design/home.css" layer(components);
 @import "./design/markets.css" layer(components);
 @import "./design/market.css" layer(components);
 @import "./design/how.css" layer(components);

@@ -24,7 +24,7 @@ import DepositGuide from "../DepositGuide";
 import { UseSmartAccountToggle } from "./UseSmartAccountToggle";
 
 const NAV = [
-  { href: "/markets", label: "Markets" },
+  { href: "/", label: "Markets" },
   { href: "/leaderboard", label: "Leaderboard" },
   { href: "/create-market", label: "Create market" },
 ];
@@ -32,8 +32,8 @@ const NAV = [
 /** This app is the one the menus would point back to, so they list only the others */
 const OTHER_APPS = SEER_APPS.filter((a) => a.id !== "seer");
 
-/** The home asks with its own large field and the markets list has its search, so the top bar's field stays off */
-const PAGES_WITHOUT_ASK = ["/", "/markets"];
+/** The markets list has its own search, so the top bar's field stays off there */
+const PAGES_WITHOUT_ASK = ["/"];
 
 const HELP_LINKS = [
   { href: paths.getHelp(), label: "Get help" },
@@ -250,7 +250,9 @@ export default function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const { Modal, openModal, closeModal } = useModal("deposit-modal", true);
   const path = urlParsed.pathname;
-  const isCurrent = (href: string) => path.startsWith(href);
+  // The list at / also owns the market pages under /markets/; any other prefix match would light it on every page
+  const isCurrent = (href: string) =>
+    href === "/" ? path === "/" || path.startsWith("/markets/") : path.startsWith(href);
   const showAsk = !PAGES_WITHOUT_ASK.includes(path);
 
   // Below 768px the field takes a second row under the bar, which the kit sizes from this body class
