@@ -441,8 +441,8 @@ export function SwapTokensMarket({
             className={clsx("mk-tbox is-clickable", focusContainer === 0 && "is-focus")}
           >
             <p className="mk-tlabel">You pay</p>
-            <div className="flex justify-between items-start">
-              <div>
+            <div className="flex justify-between items-start gap-3">
+              <div className="min-w-0 flex-1">
                 <Input
                   autoComplete="off"
                   type="number"
@@ -556,8 +556,8 @@ export function SwapTokensMarket({
             className={clsx("mk-tbox is-clickable", focusContainer === 1 && "is-focus")}
           >
             <p className="mk-tlabel">You will get</p>
-            <div className="flex justify-between items-start">
-              <div>
+            <div className="flex justify-between items-start gap-3">
+              <div className="min-w-0 flex-1">
                 <Input
                   autoComplete="off"
                   type="number"
