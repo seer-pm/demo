@@ -4,8 +4,8 @@ import { ConditionalMarketAlert } from "@/components/Market/ConditionalMarketAle
 import { ConditionalTokenActions } from "@/components/Market/ConditionalTokenActions";
 import { MarketAnswerCard } from "@/components/Market/Header/MarketAnswerCard";
 import MarketFavorite from "@/components/Market/Header/MarketFavorite";
-import { MajorEvents } from "@/components/Market/MajorEvents/MajorEvents";
 import MarketChart from "@/components/Market/MarketChart/MarketChart";
+import { MarketLife } from "@/components/Market/MarketLife";
 import MarketTabs from "@/components/Market/MarketTabs/MarketTabs";
 import { MobileMarketActions } from "@/components/Market/MobileMarketActions";
 import { SwapTokens } from "@/components/Market/SwapTokens/SwapTokens";
@@ -254,6 +254,8 @@ function MarketPage() {
             <MarketChart market={market} />
           </section>
 
+          <MarketLife market={market} />
+
           <section className="mk-sec" aria-label="Market details">
             <MarketTabs market={market} activeOutcome={outcomeIndex} onOutcomeChange={onOutcomeChange} />
           </section>
@@ -272,7 +274,6 @@ function MarketPage() {
               <ConditionalTokenActions market={market} account={account} outcomeIndex={outcomeIndex} />
             </>
           )}
-          <MajorEvents market={market} />
         </aside>
       </div>
 
