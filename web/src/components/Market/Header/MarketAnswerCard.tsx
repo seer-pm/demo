@@ -86,10 +86,8 @@ export function MarketAnswerCard({ market }: { market: Market }) {
       <h1 className="if-card-q">{market.marketName}</h1>
 
       {isConditional && parent && (
-        <p className="mk-runs">
-          Only resolves if
-          <a href={paths.market(parent)}>“{parent.marketName}”</a>
-          resolves to
+        <p className="mk-runs mk-runs--text">
+          Only resolves if <a href={paths.market(parent)}>“{parent.marketName}”</a> resolves to{" "}
           <a
             href={`${paths.market(parent)}?outcome=${encodeURIComponent(parent.outcomes[Number(market.parentOutcome)])}`}
           >
