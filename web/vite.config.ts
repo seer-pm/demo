@@ -150,6 +150,8 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "../packages/seer-pm-sdk/abis/EternalFarmingAbi.ts"),
       },
       { find: "@seer-pm/sdk/sign-in", replacement: path.resolve(seerPmSdkSrc, "sign-in.ts") },
+      { find: "@seer-pm/sdk/market-types", replacement: path.resolve(seerPmSdkSrc, "market-types.ts") },
+      { find: "@seer-pm/sdk/market", replacement: path.resolve(seerPmSdkSrc, "market.ts") },
       {
         find: "@seer-pm/rewards/claims",
         replacement: path.resolve(__dirname, "../packages/seer-pm-rewards/src/claims.ts"),
