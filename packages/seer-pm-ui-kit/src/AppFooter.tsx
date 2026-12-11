@@ -7,6 +7,8 @@ import { SEER_APPS, SEER_FOOTER_COLUMNS, SEER_TAGLINE, isExternal, isSeerSite, t
 export type AppFooterProps = {
   /** Marks the current app in the Seer apps row */
   appId?: SeerAppId;
+  /** The Seer apps row; a site that lists the apps in its menu can leave it out */
+  apps?: boolean;
   columns?: FooterColumn[];
   tagline?: string;
   /** A line about the page's data, printed at the bottom */
@@ -15,41 +17,43 @@ export type AppFooterProps = {
 };
 
 /** Footer shared by every Seer site, the winner's (.ef-footer.if-foot): the Seer apps, the brand, link columns and a note line */
-export function AppFooter({ appId, columns = SEER_FOOTER_COLUMNS, tagline = SEER_TAGLINE, note, className }: AppFooterProps) {
+export function AppFooter({ appId, apps = true, columns = SEER_FOOTER_COLUMNS, tagline = SEER_TAGLINE, note, className }: AppFooterProps) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   return (
     <footer className={cn("ef-footer if-foot sa-foot", className)}>
-      <div className="if-foot-apps">
-        <h2 className="if-foot-apps-h" id={`${id}-a`}>
-          Seer apps
-        </h2>
-        <nav aria-labelledby={`${id}-a`}>
-          <ul className="if-apps">
-            {SEER_APPS.map((a) => {
-              const body = (
-                <>
-                  <AppIcon name={a.icon} />
-                  <span>
-                    <b>{a.name}</b>
-                    <small>{a.note}</small>
-                  </span>
-                </>
-              );
-              return (
-                <li key={a.id}>
-                  {a.href || a.id === appId ? (
-                    <a href={a.href ?? "/"} aria-current={a.id === appId ? "page" : undefined}>
-                      {body}
-                    </a>
-                  ) : (
-                    <a aria-disabled="true">{body}</a>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-      </div>
+      {apps && (
+        <div className="if-foot-apps">
+          <h2 className="if-foot-apps-h" id={`${id}-a`}>
+            Seer apps
+          </h2>
+          <nav aria-labelledby={`${id}-a`}>
+            <ul className="if-apps">
+              {SEER_APPS.map((a) => {
+                const body = (
+                  <>
+                    <AppIcon name={a.icon} />
+                    <span>
+                      <b>{a.name}</b>
+                      <small>{a.note}</small>
+                    </span>
+                  </>
+                );
+                return (
+                  <li key={a.id}>
+                    {a.href || a.id === appId ? (
+                      <a href={a.href ?? "/"} aria-current={a.id === appId ? "page" : undefined}>
+                        {body}
+                      </a>
+                    ) : (
+                      <a aria-disabled="true">{body}</a>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        </div>
+      )}
       <div className="ef-footer-grid if-foot-grid">
         <div className="if-foot-brand">
           <a href="https://seer.pm" aria-label="Seer home">
