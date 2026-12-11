@@ -16,5 +16,6 @@ const COLUMNS = [
 ];
 
 export default function Footer() {
-  return <AppFooter appId="seer" columns={COLUMNS} />;
+  // The top bar's Products menu lists the other apps
+  return <AppFooter appId="seer" apps={false} columns={COLUMNS} />;
 }
