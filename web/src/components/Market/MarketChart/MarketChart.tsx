@@ -300,7 +300,7 @@ function MarketChart({
     : "Custom";
 
   return (
-    <div className={clsx("if-chart mk-pchart", isShowDateRangePicker && "z-30")}>
+    <div className={clsx("if-chart mk-pchart", embedded && "mk-pchart--embedded", isShowDateRangePicker && "z-30")}>
       <div className="if-chart-head">
         <div className="mk-pchart-ranges">
           <PillTabs<ChartOptionPeriod | "Custom">
@@ -367,7 +367,9 @@ function MarketChart({
           showLegend={outcomeIndex === undefined}
         />
       ) : (
-        <p className="if-chart-note">No price history yet.</p>
+        <div className="mk-pchart-frame">
+          <p className="if-chart-note">No price history yet.</p>
+        </div>
       )}
     </div>
   );
@@ -541,22 +543,25 @@ function LightweightChart({
           market={market}
         />
       )}
-      <div className="if-chart-plot">
-        <div ref={chartContainerRef} />
-        {tooltipData && (
-          <ChartTip x={tooltipData.x} y={tooltipData.y}>
-            <span className="text-fg-2">{format(new Date(tooltipData.time * 1000), "d MMM yyyy, HH:mm")}</span>
-            {tooltipData.values.map((item) => (
-              <span key={item.name} className="grid min-w-0 grid-cols-[10px_minmax(0,1fr)_auto] items-center gap-1.5">
-                <i className="h-[3px] w-2.5 rounded-sm" style={{ backgroundColor: item.color }} />
-                <span className="truncate">{item.name}</span>
-                <b className="pl-2 font-mono font-medium">
-                  {formatChartValue(market, item.value, market.type === "Futarchy" ? 3 : 2)}
-                </b>
-              </span>
-            ))}
-          </ChartTip>
-        )}
+      {/* The design's chart frame. The padding sits outside .if-chart-plot, which places the tip from its own corner */}
+      <div className="mk-pchart-frame">
+        <div className="if-chart-plot">
+          <div ref={chartContainerRef} />
+          {tooltipData && (
+            <ChartTip x={tooltipData.x} y={tooltipData.y}>
+              <span className="text-fg-2">{format(new Date(tooltipData.time * 1000), "d MMM yyyy, HH:mm")}</span>
+              {tooltipData.values.map((item) => (
+                <span key={item.name} className="grid min-w-0 grid-cols-[10px_minmax(0,1fr)_auto] items-center gap-1.5">
+                  <i className="h-[3px] w-2.5 rounded-sm" style={{ backgroundColor: item.color }} />
+                  <span className="truncate">{item.name}</span>
+                  <b className="pl-2 font-mono font-medium">
+                    {formatChartValue(market, item.value, market.type === "Futarchy" ? 3 : 2)}
+                  </b>
+                </span>
+              ))}
+            </ChartTip>
+          )}
+        </div>
       </div>
     </>
   );
