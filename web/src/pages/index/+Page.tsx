@@ -1,4 +1,5 @@
 import { AskField } from "@/components/AskField";
+import { HeroCells } from "@/components/HeroCells";
 import { MarketCard } from "@/components/Market/MarketCard";
 import { MarketsMapChart, MarketsMapTally } from "@/components/MarketsMapChart";
 import { useMarketsMap } from "@/hooks/useMarketsMap";
@@ -19,33 +20,6 @@ const WINDOW = 30 * DAY;
 
 function formatDate(ts: number) {
   return new Date(ts * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-}
-
-/** The hero's backdrop of market cells, in the status colours. Seeded, so server and client draw the same mosaic */
-function HeroCells() {
-  const cols = 75;
-  const rows = 24;
-  let seed = 20261210;
-  const rand = () => {
-    seed = (seed * 1664525 + 1013904223) % 4294967296;
-    return seed / 4294967296;
-  };
-  const pick = () => {
-    const r = rand();
-    if (r < 0.55) return "s-open";
-    if (r < 0.8) return "s-closed";
-    if (r < 0.92) return "s-notopen";
-    if (r < 0.96) return "s-waiting";
-    if (r < 0.98) return "s-pending";
-    return "s-dispute";
-  };
-  return (
-    <div className="home-cells" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${cols}, 12px)` }}>
-      {Array.from({ length: cols * rows }, (_, i) => (
-        <i key={i} className={pick()} />
-      ))}
-    </div>
-  );
 }
 
 function SectionHead({ id, title, sub, children }: { id: string; title: string; sub?: string; children?: ReactNode }) {
