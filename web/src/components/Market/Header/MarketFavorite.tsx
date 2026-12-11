@@ -20,7 +20,7 @@ import { useState } from "react";
  * The design's follow star (.if-star): adds the market to one of the reader's collections. `label` adds the
  * design's "Follow" text, as on the market page.
  */
-function MarketFavorite({ market, label }: { market: Market; label?: boolean }) {
+function MarketFavorite({ market, label }: { market: Pick<Market, "id" | "marketName">; label?: boolean }) {
   const accessToken = useGlobalState((state) => state.accessToken);
   const isAccountConnectedAndSignedIn = useIsConnectedAndSignedIn();
 
