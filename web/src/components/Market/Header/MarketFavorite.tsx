@@ -16,8 +16,11 @@ import { Market } from "@seer-pm/sdk";
 import clsx from "clsx";
 import { useState } from "react";
 
-/** The design's follow star (.if-star): adds the market to one of the reader's collections */
-function MarketFavorite({ market }: { market: Market }) {
+/**
+ * The design's follow star (.if-star): adds the market to one of the reader's collections. `label` adds the
+ * design's "Follow" text, as on the market page.
+ */
+function MarketFavorite({ market, label }: { market: Market; label?: boolean }) {
   const accessToken = useGlobalState((state) => state.accessToken);
   const isAccountConnectedAndSignedIn = useIsConnectedAndSignedIn();
 
@@ -146,7 +149,7 @@ function MarketFavorite({ market }: { market: Market }) {
       >
         <button
           type="button"
-          className="if-star"
+          className={clsx("if-star", label && "if-star--label mk-follow")}
           aria-pressed={isFavorite}
           aria-label={`${isFavorite ? "In a collection" : "Add to a collection"}: ${market.marketName}`}
           title={
@@ -160,6 +163,11 @@ function MarketFavorite({ market }: { market: Market }) {
           <svg className="if-star-ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
             <path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9z" />
           </svg>
+          {label && (
+            <span className="if-star-text" aria-hidden="true">
+              {isFavorite ? "Following" : "Follow"}
+            </span>
+          )}
         </button>
       </DropdownWrapper>
     </>

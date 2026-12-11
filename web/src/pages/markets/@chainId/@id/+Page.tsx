@@ -198,7 +198,7 @@ function MarketPage() {
         <a className="mk-back" href="/markets">
           ← Markets
         </a>
-        <div className="mk-bar-actions">{market.id !== "0x000" && <MarketFavorite market={market} />}</div>
+        <div className="mk-bar-actions">{market.id !== "0x000" && <MarketFavorite market={market} label />}</div>
       </div>
       <div className="mk-alerts">
         {marketStatus !== MarketStatus.CLOSED && !isOfficialMarketFactory(market.factory, market.chainId) && (
