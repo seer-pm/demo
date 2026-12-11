@@ -51,6 +51,13 @@
 .mk-answer .if-card-q { font-size: var(--fs-2xl, 28px); display: block; -webkit-line-clamp: unset; overflow: visible; text-wrap: balance; }
 .mk-answer .if-quiet { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); font-size: var(--fs-sm); color: var(--text-2); }
 .mk-answer .if-drawer-row { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+/* The drawer's tables: an outcome name wraps so the amounts keep their width, and a row header reads as a cell */
+.mk-dtable th[scope="row"] { font-weight: var(--fw-regular, 400); white-space: normal; min-width: 160px; }
+.mk-dtable td { white-space: normal; }
+.mk-dtable td.num { white-space: nowrap; }
+.mk-dtable tbody tr:last-child th { border-bottom: 0; }
+.mk-dtable .mk-link { font-size: inherit; }
+.mk-rnext { display: inline-flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .mk-alerts { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
 .mk-alerts:empty { display: none; }
 .mk-side { display: grid; gap: var(--space-4); }
