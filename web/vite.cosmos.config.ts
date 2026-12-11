@@ -28,6 +28,7 @@ export default defineConfig({
       "@seer-pm/sdk": path.resolve(__dirname, "../packages/seer-pm-sdk/src/index.ts"),
       "@seer-pm/react": path.resolve(__dirname, "../packages/seer-pm-react/src/index.ts"),
       "@seer-pm/discussions": path.resolve(__dirname, "../packages/seer-pm-discussions/src/index.ts"),
+      "@seer-pm/ui-kit": path.resolve(__dirname, "../packages/seer-pm-ui-kit/src/index.ts"),
     },
   },
 });

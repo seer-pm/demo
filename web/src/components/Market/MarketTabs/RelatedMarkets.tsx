@@ -1,4 +1,3 @@
-import { Alert } from "@/components/Alert";
 import MarketsPagination from "@/components/Market/MarketsPagination";
 import { useRelatedMarkets } from "@/hooks/useRelatedMarkets";
 import { getGraphMarketQueryFn, getUseGraphMarketKey, useMarket } from "@seer-pm/react";
@@ -6,14 +5,10 @@ import { Market } from "@seer-pm/sdk";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { zeroAddress } from "viem";
-import { MarketHeader } from "../Header/MarketHeader";
+import { MarketCard } from "../MarketCard";
 
 interface RelatedMarketsProps {
   market: Market;
-}
-
-function RelatedMarket({ market }: RelatedMarketsProps) {
-  return <MarketHeader market={market} type="small" images={market?.images} />;
 }
 
 interface UseFilterRelatedMarketsParams {
@@ -139,32 +134,41 @@ export function RelatedMarkets({
   }
 
   if (markets.length === 0) {
-    return <Alert type="warning">No markets found.</Alert>;
+    return (
+      <div className="ef-empty">
+        <p className="ef-empty-title">No related markets</p>
+        <p>Markets conditioned on one of this market's outcomes show here.</p>
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-3 mb-4">
-        <label htmlFor="outcome-search" className="text-sm font-medium text-base-content">
-          Search by outcome:
+    <div className="space-y-4">
+      <div className="mk-panel-tools">
+        <label htmlFor="outcome-search" className="ef-sr-only">
+          Find by outcome
         </label>
         <input
           id="outcome-search"
-          type="text"
-          placeholder="Type outcome name..."
+          type="search"
+          placeholder="Find by outcome"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          className="input input-bordered bg-base-100 focus:outline-purple-primary flex-1 max-w-md"
+          className="ef-input mk-hsearch"
         />
       </div>
 
       {filteredMarkets.length === 0 ? (
-        <Alert type="warning">No markets found for the searched outcome.</Alert>
+        <div className="ef-empty">
+          <p className="ef-empty-title">No related market matches that outcome</p>
+        </div>
       ) : (
         <>
-          {pagedMarkets.map((market) => (
-            <RelatedMarket market={market} key={market.id} />
-          ))}
+          <div className="mk-rel-grid">
+            {pagedMarkets.map((market) => (
+              <MarketCard market={market} key={market.id} />
+            ))}
+          </div>
 
           {filteredMarkets.length > ITEMS_PER_PAGE && (
             <MarketsPagination

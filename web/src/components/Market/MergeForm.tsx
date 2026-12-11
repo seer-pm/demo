@@ -9,11 +9,9 @@ import { useTokenBalance, useTokenBalances } from "@seer-pm/react";
 import { useTokensInfo } from "@seer-pm/react";
 import { Market } from "@seer-pm/sdk";
 import { getRouterAddress } from "@seer-pm/sdk";
-import clsx from "clsx";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { Address, formatUnits, parseUnits } from "viem";
-import { Alert } from "../Alert";
 import { ApproveButton } from "../Form/ApproveButton";
 import { SwitchChainButtonWrapper } from "../Form/SwitchChainButtonWrapper";
 
@@ -63,6 +61,7 @@ export function MergeForm({ account, market }: MergeFormProps) {
     watch,
     trigger,
     setValue,
+    setFocus,
   } = useFormReturn;
 
   const [useAltCollateral, amount] = watch(["useAltCollateral", "amount"]);
@@ -103,55 +102,20 @@ export function MergeForm({ account, market }: MergeFormProps) {
 
   const maxPositionAmount = balances?.reduce((min, curr) => (min < curr ? min : curr), balances?.[0] ?? 0n) ?? 0n;
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-      <div>
-        <div className="mb-4">
-          <Alert type="info">
-            <p className="text-[14px]">To merge, provide an equal number of tokens for each outcome.</p>
-          </Alert>
-        </div>
-        <div className="flex justify-between items-center">
-          <div className="text-[14px]">Amount</div>
-          <div
-            className="text-purple-primary cursor-pointer"
-            onClick={() => {
-              setValue("amount", formatUnits(maxPositionAmount, selectedCollateral.decimals), {
-                shouldValidate: true,
-                shouldDirty: true,
-              });
-            }}
-          >
-            Max
-          </div>
-        </div>
-        <div className={clsx("text-[12px] text-black-secondary mb-2 flex gap-1", isLoading ? "items-center" : "")}>
-          Balance:{" "}
-          <div>
-            {isLoading ? (
-              <div className="shimmer-container w-[80px] h-[13px]" />
-            ) : (
-              <div className="max-h-[80px] overflow-y-auto custom-scrollbar">
-                {balances && balances.length > 0
-                  ? balances.map((balance, index) => {
-                      return (
-                        <div key={tokensInfo?.[index]?.address}>
-                          {displayBalance(balance, 18, true)} {tokensInfo?.[index]?.symbol}
-                        </div>
-                      );
-                    })
-                  : 0}
-              </div>
-            )}
-          </div>
-        </div>
+    <form onSubmit={handleSubmit(onSubmit)} className="mk-tform">
+      <div className="mk-tbox is-clickable" onClick={() => setFocus("amount")}>
+        <label className="mk-tlabel" htmlFor="mk-merge-amount">
+          Amount of each outcome token
+        </label>
         <Input
+          id="mk-merge-amount"
           autoComplete="off"
           type="number"
           min="0"
           step="any"
+          placeholder="0"
           {...register("amount", {
             required: "This field is required.",
-            // valueAsNumber: true,
             validate: (v) => {
               if (Number.isNaN(Number(v)) || Number(v) < 0) {
                 return "Amount must be greater than 0.";
@@ -163,10 +127,45 @@ export function MergeForm({ account, market }: MergeFormProps) {
               return true;
             },
           })}
-          className="w-full"
+          className="mk-tamount"
           useFormReturn={useFormReturn}
+          errorClassName="mk-terr"
         />
+        <div className="flex justify-end items-center gap-1">
+          {isLoading ? (
+            <div className="shimmer-container w-[80px] h-[13px]" />
+          ) : (
+            <p className="mk-tbal">up to {displayBalance(maxPositionAmount, 18, true)}</p>
+          )}
+          <button
+            type="button"
+            className="ef-chip mk-tmax"
+            onClick={() => {
+              setValue("amount", formatUnits(maxPositionAmount, selectedCollateral.decimals), {
+                shouldValidate: true,
+                shouldDirty: true,
+              });
+            }}
+          >
+            Max
+          </button>
+        </div>
       </div>
+      <p className="mk-tnote">
+        Merging takes an equal number of tokens from each outcome and returns the same amount of{" "}
+        {selectedCollateral.symbol}.
+      </p>
+      {!isLoading && balances && balances.length > 0 && (
+        <div className="mk-tquote mk-tbals">
+          <p className="mk-tlabel">Your outcome tokens</p>
+          {balances.map((balance, index) => (
+            <div className="mk-trow" key={tokensInfo?.[index]?.address ?? index}>
+              <span>{tokensInfo?.[index]?.symbol}</span>
+              <span>{displayBalance(balance, 18, true)}</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       <AltCollateralSwitch {...register("useAltCollateral")} market={market} />
 

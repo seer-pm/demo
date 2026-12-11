@@ -1,6 +1,5 @@
 import { useGlobalState } from "@/hooks/useGlobalState";
 import { Parameter, QuestionIcon } from "@/lib/icons";
-import clsx from "clsx";
 import { useForm } from "react-hook-form";
 import Button from "../../Form/Button";
 import FormError from "../../Form/FormError";
@@ -43,7 +42,7 @@ export default function SwapTokensMaxSlippage({ onReturn }: { onReturn: () => vo
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-2">
-        <p className="font-semibold text-[18px]">Parameters</p>
+        <p className="if-trade-title">Parameters</p>
         <Parameter />
       </div>
       <div className="flex gap-1 items-center">
@@ -57,8 +56,13 @@ export default function SwapTokensMaxSlippage({ onReturn }: { onReturn: () => vo
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {MAX_SLIPPAGE_OPTIONS.map((option) => (
-          <div
+          <button
+            type="button"
             key={option.value}
+            aria-pressed={
+              (option.value !== "custom" && maxSlippage === option.value) ||
+              (option.value === "custom" && !MAX_SLIPPAGE_OPTIONS.map((x) => x.value).includes(maxSlippage))
+            }
             onClick={() => {
               if (option.value !== "custom") {
                 setValue("maxSlippage", option.value);
@@ -68,15 +72,10 @@ export default function SwapTokensMaxSlippage({ onReturn }: { onReturn: () => vo
                 trigger("maxSlippage");
               }
             }}
-            className={clsx(
-              "pill-button",
-              ((option.value !== "custom" && maxSlippage === option.value) ||
-                (option.value === "custom" && !MAX_SLIPPAGE_OPTIONS.map((x) => x.value).includes(maxSlippage))) &&
-                "pill-button-active",
-            )}
+            className="ef-chip"
           >
             {option.text}
-          </div>
+          </button>
         ))}
       </div>
       <div className="flex items-center gap-2">

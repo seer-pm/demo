@@ -13,6 +13,7 @@ import { useForm } from "react-hook-form";
 import { Address, formatUnits, parseUnits } from "viem";
 import { ApproveButton } from "../Form/ApproveButton";
 import { SwitchChainButtonWrapper } from "../Form/SwitchChainButtonWrapper";
+import { TokenImage } from "./SwapTokens/TokenSelector";
 
 export interface SplitFormValues {
   amount: string;
@@ -43,6 +44,7 @@ export function SplitForm({ account, market }: SplitFormProps) {
     watch,
     trigger,
     setValue,
+    setFocus,
   } = useFormReturn;
 
   const [useAltCollateral, amount] = watch(["useAltCollateral", "amount"]);
@@ -87,12 +89,51 @@ export function SplitForm({ account, market }: SplitFormProps) {
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-      <div>
-        <div className="flex justify-between items-center">
-          <div className="text-[14px]">Amount</div>
-          <div
-            className="text-purple-primary cursor-pointer"
+    <form onSubmit={handleSubmit(onSubmit)} className="mk-tform">
+      <div className="mk-tbox is-clickable" onClick={() => setFocus("amount")}>
+        <label className="mk-tlabel" htmlFor="mk-mint-amount">
+          You deposit
+        </label>
+        <div className="flex justify-between items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <Input
+              id="mk-mint-amount"
+              autoComplete="off"
+              type="number"
+              min="0"
+              step="any"
+              placeholder="0"
+              {...register("amount", {
+                required: "This field is required.",
+                validate: (v) => {
+                  if (Number.isNaN(Number(v)) || Number(v) < 0) {
+                    return "Amount must be greater than 0.";
+                  }
+                  if (parseUnits(String(v), selectedCollateral.decimals) > balance) {
+                    return NOT_ENOUGH_BALANCE_ERROR;
+                  }
+
+                  return true;
+                },
+              })}
+              className="mk-tamount"
+              useFormReturn={useFormReturn}
+              errorClassName="mk-terr"
+            />
+          </div>
+          <TokenImage token={selectedCollateral} />
+        </div>
+        <div className="flex justify-end items-center gap-1">
+          {isFetchingBalance ? (
+            <div className="shimmer-container w-[80px] h-[13px]" />
+          ) : (
+            <p className="mk-tbal">
+              {displayBalance(balance, selectedCollateral.decimals)} {selectedCollateral.symbol}
+            </p>
+          )}
+          <button
+            type="button"
+            className="ef-chip mk-tmax"
             onClick={() => {
               setValue("amount", formatUnits(balance, selectedCollateral.decimals), {
                 shouldValidate: true,
@@ -101,43 +142,10 @@ export function SplitForm({ account, market }: SplitFormProps) {
             }}
           >
             Max
-          </div>
+          </button>
         </div>
-        <div className="text-[12px] text-black-secondary mb-2 flex items-center gap-1">
-          Balance:{" "}
-          <div>
-            {isFetchingBalance ? (
-              <div className="shimmer-container w-[80px] h-[13px]" />
-            ) : (
-              <>
-                {displayBalance(balance, selectedCollateral.decimals)} {selectedCollateral.symbol}
-              </>
-            )}
-          </div>
-        </div>
-        <Input
-          autoComplete="off"
-          type="number"
-          min="0"
-          step="any"
-          {...register("amount", {
-            required: "This field is required.",
-            // valueAsNumber: true,
-            validate: (v) => {
-              if (Number.isNaN(Number(v)) || Number(v) < 0) {
-                return "Amount must be greater than 0.";
-              }
-              if (parseUnits(String(v), selectedCollateral.decimals) > balance) {
-                return NOT_ENOUGH_BALANCE_ERROR;
-              }
-
-              return true;
-            },
-          })}
-          className="w-full"
-          useFormReturn={useFormReturn}
-        />
       </div>
+      <p className="mk-tnote">You get the same amount of every outcome token.</p>
 
       <AltCollateralSwitch {...register("useAltCollateral")} market={market} />
 

@@ -1,6 +1,7 @@
 import { Alert } from "@/components/Alert";
 import Button from "@/components/Form/Button";
 import Input from "@/components/Form/Input";
+import { PageHead } from "@/components/Layout/PageHead";
 import { Spinner } from "@/components/Spinner";
 import { useMarketImages } from "@/hooks/useMarketImages";
 import { SUPPORTED_CHAINS } from "@/lib/chains";
@@ -28,7 +29,7 @@ function MarketCheck({ id, chainId }: { id: Address; chainId: SupportedChain }) 
 
   if (isMarketError) {
     return (
-      <div className="py-10 px-10">
+      <div className="if-main">
         <Alert type="error" className="mb-5">
           Market not found
         </Alert>
@@ -38,7 +39,7 @@ function MarketCheck({ id, chainId }: { id: Address; chainId: SupportedChain }) 
 
   if (isMarketPending || !market) {
     return (
-      <div className="py-10 px-10">
+      <div className="if-main">
         <Spinner />
       </div>
     );
@@ -47,7 +48,7 @@ function MarketCheck({ id, chainId }: { id: Address; chainId: SupportedChain }) 
   const blockExplorerUrl = SUPPORTED_CHAINS?.[chainId]?.blockExplorers?.default?.url;
 
   return (
-    <div className="w-[924px] max-w-[90%] mx-auto py-[65px] text-center space-y-[24px]">
+    <div className="text-center space-y-[24px]">
       <div>
         <div className="text-[24px] font-semibold mb-[16px]">Market Name</div>
         <div>{market.marketName}</div>
@@ -157,35 +158,41 @@ function VerificationCheckPage() {
   };
 
   return (
-    <div className="w-[924px] max-w-[90%] mx-auto py-[65px] text-center">
-      {!chain && <Alert type="warning">Connect your wallet to a supported network.</Alert>}
+    <div className="if-main pg-form">
+      <PageHead
+        title="Verification check"
+        lede="Check a market against the verified markets registry's rules before you submit it."
+      />
+      <div className="text-center">
+        {!chain && <Alert type="warning">Connect your wallet to a supported network.</Alert>}
 
-      {chain && (
-        <form onSubmit={useFormReturn.handleSubmit(onSubmit)}>
-          <div>
-            <div className="text-[24px] font-semibold mb-[32px]">Market address</div>
-            <Input
-              autoComplete="off"
-              {...useFormReturn.register("address", {
-                required: "This field is required.",
-                validate: (v) => {
-                  if (!isAddress(v)) {
-                    return "Invalid address.";
-                  }
+        {chain && (
+          <form onSubmit={useFormReturn.handleSubmit(onSubmit)}>
+            <div>
+              <div className="text-[24px] font-semibold mb-[32px]">Market address</div>
+              <Input
+                autoComplete="off"
+                {...useFormReturn.register("address", {
+                  required: "This field is required.",
+                  validate: (v) => {
+                    if (!isAddress(v)) {
+                      return "Invalid address.";
+                    }
 
-                  return true;
-                },
-              })}
-              className="w-full"
-              useFormReturn={useFormReturn}
-            />
-          </div>
+                    return true;
+                  },
+                })}
+                className="w-full"
+                useFormReturn={useFormReturn}
+              />
+            </div>
 
-          <div className="space-x-[24px]">
-            <Button type="submit" text="Submit" />
-          </div>
-        </form>
-      )}
+            <div className="space-x-[24px]">
+              <Button type="submit" text="Submit" />
+            </div>
+          </form>
+        )}
+      </div>
     </div>
   );
 }

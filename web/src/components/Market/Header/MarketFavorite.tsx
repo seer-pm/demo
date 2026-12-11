@@ -9,22 +9,18 @@ import { useGlobalState } from "@/hooks/useGlobalState";
 import { useIsConnectedAndSignedIn } from "@/hooks/useIsConnectedAndSignedIn";
 import { useModal } from "@/hooks/useModal";
 import { useSignIn } from "@/hooks/useSignIn";
-import { CheckIcon, PlusCircleIcon, PlusIcon, StarFilled, StarOutlined } from "@/lib/icons";
+import { CheckIcon, PlusCircleIcon, PlusIcon } from "@/lib/icons";
 import { isAccessTokenExpired } from "@/lib/utils";
 import { checkWalletConnectCallback } from "@/lib/wallet";
 import { Market } from "@seer-pm/sdk";
 import clsx from "clsx";
 import { useState } from "react";
 
-function MarketFavorite({
-  market,
-  colorClassName,
-  iconWidth = "14",
-}: {
-  market: Market;
-  colorClassName?: string;
-  iconWidth?: string;
-}) {
+/**
+ * The design's follow star (.if-star): adds the market to one of the reader's collections. `label` adds the
+ * design's "Follow" text, as on the market page.
+ */
+function MarketFavorite({ market, label }: { market: Pick<Market, "id" | "marketName">; label?: boolean }) {
   const accessToken = useGlobalState((state) => state.accessToken);
   const isAccountConnectedAndSignedIn = useIsConnectedAndSignedIn();
 
@@ -151,19 +147,28 @@ function MarketFavorite({
           </>
         }
       >
-        {isFavorite ? (
-          <div className="tooltip cursor-pointer">
-            <p className="tooltiptext">Remove from collection</p>
-            <StarFilled width={iconWidth} />
-          </div>
-        ) : (
-          <div className={clsx(colorClassName, "tooltip cursor-pointer")}>
-            <p className="tooltiptext">
-              {isAccountConnectedAndSignedIn ? "Add to collection" : "Sign in to add to collection"}
-            </p>
-            <StarOutlined width={iconWidth} />
-          </div>
-        )}
+        <button
+          type="button"
+          className={clsx("if-star", label && "if-star--label mk-follow")}
+          aria-pressed={isFavorite}
+          aria-label={`${isFavorite ? "In a collection" : "Add to a collection"}: ${market.marketName}`}
+          title={
+            isFavorite
+              ? "In a collection"
+              : isAccountConnectedAndSignedIn
+                ? "Add to collection"
+                : "Sign in to add to collection"
+          }
+        >
+          <svg className="if-star-ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+            <path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9z" />
+          </svg>
+          {label && (
+            <span className="if-star-text" aria-hidden="true">
+              {isFavorite ? "Following" : "Follow"}
+            </span>
+          )}
+        </button>
       </DropdownWrapper>
     </>
   );

@@ -1,0 +1,24 @@
+/* The app's stylesheet. `source(none)` and the @source lines below name what Tailwind scans,
+   relative to this file, because `netlify dev` runs the server from the repo root. */
+@import "tailwindcss" source(none);
+@import "./legacy-theme.css";
+
+/* The kit from its source, as the app takes the other workspace packages (see vite.config.ts) */
+@import "../../../packages/seer-pm-ui-kit/src/styles/index.css";
+/* The footer's frame (.sa-foot), which the kit's AppFooter renders */
+@import "../../../packages/seer-pm-ui-kit/src/styles/standalone.css";
+/* The design's page stylesheets, verbatim */
+@import "./design/markets.css" layer(components);
+@import "./design/market.css" layer(components);
+@import "./design/how.css" layer(components);
+@import "./design/developers.css" layer(components);
+@import "./seer.css" layer(components);
+
+@import "react-datepicker/dist/react-datepicker.css" layer(components);
+@import "./legacy.css" layer(components);
+/* Unlayered, as the package's own defaults are */
+@import "./discussions.css";
+
+@source "../";
+@source "../../../packages/seer-pm-ui-kit/src";
+@source "../../../packages/seer-pm-discussions/src";

@@ -1,6 +1,7 @@
 import { Link } from "@/components/Link";
 import Popover from "@/components/Popover.tsx";
 import { Spinner } from "@/components/Spinner";
+import { usePoolTokensInfo } from "@/hooks/usePoolTokensInfo";
 import { useSortedOutcomes } from "@/hooks/useSortedOutcomes.ts";
 import { useWinningOutcomes } from "@/hooks/useWinningOutcomes.ts";
 import { SUPPORTED_CHAINS } from "@/lib/chains.ts";
@@ -29,9 +30,7 @@ import {
   MarketTypes,
   SupportedChain,
   displayScalarBound,
-  getCollateralByIndex,
   getMarketEstimate,
-  getMarketPoolsPairs,
   getMarketStatus,
   getMarketType,
   getQuestionStatus,
@@ -55,7 +54,7 @@ interface MarketHeaderProps {
   outcomesCount?: number;
 }
 
-function MarketPnL({
+export function MarketPnL({
   account,
   chainId,
   marketId,
@@ -158,12 +157,6 @@ function OutcomesInfo({
   );
 }
 
-type PoolTokensInfo = {
-  outcome: string;
-  token0: { symbol: string; balance: number };
-  token1: { symbol: string; balance: number };
-}[];
-
 export function PoolTokensInfo({
   market,
   marketStatus,
@@ -173,43 +166,7 @@ export function PoolTokensInfo({
   marketStatus: MarketStatus;
   type: "default" | "preview" | "small";
 }) {
-  const { data: odds = [] } = useMarketOdds(market, type === "default");
-  const { data: indexesOrderedByOdds } = useSortedOutcomes(odds, market, marketStatus);
-
-  const poolsPairs = getMarketPoolsPairs(market);
-  const poolTokensInfo: PoolTokensInfo = poolsPairs.reduce((tokensInfo, _, j) => {
-    const i = indexesOrderedByOdds ? indexesOrderedByOdds[j] : j;
-    const tokenBalanceInfo = market.poolBalance[i];
-    if (!tokenBalanceInfo) {
-      return tokensInfo;
-    }
-    const poolPair = poolsPairs[i];
-
-    if (market.type === "Futarchy") {
-      // futarchy markets have 2 pools (YES and NO)
-      tokensInfo.push({
-        outcome: i === 0 ? "Yes" : "No",
-        ...tokenBalanceInfo,
-      });
-      return tokensInfo;
-    }
-
-    // generic markets have one pool for each outcome
-    const collateral = getCollateralByIndex(market, i);
-
-    const [token0, token1] =
-      collateral === poolPair.token0
-        ? [tokenBalanceInfo.token1, tokenBalanceInfo.token0]
-        : [tokenBalanceInfo.token0, tokenBalanceInfo.token1];
-
-    tokensInfo.push({
-      outcome: market.outcomes[i],
-      token0: token0,
-      token1: token1,
-    });
-    return tokensInfo;
-  }, [] as PoolTokensInfo);
-
+  const poolTokensInfo = usePoolTokensInfo(market, marketStatus, type);
   return (
     <ul className="list-decimal mx-5">
       {poolTokensInfo.map((pti) => (
@@ -291,7 +248,7 @@ export function MarketHeader({ market, images, type = "default", outcomesCount =
                 <img alt="network-icon" className="w-5 h-5 rounded-full" src={NETWORK_ICON_MAPPING[market.chainId]} />
               </a>
             </div>
-            {market.id !== "0x000" && <MarketFavorite market={market} colorClassName={colors?.text} />}
+            {market.id !== "0x000" && <MarketFavorite market={market} />}
           </div>
         </div>
         <div>{market.index && `#${market.index}`}</div>

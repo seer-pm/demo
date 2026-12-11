@@ -1,11 +1,9 @@
-import { Dropdown } from "@/components/Dropdown";
 import { useMarketTradeDraft, useTradeOrderType } from "@/hooks/useTradeFormDraft";
 import { getLiquidityUrlByMarket, isFillToEstimateEnabled } from "@seer-pm/sdk";
 import { Market } from "@seer-pm/sdk";
 import type { Token } from "@seer-pm/sdk";
 import { useState } from "react";
 import { Alert } from "../../Alert";
-import { OutcomeImage } from "../OutcomeImage";
 import { SwapTokensFillToEstimate } from "./SwapTokensFillToEstimate";
 import { SwapTokensLimitUpto } from "./SwapTokensLimitUpTo";
 import { SwapTokensMarket } from "./SwapTokensMarket";
@@ -46,7 +44,6 @@ export function SwapTokens({
   const { setDraft } = useMarketTradeDraft(market);
   const [isShowMaxSlippage, setShowMaxSlippage] = useState(false);
 
-  const outcomeText = market.outcomes[outcomeIndex];
   const isInvalidOutcome = market.type === "Generic" && outcomeIndex === market.wrappedTokens.length - 1;
   const showFillToEstimate = isFillToEstimateEnabled(market);
 
@@ -57,12 +54,26 @@ export function SwapTokens({
   ];
 
   return (
-    <div className="space-y-5 bg-base-100 p-[24px] shadow-md">
-      <div className="flex items-center space-x-[12px]">
-        <div className="flex-shrink-0">
-          <OutcomeImage image={outcomeImage} isInvalidOutcome={isInvalidOutcome} title={outcomeText} />
-        </div>
-        <div className="text-[16px]">{outcomeText}</div>
+    <section className="if-trade mk-trade" aria-labelledby="mk-trade-h">
+      <div className="if-trade-head">
+        <h2 className="if-trade-title" id="mk-trade-h">
+          Trade
+        </h2>
+        {/* Futarchy markets only support Market orders. A select fits however many order types a market offers */}
+        {market.type === "Generic" && !isShowMaxSlippage && (
+          <select
+            className="ef-input mk-otype"
+            aria-label="Order type"
+            value={orderType}
+            onChange={(e) => setDraft({ orderType: e.target.value as typeof orderType })}
+          >
+            {orderTypeOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.text}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       {hasEnoughLiquidity === false && (
         <Alert type="warning">
@@ -71,7 +82,7 @@ export function SwapTokens({
             href={getLiquidityUrlByMarket(market, outcomeIndex)}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-purple-primary"
+            className="mk-link"
           >
             provide liquidity.
           </a>
@@ -79,17 +90,6 @@ export function SwapTokens({
       )}
       {!isShowMaxSlippage && (
         <div className="space-y-5">
-          {/* Futarchy markets only support Market orders */}
-          {market.type === "Generic" && (
-            <div className="flex items-center justify-between">
-              <Dropdown
-                options={orderTypeOptions}
-                value={orderType}
-                onClick={(value) => setDraft({ orderType: value })}
-                defaultLabel="Order Type"
-              />
-            </div>
-          )}
           {orderType === "market" && (
             <SwapTokensMarket
               market={market}
@@ -128,6 +128,6 @@ export function SwapTokens({
         </div>
       )}
       {isShowMaxSlippage && <SwapTokensMaxSlippage onReturn={() => setShowMaxSlippage(false)} />}
-    </div>
+    </section>
   );
 }

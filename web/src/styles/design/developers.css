@@ -1,0 +1,27 @@
+/* Verbatim from the Rebrand Part II winner, InfoFi (info-fin.netlify.app, designs/infofi/app/developers.css). Do not edit by hand:
+   change the look in seer.css, so this stays diffable against the source. */
+/* Developers (SPEC-v4 §B.8) */
+.dv-main { max-width: calc(880px + 2 * 40px); }
+.dv-head { margin-bottom: var(--space-8); }
+.dv-sub { margin-top: var(--space-3); max-width: 60ch; font-size: var(--fs-md); color: var(--text-2); }
+.dv-pick { max-width: 560px; }
+.dv-pick select { width: 100%; }
+.dv-pick .ef-hint a { color: var(--link); text-decoration: none; }
+@media (hover: hover) { .dv-pick .ef-hint a:hover { text-decoration: underline; } }
+.dv-useit { margin-top: var(--space-8); scroll-margin-top: calc(var(--if-top, 64px) + 24px); }
+.dv-src { margin-top: var(--space-16); }
+.dv-src-list { display: grid; gap: var(--space-4); margin-top: var(--space-4); }
+.dv-src-list > div { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: var(--space-4); }
+.dv-src-list dt { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text); }
+.dv-src-list dd { margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.dv-src-list code { font: 400 var(--fs-sm) var(--font-mono); color: var(--text); overflow-wrap: anywhere; }
+.dv-quiet { margin-top: var(--space-12); font-size: var(--fs-ui); color: var(--text-2); }
+.dv-quiet a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); text-decoration: none; }
+@media (hover: hover) { .dv-quiet a:hover { text-decoration: underline; } }
+.dv-foot { margin-top: var(--space-16); }
+@media (max-width: 767px) {
+  .dv-head { margin-bottom: var(--space-6); }
+  .dv-sub { font-size: var(--fs-ui); }
+  .dv-src { margin-top: var(--space-12); }
+  .dv-src-list > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}

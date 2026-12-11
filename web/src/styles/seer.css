@@ -1,0 +1,191 @@
+/* The Seer app's own rules on top of the kit, for the redesigned screens. */
+
+/* The menu sheet's links read as text, as the top bar's do: without this the kit's
+   `.ef-sheet a:not([class])` (link colour) outranks `.if-menu-nav a` and `.if-apps a`. */
+.if-menu .if-menu-nav a,
+.if-menu .if-apps a { color: var(--text); }
+
+/* #root is a flex column, where the footer's auto side margins (.sa-foot) size it to its content; the full
+   width keeps it, and the apps grid in it, inside a phone screen */
+#root > .sa-foot { width: 100%; }
+
+/* Market page. The answer rows carry no branch curve, so they start at the card's edge */
+/* Life of this market: the kit lays out six stages; the major events between them add columns, and a long
+   run scrolls sideways instead of squeezing the labels. Events take a violet diamond so they read apart
+   from the market's own stages */
+@media (min-width: 768px) {
+  .mk-life .if-life { grid-template-columns: repeat(var(--n, 6), minmax(96px, 1fr)); overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+}
+.mk-life .if-life-stop[data-event] .if-life-dot { border-radius: 3px; transform: rotate(45deg) scale(0.8); background: var(--bg); box-shadow: inset 0 0 0 2px var(--violet); }
+.mk-life .if-life-stop[data-event][data-state="reached"] .if-life-dot { background: var(--violet); box-shadow: none; }
+.mk-life .if-life-stop[data-live] .if-life-dot { background: var(--violet); box-shadow: 0 0 0 4px var(--violet-soft); }
+.mk-life .if-life-stop[data-event] .if-life-name { color: var(--text); font-weight: var(--fw-medium); }
+.mk-life-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.mk-life-admin { display: flex; gap: var(--space-2); font-size: var(--fs-xs); }
+.mk-life-admin button { color: var(--link); cursor: pointer; }
+.mk-life-admin button.is-danger { color: var(--neg); }
+@media (hover: hover) { .mk-life-admin button:hover { text-decoration: underline; } }
+/* Below 768px the kit stacks the stages with the dot in its own column */
+@media (max-width: 767px) { .mk-life-desc, .mk-life-admin { grid-column: 2; } }
+.mk-life-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
+/* AskField: each suggestion is a link that fills its row */
+.if-suggest li { padding: 0; }
+.if-suggest li > a { display: flex; flex: 1; align-items: center; gap: var(--space-2); min-width: 0; min-height: 44px; padding: 0 var(--space-3); color: inherit; text-decoration: none; }
+/* AnswerSplit holds the answer back until it can draw the branches (is-pre) */
+.if-answer.is-pre > [data-branch], .if-answer.is-pre > .if-split { opacity: 0; }
+.mk-answer .if-card-q { font-size: var(--fs-2xl, 28px); display: block; -webkit-line-clamp: unset; overflow: visible; text-wrap: balance; }
+.mk-answer .if-quiet { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); font-size: var(--fs-sm); color: var(--text-2); }
+.mk-answer .if-drawer-row { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+/* The drawer's tables: an outcome name wraps so the amounts keep their width, and a row header reads as a cell */
+.mk-dtable th[scope="row"] { font-weight: var(--fw-regular, 400); white-space: normal; min-width: 160px; }
+.mk-dtable td { white-space: normal; }
+.mk-dtable td.num { white-space: nowrap; }
+.mk-dtable tbody tr:last-child th { border-bottom: 0; }
+.mk-dtable .mk-link { font-size: inherit; }
+.mk-rnext { display: inline-flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.mk-alerts { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
+.mk-alerts:empty { display: none; }
+.mk-side { display: grid; gap: var(--space-4); }
+/* The column is sticky, so whatever runs past the viewport (an open mint form, the major events) would stay
+   out of reach until the page ends: it scrolls on its own instead. The 8px bleed keeps the cards' shadows
+   and focus rings inside the scroll box */
+.mk-main aside.mk-side { max-height: calc(100dvh - var(--if-top, 64px) - 2 * var(--space-4)); overflow-y: auto; scrollbar-width: thin; margin: -8px; padding: 8px; }
+.mk-link { color: var(--link); font-weight: var(--fw-medium); }
+.mk-trade-fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 99; min-height: 48px; padding-inline: 24px; box-shadow: var(--elev-2, var(--elev-1)); }
+/* Price chart: the design's head (ranges, then the export) and key over the lightweight-charts plot. The key
+   scrolls sideways, since a market can have dozens of outcomes */
+.mk-pchart { grid-template-columns: minmax(0, 1fr); }
+.mk-pchart-frame { padding: 20px 16px 12px 24px; border-radius: var(--radius-card); background: var(--surface-2); }
+/* An outcome's pool panel is already surface-2, so the frame would only add padding there */
+.mk-pchart--embedded .mk-pchart-frame { padding: 0; background: none; }
+.mk-pchart-ranges { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.mk-pchart-picker { position: absolute; left: 0; top: calc(100% + 8px); z-index: 10; }
+.mk-pchart-help { font-size: var(--fs-xs); color: var(--text-2); }
+.mk-pchart-key { display: flex; align-items: center; gap: var(--space-2); }
+.mk-pchart-key .if-chart-key { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.mk-pchart-key .if-chart-key::-webkit-scrollbar { display: none; }
+.mk-pchart-key button { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; white-space: nowrap; color: var(--text-2); cursor: pointer; }
+.mk-pchart-key button[aria-pressed="false"] { opacity: 0.45; }
+.mk-pchart-key b { font-family: var(--font-mono); font-weight: var(--fw-medium); color: var(--text); }
+.mk-pchart-kname { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.mk-pchart-arrows { display: flex; flex: none; }
+/* Trade panel: Seer's own structure (order type in the head, You pay / You will get with the flip, the quote, the
+   parameters) in the design's card (.if-trade). The boxes are the design's quote surface; the one being
+   typed in drops its fill for the input's border */
+.mk-trade { gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
+.mk-trade .if-trade-head { align-items: center; }
+.mk-otype { width: auto; height: 36px; font-weight: var(--fw-medium); }
+.mk-tbox { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--surface-2); box-shadow: inset 0 0 0 1px transparent; transition: background-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out); }
+.mk-tbox.is-clickable { cursor: text; }
+.mk-tbox.is-focus { background: var(--surface); box-shadow: inset 0 0 0 1px var(--input-border); }
+@media (hover: hover) { .mk-tbox.is-clickable:not(.is-focus):hover { background: var(--surface-3); } }
+.mk-tlabel { font-size: var(--fs-sm); color: var(--text-2); }
+/* The form's Input adds the utilities bg-base-100 and focus:outline-purple-primary, which outrank this layer */
+.mk-tbox .mk-tamount { width: 100%; min-width: 50px; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent !important; outline: none !important; font: var(--fw-medium) var(--fs-xl, 24px)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); appearance: textfield; }
+.mk-tamount::-webkit-outer-spin-button, .mk-tamount::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.mk-tamount::placeholder { color: var(--text-3); }
+.mk-tbal { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-2); }
+.mk-tmax { height: 28px; font-size: var(--fs-xs); }
+.mk-tflip-row { position: relative; height: 4px; }
+.mk-tflip { position: absolute; z-index: 1; top: 50%; left: 50%; translate: -50% -50%; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); color: var(--text); box-shadow: 0 0 0 4px var(--surface); cursor: pointer; }
+@media (hover: hover) { .mk-tflip:hover { background: var(--surface-3); } }
+.mk-tflip svg { width: 16px; height: 16px; }
+.mk-ttoken { display: inline-flex; align-items: center; gap: 6px; max-width: 180px; height: 36px; padding: 0 12px 0 6px; border-radius: 999px; background: var(--surface); box-shadow: var(--elev-1); color: var(--text); }
+.mk-ttoken-sym { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.mk-tquote { display: grid; gap: 6px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--surface-2); font-size: var(--fs-sm); }
+.mk-trow { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); color: var(--text-2); }
+.mk-trow > :last-child { font-family: var(--font-mono); color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+.mk-tparams { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); color: var(--text-2); }
+.mk-tparams-link { display: inline-flex; align-items: center; gap: 6px; color: var(--link); cursor: pointer; }
+@media (hover: hover) { .mk-tparams-link:hover { text-decoration: underline; } }
+.mk-trade .btn { width: 100%; height: 48px; min-height: 48px; border-radius: var(--radius-row); }
+/* Mint, merge and redeem: the trade panel's amount box and quote surface, behind the design's "More"
+   disclosure while the market trades, open once it resolves */
+.mk-tform { display: grid; gap: var(--space-3); }
+.mk-tnote { font-size: var(--fs-xs); color: var(--text-2); }
+.mk-terr { font-size: var(--fs-xs); color: var(--neg); }
+.mk-terr > div { margin: 0; color: inherit; }
+.mk-tbals { max-height: 168px; overflow-y: auto; overscroll-behavior: contain; }
+.mk-tswitch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--text); }
+.mk-tswitch .mk-tlabel { margin-right: auto; }
+.mk-ctk { padding-block: var(--space-2); }
+.mk-ctk summary { justify-content: space-between; list-style: none; }
+.mk-ctk summary::-webkit-details-marker { display: none; }
+.mk-ctk-chev { display: grid; transition: transform var(--duration-fast) var(--ease-smooth-out); }
+.mk-ctk details[open] .mk-ctk-chev { transform: rotate(180deg); }
+.mk-ctk-body { display: grid; gap: var(--space-4); padding-bottom: var(--space-4); }
+/* Outcomes table: names wrap (some are whole sentences), each with its image, rank and the user's balance.
+   The outcome the trade panel holds is marked by a violet edge and a pressed Trade */
+.mk-otable th[scope="row"] { white-space: normal; min-width: 200px; padding-block: 6px; }
+.mk-oname { align-items: center; }
+.mk-oimg { flex: none; width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: var(--surface-3); }
+.mk-otext { display: grid; gap: 2px; min-width: 0; }
+.mk-orank { margin-right: 6px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.mk-obal, .mk-oest { display: block; font-size: var(--fs-xs); color: var(--text-2); }
+.mk-oprice { display: inline-grid; justify-items: end; }
+.mk-oname svg { flex: none; color: var(--text-2); }
+.mk-otable tr.is-active > th { box-shadow: inset 3px 0 0 var(--violet); }
+.mk-oact .ef-btn[aria-pressed="true"] { color: var(--violet); }
+.mk-opool > td { height: auto; padding: 0; white-space: normal; background: var(--surface-2); }
+@media (max-width: 767px) {
+  .mk-otable th[scope="row"] { min-width: 120px; }
+  .mk-otable :is(th, td) { padding-inline: 8px; }
+}
+/* Activity and Top holders: a filter row over the tables, accounts with their explorer link */
+.mk-panel-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-bottom: var(--space-3); }
+.mk-hsearch { width: 100%; max-width: 320px; height: 40px; }
+.mk-who { display: inline-flex; align-items: center; gap: 6px; }
+.mk-who a { color: var(--text); text-decoration: none; }
+.mk-who a + a { color: var(--text-2); }
+@media (hover: hover) { .mk-who a:hover { color: var(--link); } }
+.mk-atoken { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.mk-holders { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-4); }
+.mk-htable thead th a { color: var(--text); text-decoration: none; }
+.mk-rel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--space-4); }
+/* The discussions package draws a flat block; the kit card gives it the tables' corners and lift */
+.mk-comments > :first-child { overflow: hidden; border-radius: var(--radius-card); box-shadow: var(--elev-1); }
+/* The trade column drops under the content below 1200px, where the drawer holds the trade panel */
+@media (max-width: 1199px) { .mk-main .mk-grid { grid-template-columns: minmax(0, 1fr); } .mk-side, .mk-main aside.mk-side { position: static; max-height: none; overflow: visible; margin: 0; padding: 0; } }
+
+/* Pages outside the design's four routes take the markets list's frame: if-main pg, then PageHead */
+.if-main.pg { max-width: calc(1200px + 2 * 40px); }
+.pg-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-6); }
+.pg-head-t { display: grid; gap: var(--space-2); min-width: 0; }
+.pg-h1 { font-size: var(--fs-3xl); font-weight: var(--fw-medium); letter-spacing: var(--track-heading); line-height: var(--lh-heading); }
+.pg-lede { display: grid; gap: var(--space-2); max-width: 68ch; color: var(--text-2); font-size: var(--fs-md); }
+.pg-lede a { color: var(--link); text-decoration: none; }
+@media (hover: hover) { .pg-lede a:hover { text-decoration: underline; } }
+.pg-head-a { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.pg-panel { padding: var(--space-6); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--elev-1); }
+.pg-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.pg-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.pg-note { font-size: var(--fs-sm); color: var(--text-2); }
+.pg-search { display: flex; gap: var(--space-2); flex: 1 1 320px; max-width: 480px; }
+.pg-search .ef-input { flex: 1 1 auto; min-width: 0; height: 40px; }
+.pg > * + * { margin-top: var(--space-6); }
+.pg > .pg-head + * { margin-top: 0; }
+@media (max-width: 767px) { .pg-h1 { font-size: var(--fs-2xl); } .pg-lede { font-size: var(--fs-ui); } }
+/* Kit tabs without the design's sliding pill (it needs measuring script): the selected tab or radio carries
+   the pill itself, with the ring the pill has in .ef-tabs */
+.pg-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.pg-tabs .t-tab { flex: none; }
+.pg-tabs.if-trade-side .t-tab { flex: 1 1 0; }
+.pg-tabs .t-tab:is([aria-selected="true"], [aria-checked="true"]) { background: var(--tabs-pill-bg); color: var(--tabs-text-active); }
+.ef-tabs.pg-tabs .t-tab:is([aria-selected="true"], [aria-checked="true"]) { box-shadow: 0 0 0 1px var(--input-border); }
+.pg-tabs .t-tab:disabled { opacity: 0.4; cursor: not-allowed; }
+/* Narrow pages (a form, a widget) keep if-main's 760px column, with the same head */
+.if-main:not(.pg) > .pg-head { margin-bottom: var(--space-6); }
+/* Form wizards (create market, create proposal, verify) keep their 924px centred form under a left-aligned head */
+.if-main.pg-form { max-width: calc(924px + 2 * 40px); }
+
+/* The beta warning sits above the top bar's row, inside the fixed bar, and reports its height as
+   --if-beta. The kit's bar heights (64px, and 120px with the field row below 768px) grow by it, and so
+   does the offset of the field row the kit places under the bar's row. */
+body.if-app { --if-top: calc(64px + var(--if-beta, 0px)); }
+@media (max-width: 767px) {
+  body.if-app.if-has-fieldrow { --if-top: calc(120px + var(--if-beta, 0px)); }
+  .if-topbar .if-slot { top: calc(64px + var(--if-beta, 0px)); }
+}
+
+/* Markets list: the sort and the Grid / List / Chart switch take a second line where they do not fit beside each other */
+.mk .mk-controls { flex-wrap: wrap; }

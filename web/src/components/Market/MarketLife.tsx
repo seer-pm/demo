@@ -19,10 +19,9 @@ import type {
   RecommendMarketEventsResponse,
 } from "@/types/market-events";
 import type { Market } from "@seer-pm/sdk";
-import { MarketTypes, getMarketType } from "@seer-pm/sdk";
-import clsx from "clsx";
+import { MarketStatus, MarketTypes, getMarketStatus, getMarketType } from "@seer-pm/sdk";
 import { formatInTimeZone } from "date-fns-tz";
-import { useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useState } from "react";
 
 const ACTIVE_EVENT_WINDOW_MS = 10 * 60 * 1000;
 
@@ -78,92 +77,183 @@ function buildDisplayEvents(market: Market, dbEvents: MarketEvent[], nowMs: numb
   return events.sort((a, b) => a.eventAt.getTime() - b.eventAt.getTime());
 }
 
-function formatEventDate(date: Date, isFirst = false): string {
-  if (isFirst) {
-    const datePart = formatInTimeZone(date, "UTC", "MMM d, yyyy");
-    return `${datePart} · ${formatInTimeZone(date, "UTC", "HH:mm")} UTC`;
-  }
+const DAY = 86400;
 
-  const datePart = formatInTimeZone(date, "UTC", "MMM d, yyyy").toUpperCase();
-  const isMidnightUtc = date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0;
-
-  if (isMidnightUtc) {
-    return datePart;
-  }
-
-  return `${datePart} · ${formatInTimeZone(date, "UTC", "HH:mm")} UTC`;
+/** "14 Apr 2025"; an event set to the hour adds its UTC time, a stage (a block time) does not */
+function formatDate(date: Date, withTime: boolean): string {
+  const day = formatInTimeZone(date, "UTC", "d MMM yyyy");
+  const midnight = date.getUTCHours() === 0 && date.getUTCMinutes() === 0;
+  return !withTime || midnight ? day : `${day} · ${formatInTimeZone(date, "UTC", "HH:mm")} UTC`;
 }
 
-function LiveEventIcon() {
-  return (
-    <span className="relative mt-1.5 flex h-2 w-2 shrink-0 items-center justify-center">
-      <span className="absolute h-3 w-3 animate-ping rounded-full bg-purple-primary/40" />
-      <span className="relative h-2 w-2 rounded-full bg-purple-primary" />
-    </span>
-  );
+/** A Reality.eth timeout as the design writes it: "3d 12h" */
+function formatDuration(seconds: number): string {
+  const d = Math.floor(seconds / DAY);
+  const h = Math.floor((seconds % DAY) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return [d && `${d}d`, h && `${h}h`, !d && m && `${m}m`].filter(Boolean).join(" ") || "0m";
 }
 
-function TimelineDot({ active }: { active: boolean }) {
-  if (active) {
-    return <LiveEventIcon />;
+type StopState = "reached" | "current" | "ahead" | "skipped";
+type Stop = {
+  key: string;
+  name: string;
+  at: Date | null;
+  sub?: string;
+  state: StopState;
+  optional?: boolean;
+  /** Where the stop sits in time, to place events between stops: a stage ahead without a date comes after
+   * every dated event, since nothing has happened yet that would date it */
+  sortAt: number;
+  event?: DisplayMarketEvent;
+};
+
+const ORDER: Record<MarketStatus, number> = {
+  [MarketStatus.NOT_OPEN]: 1,
+  [MarketStatus.OPEN]: 2,
+  [MarketStatus.ANSWER_NOT_FINAL]: 3,
+  [MarketStatus.IN_DISPUTE]: 4,
+  [MarketStatus.PENDING_EXECUTION]: 5,
+  [MarketStatus.CLOSED]: 6,
+};
+
+/**
+ * The design's stages of a market, from its own dates and status. It has no stage for the opening date:
+ * a market is usually created with the creation date as its opening date, so that date says nothing.
+ */
+function lifeStops(market: Market): Stop[] {
+  const status = getMarketStatus(market);
+  const order = ORDER[status];
+  const state = (reached: boolean, current: boolean): StopState =>
+    current ? "current" : reached ? "reached" : "ahead";
+  const created = market.blockTimestamp ? new Date(market.blockTimestamp * 1000) : null;
+  const finalizeTs = Math.max(0, ...market.questions.map((q) => q.finalize_ts));
+  const answeredEnd = finalizeTs > 0 ? new Date(finalizeTs * 1000) : null;
+  const timeout = market.questions[0]?.timeout ?? 0;
+  const disputed = status === MarketStatus.IN_DISPUTE;
+  const settled = order >= 5;
+  const t0 = created?.getTime() ?? 0;
+  const tEnd = order >= 3 && answeredEnd ? answeredEnd.getTime() : Number.POSITIVE_INFINITY;
+  return [
+    { key: "created", name: "Created", at: created, state: "reached", sortAt: t0 },
+    {
+      key: "trading",
+      name: "Trading",
+      at: null,
+      sub: order <= 2 ? "open now" : undefined,
+      state: state(true, order <= 2),
+      sortAt: t0,
+    },
+    {
+      key: "challenge",
+      name: "Challenge window",
+      at: order >= 3 ? answeredEnd : null,
+      sub: timeout ? formatDuration(timeout) : undefined,
+      state: state(order >= 3, order === 3),
+      sortAt: tEnd,
+    },
+    {
+      key: "kleros",
+      name: "Kleros",
+      at: null,
+      sub: "only if challenged",
+      optional: true,
+      state: disputed ? "current" : status === MarketStatus.CLOSED ? "skipped" : "ahead",
+      sortAt: tEnd,
+    },
+    {
+      key: "resolved",
+      name: status === MarketStatus.PENDING_EXECUTION ? "Final, not executed" : "Resolved",
+      at: settled ? answeredEnd : null,
+      state: state(settled, settled),
+      sortAt: tEnd,
+    },
+  ];
+}
+
+/** The stages with the market's major events between them, by date; a stop keeps its place on a tie */
+function withEvents(stops: Stop[], events: DisplayMarketEvent[], nowMs: number): Stop[] {
+  const out = [...stops];
+  for (const event of events) {
+    const t = event.eventAt.getTime();
+    let at = out.length;
+    while (at > 0 && out[at - 1].sortAt > t) at--;
+    out.splice(at, 0, {
+      key: `event-${event.id}`,
+      name: event.title,
+      at: event.eventAt,
+      sub: event.description ?? undefined,
+      state: t <= nowMs ? "reached" : "ahead",
+      sortAt: t,
+      event,
+    });
   }
-
-  return <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-base-content/20" />;
+  return out;
 }
 
-function EventRow({
-  event,
-  active,
-  isFirst,
+function LifeStop({
+  stop,
+  live,
   canManage,
   onEdit,
   onDelete,
 }: {
-  event: DisplayMarketEvent;
-  active: boolean;
-  isFirst?: boolean;
-  canManage?: boolean;
-  onEdit?: () => void;
-  onDelete?: () => void;
+  stop: Stop;
+  live: boolean;
+  canManage: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
 }) {
+  const when = stop.at
+    ? formatDate(stop.at, !!stop.event)
+    : stop.state === "skipped"
+      ? "not needed"
+      : stop.state === "ahead"
+        ? "not yet"
+        : "";
+  const label =
+    stop.state === "current"
+      ? ", current stage"
+      : stop.state === "reached"
+        ? ", done"
+        : stop.state === "skipped"
+          ? ", skipped"
+          : ", ahead";
   return (
-    <li className="flex gap-3 py-4 first:pt-0 last:pb-0">
-      <TimelineDot active={active} />
-      <div className="min-w-0 flex-1">
-        <p
-          className={clsx(
-            "text-[11px] font-semibold tracking-wide uppercase mb-1",
-            active ? "text-purple-primary" : "text-base-content/40",
-          )}
-        >
-          {formatEventDate(event.eventAt, isFirst)}
-        </p>
-        <div className="flex flex-wrap items-center gap-2 mb-1">
-          <h3 className="text-[15px] font-semibold leading-snug">{event.title}</h3>
-          {event.isResolution && (
-            <span className="rounded-full bg-purple-secondary px-2 py-0.5 text-[10px] uppercase tracking-wide text-white">
-              Resolution
-            </span>
-          )}
-        </div>
-        {event.description && <p className="text-[13px] text-base-content/60 leading-relaxed">{event.description}</p>}
-      </div>
+    <li
+      className="if-life-stop"
+      data-state={stop.state}
+      data-optional={stop.optional || undefined}
+      data-event={stop.event ? "" : undefined}
+      data-live={live || undefined}
+      aria-current={stop.state === "current" ? "step" : undefined}
+    >
+      <span className="if-life-dot" aria-hidden="true" />
+      <span className="if-life-name">{stop.name}</span>
+      <span className="if-life-when">{[when, stop.event ? undefined : stop.sub].filter(Boolean).join(" · ")}</span>
+      {stop.event && stop.sub && <span className="if-life-when mk-life-desc">{stop.sub}</span>}
+      <span className="ef-sr-only">{stop.event ? (live ? ", happening now" : label) : label}</span>
       {canManage && (
-        <div className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
-          <button type="button" className="text-[12px] text-purple-primary hover:underline" onClick={onEdit}>
+        <span className="mk-life-admin">
+          <button type="button" onClick={onEdit}>
             Edit
           </button>
-          <button type="button" className="text-[12px] text-error-primary hover:underline" onClick={onDelete}>
+          <button type="button" className="is-danger" onClick={onDelete}>
             Delete
           </button>
-        </div>
+        </span>
       )}
     </li>
   );
 }
 
-export function MajorEvents({ market }: { market: Market }) {
-  const { data: dbEvents = [], isLoading: isEventsLoading } = useMarketEvents(market);
+/**
+ * The design's "Life of this market": its stages from creation to resolution, with the major events admins
+ * add (an election day, an expected resolution date) placed between them by date. Admins add, edit and
+ * delete events here, or ask for AI suggestions.
+ */
+export function MarketLife({ market }: { market: Market }) {
+  const { data: dbEvents = [] } = useMarketEvents(market);
   const isSignedIn = useIsConnectedAndSignedIn();
   const { data: isAdmin } = useIsAdmin();
   const showAdminActions = isSignedIn && isAdmin === true;
@@ -252,9 +342,17 @@ export function MajorEvents({ market }: { market: Market }) {
     openCreateEventModal();
   };
 
-  if (isEventsLoading || (events.length === 0 && !showAdminActions)) {
-    return null;
-  }
+  // The Reality.eth resolution is the Challenge window stage already, so only the added events join the stages
+  const stops = useMemo(
+    () =>
+      withEvents(
+        lifeStops(market),
+        events.filter((e) => !e.isResolution),
+        now,
+      ),
+    [market, events, now],
+  );
+  const timeout = market.questions[0]?.timeout ?? 0;
 
   return (
     <>
@@ -308,51 +406,35 @@ export function MajorEvents({ market }: { market: Market }) {
           />
         }
       />
-      <div className="card p-[24px] shadow-md">
-        <div className="flex items-center justify-between gap-3 mb-5">
-          <h2 className="text-[20px] font-semibold">Major Events</h2>
-          <div className="flex items-center gap-3">
-            {showAdminActions && (
-              <button
-                type="button"
-                className="text-[13px] font-semibold text-purple-primary hover:underline"
-                onClick={openCreateEvent}
-              >
-                Add event
-              </button>
-            )}
-            {events.length > 0 && (
-              <span className="rounded-full bg-base-200 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-base-content/50">
-                {events.length} upcoming
-              </span>
-            )}
-          </div>
+      <section className="mk-sec mk-life" aria-labelledby="mk-life-h">
+        <div className="mk-sec-head">
+          <h2 className="if-h2" id="mk-life-h">
+            Life of this market
+          </h2>
+          <p className="mk-sec-note">
+            {timeout > 0 && `Challenge window ${formatDuration(timeout)}. `}Kleros only if an answer is challenged.{" "}
+            <a href="https://docs.seer.pm" target="_blank" rel="noopener noreferrer">
+              How a market settles →
+            </a>
+          </p>
         </div>
-        {events.length === 0 && showAdminActions && (
-          <p className="text-[13px] text-base-content/60">No upcoming events yet.</p>
-        )}
-        {events.length > 0 && (
-          <ol className="list-none m-0 p-0 divide-y divide-base-content/10">
-            {events.map((event, index) => (
-              <EventRow
-                key={event.id}
-                event={event}
-                isFirst={index === 0}
-                active={isEventActive(event.eventAt, now)}
-                canManage={showAdminActions && !event.isResolution}
-                onEdit={() => openEditEvent(event.id)}
-                onDelete={() => openDeleteEvent(event.id)}
-              />
-            ))}
-          </ol>
-        )}
+        <ol className="if-life" aria-label="Life of this market" style={{ "--n": stops.length } as CSSProperties}>
+          {stops.map((stop) => (
+            <LifeStop
+              key={stop.key}
+              stop={stop}
+              live={!!stop.event && isEventActive(stop.event.eventAt, now)}
+              canManage={showAdminActions && !!stop.event}
+              onEdit={() => stop.event && openEditEvent(stop.event.id)}
+              onDelete={() => stop.event && openDeleteEvent(stop.event.id)}
+            />
+          ))}
+        </ol>
         {showAdminActions && (
-          <div
-            className={clsx(
-              "flex justify-end",
-              events.length > 0 ? "mt-5 pt-5 border-t border-base-content/10" : "mt-4",
-            )}
-          >
+          <div className="mk-life-actions">
+            <button type="button" className="ef-btn ef-btn--ghost ef-btn--sm" onClick={openCreateEvent}>
+              Add event
+            </button>
             <Button
               text="Get AI suggestions"
               type="button"
@@ -364,7 +446,7 @@ export function MajorEvents({ market }: { market: Market }) {
             />
           </div>
         )}
-      </div>
+      </section>
     </>
   );
 }
