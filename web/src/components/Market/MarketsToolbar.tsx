@@ -27,6 +27,54 @@ const SORT_OPTIONS: { value: NonNullable<FetchMarketParams["orderBy"]> | "defaul
   { value: "openingTs", label: "Opening date" },
   { value: "creationDate", label: "Creation date" },
 ];
+/** Liquidity floors in USD; a floor from an older link that is not listed still shows and clears */
+const LIQUIDITY_OPTIONS = [
+  { value: 0, label: "Any" },
+  { value: 100, label: "$100+" },
+  { value: 1000, label: "$1K+" },
+  { value: 10000, label: "$10K+" },
+];
+const liquidityLabel = (v: number) => LIQUIDITY_OPTIONS.find((o) => o.value === v)?.label ?? `$${v.toLocaleString()}+`;
+
+/** The liquidity floor: one pick, so its menu items are radios */
+function LiquidityFacet({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const { open, setOpen, ref } = useMenu();
+  return (
+    <div ref={ref} className="mk-facet-w">
+      <button
+        type="button"
+        className={clsx("ef-pill-btn mk-facet", value > 0 && "is-on")}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <span>{value > 0 ? `Liquidity ${liquidityLabel(value)}` : "Liquidity"}</span>
+        <EfIcon name="chevron-down" className="ef-chev" />
+      </button>
+      {open && (
+        <div className="ef-menu mk-menu" role="menu" aria-label="Minimum liquidity">
+          {LIQUIDITY_OPTIONS.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              role="menuitemradio"
+              aria-checked={o.value === value}
+              className="ef-menu-item mk-opt"
+              onClick={() => {
+                onChange(o.value);
+                setOpen(false);
+              }}
+            >
+              <span className="mk-check" aria-hidden="true">
+                <EfIcon name="check" size={14} />
+              </span>
+              <span className="mk-opt-l">{o.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** A facet as the design draws it: a pill that opens a menu of checkable options */
 function Facet({
@@ -134,7 +182,8 @@ function FiltersSheet({ p }: { p: ReturnType<typeof useMarketsSearchParams> }) {
     (p.verificationStatusList?.length ?? 0) +
     Number(p.showFutarchyMarkets) +
     Number(!!p.showConditionalMarkets) +
-    Number(!!p.showMarketsWithRewards);
+    Number(!!p.showMarketsWithRewards) +
+    Number(p.minLiquidity > 0);
   const flag = (on: boolean) => (on ? ["on"] : []);
   return (
     <>
@@ -175,6 +224,22 @@ function FiltersSheet({ p }: { p: ReturnType<typeof useMarketsSearchParams> }) {
             selected={flag(!!p.showMarketsWithRewards)}
             onChange={(v) => p.toggleShowMarketsWithRewards(!!v)}
           />
+          <fieldset className="mk-fgroup">
+            <legend className="mk-flabel">Minimum liquidity</legend>
+            <div className="mk-fchips">
+              {LIQUIDITY_OPTIONS.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  className="ef-chip"
+                  aria-pressed={o.value === p.minLiquidity}
+                  onClick={() => p.setMinLiquidity(o.value)}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
         </div>
         <div className="mk-sheet-foot">
           <button type="button" className="ef-btn ef-btn--secondary ef-btn--pill" onClick={p.clearFilters}>
@@ -204,6 +269,7 @@ export function MarketsToolbar({
   const [name, setName] = useState(p.marketName ?? "");
   useEffect(() => setName(p.marketName ?? ""), [p.marketName]);
   // The setter reads the URL each time it runs, so one debounced instance serves the whole mount
+  const asc = !!p.orderBy && p.orderDirection === "asc";
   const pushName = useMemo(() => debounce((v: string) => p.setMarketName(v), 300), []);
 
   /** Every applied filter as a removable chip, with the setter value that drops just that one */
@@ -224,6 +290,9 @@ export function MarketsToolbar({
       label: VERIFICATION_OPTIONS.find((o) => o.value === v)?.label ?? v,
       clear: () => p.setVerificationStatus(without(p.verificationStatusList, v)),
     })),
+    ...(p.minLiquidity > 0
+      ? [{ label: `${liquidityLabel(p.minLiquidity)} liquidity`, clear: () => p.setMinLiquidity(0) }]
+      : []),
   ];
 
   return (
@@ -268,6 +337,7 @@ export function MarketsToolbar({
             selected={p.verificationStatusList ?? []}
             onChange={(v) => p.setVerificationStatus(v as VerificationStatus[] | undefined)}
           />
+          <LiquidityFacet value={p.minLiquidity} onChange={p.setMinLiquidity} />
           <Toggle on={p.showFutarchyMarkets} onClick={() => p.toggleShowFutarchyMarkets(!p.showFutarchyMarkets)}>
             Futarchy
           </Toggle>
@@ -323,6 +393,19 @@ export function MarketsToolbar({
               ))}
             </select>
           </label>
+          {/* The default order (verified first, then liquidity) has no direction to flip */}
+          <button
+            type="button"
+            className="if-iconbtn mk-dir"
+            disabled={!p.orderBy}
+            aria-label={asc ? "Ascending order, switch to descending" : "Descending order, switch to ascending"}
+            title={p.orderBy ? (asc ? "Ascending" : "Descending") : "The default order has one direction"}
+            onClick={() => p.setOrderDirection(asc ? "desc" : "asc")}
+          >
+            <svg className="ef-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              {asc ? <path d="M12 19V5M6 11l6-6 6 6" /> : <path d="M12 5v14M6 13l6 6 6-6" />}
+            </svg>
+          </button>
           <PillTabs
             kind="radios"
             label="Show as"
