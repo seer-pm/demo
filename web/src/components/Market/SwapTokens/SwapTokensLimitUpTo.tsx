@@ -391,8 +391,8 @@ export function SwapTokensLimitUpto({
             <div className="flex items-center justify-between">
               <p className="mk-tlabel">Target price</p>
             </div>
-            <div className="flex justify-between items-start">
-              <div>
+            <div className="flex justify-between items-start gap-3">
+              <div className="min-w-0 flex-1">
                 <Input
                   autoComplete="off"
                   type="number"
@@ -451,8 +451,8 @@ export function SwapTokensLimitUpto({
           </div>
           <div className="mk-tbox">
             <p className="mk-tlabel">You will sell</p>
-            <div className="flex justify-between items-start">
-              <div>
+            <div className="flex justify-between items-start gap-3">
+              <div className="min-w-0 flex-1">
                 <Input
                   autoComplete="off"
                   type="number"
@@ -530,8 +530,8 @@ export function SwapTokensLimitUpto({
           </div>
           <div className="mk-tbox">
             <p className="mk-tlabel">To receive</p>
-            <div className="flex justify-between items-start">
-              <div>
+            <div className="flex justify-between items-start gap-3">
+              <div className="min-w-0 flex-1">
                 <Input
                   autoComplete="off"
                   type="number"
