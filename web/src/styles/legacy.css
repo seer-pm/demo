@@ -405,23 +405,6 @@ body { overflow-x: hidden; }
 
 .border-separator-100 { border-color: var(--border); }
 
-/* Seer's tokens for @seer-pm/discussions (theme-aware; beats the package's :where defaults) */
-:root .sd-root {
-  --sd-bg-main: var(--surface);
-  --sd-bg-secondary: var(--surface-2);
-  --sd-bg-tertiary: var(--surface-3);
-  --sd-color-main: var(--text);
-  --sd-color-secondary: var(--text-2);
-  --sd-color-tertiary: var(--text-3);
-  --sd-color-active: var(--violet);
-  --sd-border-main: var(--border);
-  --sd-border-secondary: var(--border);
-  --sd-badge-bg: var(--surface-2);
-  --sd-badge-color: var(--text);
-  --sd-input-placeholder: var(--text-2);
-  --sd-focus-border: var(--focus);
-}
-
 .bg-card { background-color: var(--surface); }
 
 .card {

@@ -18,6 +18,8 @@
 
 @import "react-datepicker/dist/react-datepicker.css" layer(components);
 @import "./legacy.css" layer(components);
+/* Unlayered, as the package's own defaults are */
+@import "./discussions.css";
 
 @source "../";
 @source "../../../packages/seer-pm-ui-kit/src";
