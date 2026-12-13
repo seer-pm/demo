@@ -11,7 +11,7 @@ import "../../lib/subgraph";
 import { config } from "../../wagmi.ts";
 
 import "react-toastify/dist/ReactToastify.css";
-import "../../index.scss";
+import "../../styles/app.css";
 import { configureCollateral, configureCredits } from "@seer-pm/sdk";
 import { AuthUpdater } from "../AuthUpdater.tsx";
 

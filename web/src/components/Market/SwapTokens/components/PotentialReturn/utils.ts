@@ -105,7 +105,7 @@ export function getDefaultInput(market: Market, outcomeToken: Token, outcomeText
     if (outcomeTokenIndex === 0 || outcomeTokenIndex === 1) {
       return {
         ...defaultValue,
-        scalar: Number(outcomeTokenIndex === 0 ? market.lowerBound : market.upperBound),
+        scalar: displayScalarBound(outcomeTokenIndex === 0 ? market.lowerBound : market.upperBound),
       };
     }
   }

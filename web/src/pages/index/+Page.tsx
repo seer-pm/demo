@@ -1,8 +1,9 @@
-import { Alert } from "@/components/Alert";
-import { MarketsFilter } from "@/components/Market/MarketsFilter";
+import { LiveFeed } from "@/components/LiveFeed";
+import { MarketCard } from "@/components/Market/MarketCard";
 import MarketsPagination from "@/components/Market/MarketsPagination";
-import { PreviewCard } from "@/components/Market/PreviewCard";
-import useMarketsSearchParams from "@/hooks/useMarketsSearchParams";
+import { MarketsTable } from "@/components/Market/MarketsTable";
+import { MarketsToolbar } from "@/components/Market/MarketsToolbar";
+import useMarketsSearchParams, { type MarketsView } from "@/hooks/useMarketsSearchParams";
 import { useSortAndFilterResults } from "@/hooks/useSortAndFilterResults";
 import { getAppUrl } from "@/lib/utils";
 import {
@@ -14,9 +15,8 @@ import {
 } from "@seer-pm/react";
 import type { FetchMarketParams, Market, PoolHourDatasSets } from "@seer-pm/sdk";
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Address } from "viem";
-import { navigate } from "vike/client/router";
 
 async function fetchCharts(markets: Market[]): Promise<Record<Address, PoolHourDatasSets>> {
   const response = await fetch(
@@ -97,7 +97,14 @@ async function preLoadNextPage(params: UseMarketsProps, queryClient: QueryClient
   }
 }
 
-function PageContent({ params }: { params: UseMarketsProps }) {
+/** Grid or list carries over between visits */
+const VIEW_KEY = "markets.view";
+
+function PageContent({
+  params,
+  view,
+  onViewChange,
+}: { params: UseMarketsProps; view: MarketsView; onViewChange: (view: MarketsView) => void }) {
   const results = useMarkets(params);
   const {
     data,
@@ -116,45 +123,67 @@ function PageContent({ params }: { params: UseMarketsProps }) {
   }, [params.page, queryClient]);
 
   return (
-    <div>
-      <div className="container-fluid py-[16px]">
-        <MarketsFilter />
-      </div>
+    <div className="if-main mk">
+      <header className="mk-head">
+        <h1 className="mk-h1">Markets</h1>
+        <p className="mk-lede">Every question on Seer, priced by people with money on the line.</p>
+      </header>
+      <MarketsToolbar count={results.data?.count} view={view} onViewChange={onViewChange} />
 
-      <div className="container-fluid py-[24px]">
-        {isPending && (
-          <div className="grid grid-cols-1 min-[700px]:grid-cols-2 min-[1000px]:grid-cols-3 min-[1350px]:grid-cols-4 gap-5">
-            <div className="shimmer-container h-[225px]"></div>
-            <div className="shimmer-container h-[225px]"></div>
-            <div className="shimmer-container h-[225px]"></div>
-            <div className="shimmer-container h-[225px]"></div>
-          </div>
-        )}
-
-        {!isPending && data.markets.length === 0 && <Alert type="warning">No results found.</Alert>}
-
-        <div className="mb-8 grid grid-cols-1 min-[700px]:grid-cols-2 min-[1000px]:grid-cols-3 min-[1350px]:grid-cols-4 gap-5">
-          {data.markets.map((market) => (
-            <PreviewCard key={`${market.id}_${market.chainId}`} market={market} />
+      {isPending && (
+        <div className="mk-grid" aria-hidden>
+          {[0, 1, 2, 3, 4, 5].map((n) => (
+            <div key={n} className="shimmer-container h-[300px] rounded-card" />
           ))}
         </div>
-        <MarketsPagination pageCount={pageCount} handlePageClick={handlePageClick} page={page} />
-      </div>
+      )}
+
+      {!isPending && data.markets.length === 0 && (
+        <div className="mk-empty">
+          <p className="mk-empty-t">No markets match</p>
+          <p>
+            Try fewer filters, or <a href="/create-market">ask the question yourself</a>.
+          </p>
+        </div>
+      )}
+
+      {view === "grid" && (
+        <div className="mk-grid mb-8">
+          {data.markets.map((market) => (
+            <MarketCard key={`${market.id}_${market.chainId}`} market={market} />
+          ))}
+        </div>
+      )}
+      {view === "list" && data.markets.length > 0 && (
+        <div className="mb-8">
+          <MarketsTable markets={data.markets} />
+        </div>
+      )}
+      <MarketsPagination pageCount={pageCount} handlePageClick={handlePageClick} page={page} />
     </div>
   );
 }
 
-function Home() {
+function Markets() {
   const params = useMarketsSearchParams();
-
+  // Read after hydration: the server renders the grid, which has no stored choice to know about
+  const [stored, setStored] = useState<MarketsView | undefined>();
   useEffect(() => {
-    if (/#\/markets\/(?<chainId>\d*)\/(?<marketId>0x[0-9a-fA-F]{40})/.test(window.location.hash)) {
-      // redirect old client urls
-      navigate(window.location.hash.slice(1));
-    }
+    const v = localStorage.getItem(VIEW_KEY);
+    if (v === "grid" || v === "list") setStored(v);
   }, []);
-
-  return <PageContent params={params} />;
+  const view = params.view ?? stored ?? "grid";
+  const onViewChange = (v: MarketsView) => {
+    localStorage.setItem(VIEW_KEY, v);
+    params.setView(v);
+  };
+  return (
+    <>
+      <PageContent params={params} view={view} onViewChange={onViewChange} />
+      {/* Outside .if-main, whose transform would pin the fixed bookmark and pane to the page instead of the window */}
+      <LiveFeed />
+    </>
+  );
 }
 
-export default Home;
+export default Markets;

@@ -11,7 +11,8 @@ export default {
   description: "Efficient on-chain prediction markets.",
   image: "https://cdn.kleros.link/ipfs/Qmbxw66xbRG9hLt7jh5hERqULkQmeiEYT3sJx7wriapGwA/seer-twitter-card-v2.jpg",
   bodyAttributes: {
-    class: "min-h-screen bg-blend-multiply",
+    // if-app clears the fixed top bar (ef/infofi.css)
+    class: "if-app min-h-screen",
   },
   meta: {
     onBeforeRender: {

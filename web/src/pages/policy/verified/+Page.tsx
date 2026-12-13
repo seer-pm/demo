@@ -1,5 +1,6 @@
 import { Alert } from "@/components/Alert";
 import FileViewer from "@/components/FileViewer";
+import { PageHead } from "@/components/Layout/PageHead";
 import { useVerifiedMarketPolicy } from "@/hooks/useVerifiedMarketPolicy";
 import { DEFAULT_CHAIN } from "@/lib/chains";
 import type { SupportedChain } from "@seer-pm/sdk";
@@ -11,11 +12,17 @@ export default function Page() {
 
   if (!verifiedMarketPolicy) {
     return (
-      <Alert className="m-4" type="warning">
-        Verified Market Policy not found for {chain?.name ?? `chain ${chainId}`}.
-      </Alert>
+      <div className="if-main pg">
+        <PageHead title="Verified market policy" />
+        <Alert type="warning">Verified Market Policy not found for {chain?.name ?? `chain ${chainId}`}.</Alert>
+      </div>
     );
   }
 
-  return <FileViewer url={verifiedMarketPolicy} />;
+  return (
+    <div className="if-main pg">
+      <PageHead title="Verified market policy" />
+      <FileViewer url={verifiedMarketPolicy} />
+    </div>
+  );
 }

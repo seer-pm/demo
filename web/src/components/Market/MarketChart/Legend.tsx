@@ -1,5 +1,5 @@
 import { Market } from "@seer-pm/sdk";
-import clsx from "clsx";
+import { EfIcon } from "@seer-pm/ui-kit";
 import { useEffect, useRef, useState } from "react";
 import { IOutcomeData } from "./MarketChart";
 import { formatChartValue } from "./format";
@@ -12,7 +12,7 @@ interface LegendProps {
 }
 
 const Legend: React.FC<LegendProps> = ({ outcomesData, visibleOutcomes, onToggleOutcome, market }) => {
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLUListElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
@@ -54,67 +54,50 @@ const Legend: React.FC<LegendProps> = ({ outcomesData, visibleOutcomes, onToggle
   }, [outcomesData]);
 
   return (
-    <div className="relative flex items-center pr-16">
-      {/* Scrollable container */}
-      <div
-        ref={scrollContainerRef}
-        className="flex gap-2 overflow-x-auto scrollbar-hide"
-        style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
-      >
-        {outcomesData.map(({ outcome, data }, index) => {
+    <div className="mk-pchart-key">
+      <ul ref={scrollContainerRef} className="if-chart-key">
+        {outcomesData.map(({ outcome, data }) => {
           const isVisible = visibleOutcomes.has(outcome.name);
           const lastValue = data.slice(-1)?.[0]?.value;
           const decimalPlaces = market.type === "Futarchy" ? 3 : 1;
-          const formattedValue = formatChartValue(market, lastValue ?? 0, decimalPlaces);
-
           return (
-            <div
-              key={`item-${index}`}
-              onClick={() => onToggleOutcome(outcome.name)}
-              className="flex items-center justify-center gap-1.5 px-2 py-1 rounded cursor-pointer text-xs whitespace-nowrap transition-colors hover:bg-gray-50"
-            >
-              <div
-                className="w-2 h-2 rounded-full flex-shrink-0"
-                style={{
-                  backgroundColor: isVisible ? outcome.color : "#d1d5db",
-                  opacity: isVisible ? 1 : 0.6,
-                }}
-              />
-              <span className="truncate max-w-[200px]">{outcome.name}</span>
-              <span className="text-base-content">{formattedValue}</span>
-            </div>
+            <li key={outcome.name}>
+              <button
+                type="button"
+                aria-pressed={isVisible}
+                title={isVisible ? `Hide ${outcome.name}` : `Show ${outcome.name}`}
+                onClick={() => onToggleOutcome(outcome.name)}
+              >
+                <i style={{ background: outcome.color }} />
+                <span className="mk-pchart-kname">{outcome.name}</span>
+                <b>{formatChartValue(market, lastValue ?? 0, decimalPlaces)}</b>
+              </button>
+            </li>
           );
         })}
-      </div>
-
-      {/* Navigation buttons on the right */}
-      <div className="absolute right-0 flex gap-1">
-        {/* Left arrow button */}
-        <button
-          type="button"
-          onClick={scrollLeft}
-          disabled={!canScrollLeft}
-          className={clsx(
-            "w-6 h-6 flex items-center justify-center transition-opacity",
-            !canScrollLeft && "opacity-30 cursor-not-allowed",
-          )}
-        >
-          <div className="w-0 h-0 border-t-[6px] border-b-[6px] border-r-[8px] border-t-transparent border-b-transparent border-r-gray-600" />
-        </button>
-
-        {/* Right arrow button */}
-        <button
-          type="button"
-          onClick={scrollRight}
-          disabled={!canScrollRight}
-          className={clsx(
-            "w-6 h-6 flex items-center justify-center transition-opacity",
-            !canScrollRight && "opacity-30 cursor-not-allowed",
-          )}
-        >
-          <div className="w-0 h-0 border-t-[6px] border-b-[6px] border-l-[8px] border-t-transparent border-b-transparent border-l-gray-600" />
-        </button>
-      </div>
+      </ul>
+      {(canScrollLeft || canScrollRight) && (
+        <div className="mk-pchart-arrows">
+          <button
+            type="button"
+            className="ef-btn ef-btn--icon ef-btn--ghost ef-btn--sm"
+            aria-label="Earlier outcomes"
+            onClick={scrollLeft}
+            disabled={!canScrollLeft}
+          >
+            <EfIcon name="chevron-right" style={{ transform: "rotate(180deg)" }} />
+          </button>
+          <button
+            type="button"
+            className="ef-btn ef-btn--icon ef-btn--ghost ef-btn--sm"
+            aria-label="More outcomes"
+            onClick={scrollRight}
+            disabled={!canScrollRight}
+          >
+            <EfIcon name="chevron-right" />
+          </button>
+        </div>
+      )}
     </div>
   );
 };

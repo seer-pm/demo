@@ -1,7 +1,7 @@
 import MarketChart from "@/components/Market/MarketChart/MarketChart";
 import PoolTab from "@/components/Market/PoolDetails/PoolTab";
+import { PillTabs } from "@/components/PillTabs";
 import { Market, MarketTypes, getMarketType } from "@seer-pm/sdk";
-import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 
 type ActiveTab = "liquidity" | "chart";
@@ -39,7 +39,7 @@ export function OutcomeActivePanel({
 
   return (
     <div
-      className="overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out border-t border-purple-primary rounded-b-[3px] bg-base-100"
+      className="overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out bg-surface-2"
       style={{
         maxHeight: isOpen ? maxHeight : 0,
         opacity: isOpen ? 1 : 0,
@@ -47,27 +47,16 @@ export function OutcomeActivePanel({
     >
       <div ref={contentRef}>
         {!isScalar && (
-          <div
-            role="tablist"
-            className="tabs tabs-bordered font-semibold overflow-x-auto custom-scrollbar px-4 pt-2 flex"
-          >
-            <button
-              type="button"
-              role="tab"
-              className={clsx("tab", activeTab === "liquidity" && "tab-active")}
-              onClick={() => setActiveTab("liquidity")}
-            >
-              Liquidity
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className={clsx("tab", activeTab === "chart" && "tab-active")}
-              onClick={() => setActiveTab("chart")}
-            >
-              Chart
-            </button>
-          </div>
+          <PillTabs
+            label="Pool details"
+            className="ef-tabs mx-4 mt-3"
+            value={activeTab}
+            onChange={setActiveTab}
+            options={[
+              { value: "liquidity", label: "Liquidity" },
+              { value: "chart", label: "Chart" },
+            ]}
+          />
         )}
         <div className="p-4">
           {activeTab === "liquidity" || isScalar ? (

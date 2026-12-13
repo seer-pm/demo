@@ -1,14 +1,13 @@
 import { Alert } from "@/components/Alert";
-import Breadcrumb from "@/components/Breadcrumb";
 import { Drawer } from "@/components/Drawer";
 import { ConditionalMarketAlert } from "@/components/Market/ConditionalMarketAlert";
 import { ConditionalTokenActions } from "@/components/Market/ConditionalTokenActions";
-import { MarketHeader } from "@/components/Market/Header/MarketHeader";
-import { MajorEvents } from "@/components/Market/MajorEvents/MajorEvents";
+import { MarketAnswerCard } from "@/components/Market/Header/MarketAnswerCard";
+import MarketFavorite from "@/components/Market/Header/MarketFavorite";
 import MarketChart from "@/components/Market/MarketChart/MarketChart";
+import { MarketLife } from "@/components/Market/MarketLife";
 import MarketTabs from "@/components/Market/MarketTabs/MarketTabs";
 import { MobileMarketActions } from "@/components/Market/MobileMarketActions";
-import { Outcomes } from "@/components/Market/Outcomes";
 import { SwapTokens } from "@/components/Market/SwapTokens/SwapTokens";
 import { useChildMarketSwapCollateral } from "@/hooks/trade/useChildMarketSwapCollateral";
 import { useIsSmallScreen } from "@/hooks/useIsSmallScreen";
@@ -158,28 +157,32 @@ function MarketPage() {
 
   if (isMarketError) {
     return (
-      <div className="container py-10">
-        <Alert type="error" className="mb-5">
-          Market not found
-        </Alert>
+      <div className="if-main mk-main">
+        <div className="mk-empty">
+          <p className="mk-empty-t">Market not found</p>
+          <p>
+            Check the link, or <a href="/">browse every market</a>.
+          </p>
+        </div>
       </div>
     );
   }
 
   if ((isMarketLoading && !isPlaceholderData) || !market) {
     return (
-      <div className="container-fluid py-10 space-y-5">
-        <Breadcrumb links={[{ title: "Market" }]} />
-        <div className="shimmer-container w-full h-[200px]"></div>
-        <div className="grid grid-cols-1 [@media(min-width:1200px)]:grid-cols-12 gap-10">
-          <div className="col-span-1 [@media(min-width:1200px)]:col-span-8">
-            <div className="font-[16px] font-semibold mb-[24px]">Outcomes</div>
-            <div className="shimmer-container h-[390px]"></div>
+      <div className="if-main mk-main" aria-busy="true">
+        <div className="mk-bar">
+          <a className="mk-back" href="/">
+            ← Markets
+          </a>
+        </div>
+        <div className="mk-grid">
+          <div className="mk-col space-y-8">
+            <div className="shimmer-container h-[380px] rounded-panel" />
+            <div className="shimmer-container h-[300px] rounded-card" />
           </div>
-
-          <div className="col-span-1 [@media(min-width:1200px)]:col-span-4 space-y-5">
-            <div className="shimmer-container w-full h-[330px]"></div>
-            <div className="shimmer-container w-full h-[390px]"></div>
+          <div className="mk-side">
+            <div className="shimmer-container h-[520px] rounded-panel" />
           </div>
         </div>
       </div>
@@ -190,9 +193,14 @@ function MarketPage() {
   const reliableMarket = isMarketReliable(market);
 
   return (
-    <div className="container-fluid py-10">
-      <div className="space-y-5">
-        <Breadcrumb links={[{ title: "Market" }]} />
+    <div className="if-main mk-main">
+      <div className="mk-bar">
+        <a className="mk-back" href="/">
+          ← Markets
+        </a>
+        <div className="mk-bar-actions">{market.id !== "0x000" && <MarketFavorite market={market} label />}</div>
+      </div>
+      <div className="mk-alerts">
         {marketStatus !== MarketStatus.CLOSED && !isOfficialMarketFactory(market.factory, market.chainId) && (
           <Alert type="warning" title="This market was not created through an official Seer factory.">
             It could be malicious or contain misleading information. Proceed with extreme caution.
@@ -204,13 +212,10 @@ function MarketPage() {
               <>Switching to {SUPPORTED_CHAINS?.[chainId]?.name}…</>
             ) : (
               <>
-                This market does not exist on the selected network. Switch to{" "}
-                <span
-                  className="font-semibold cursor-pointer text-purple-primary"
-                  onClick={() => switchChain(config, { chainId })}
-                >
-                  {SUPPORTED_CHAINS?.[chainId]?.name}
-                </span>
+                This market does not exist on the selected network.{" "}
+                <button type="button" className="mk-link" onClick={() => switchChain(config, { chainId })}>
+                  Switch to {SUPPORTED_CHAINS?.[chainId]?.name}
+                </button>
                 .
               </>
             )}
@@ -221,14 +226,6 @@ function MarketPage() {
             It may be invalid, tricky and have misleading token names. Exercise caution while interacting with it.
           </Alert>
         )}
-
-        <ConditionalMarketAlert
-          parentMarket={market.parentMarket.id}
-          parentOutcome={market.parentOutcome}
-          chainId={chainId}
-        />
-
-        <MarketHeader market={market} images={market.images} />
         {!reliableMarket && (
           <Alert
             type="error"
@@ -237,79 +234,85 @@ function MarketPage() {
             It could lead to the market being resolved to an invalid or unexpected outcome. Proceed with caution.
           </Alert>
         )}
-        <div className="grid grid-cols-1 [@media(min-width:1200px)]:grid-cols-12 gap-x-4 gap-y-10">
-          <div className="col-span-1 [@media(min-width:1200px)]:col-span-8 h-fit space-y-8">
-            <MarketChart market={market} />
+        <ConditionalMarketAlert
+          parentMarket={market.parentMarket.id}
+          parentOutcome={market.parentOutcome}
+          chainId={chainId}
+        />
+      </div>
 
-            <Outcomes
+      <div className="mk-grid">
+        <div className="mk-col">
+          <MarketAnswerCard market={market} />
+
+          <section className="mk-sec" aria-labelledby="mk-price-h">
+            <div className="mk-sec-head">
+              <h2 className="if-h2" id="mk-price-h">
+                Price over time
+              </h2>
+            </div>
+            <MarketChart market={market} />
+          </section>
+
+          <MarketLife market={market} />
+
+          <section className="mk-sec" aria-label="Market details">
+            <MarketTabs market={market} activeOutcome={outcomeIndex} onOutcomeChange={onOutcomeChange} />
+          </section>
+        </div>
+
+        <aside className="mk-side" aria-label="Trade">
+          {/* Below 1200px the trade panel lives in the drawer */}
+          {!isMobile && (
+            <>
+              <SwapWidget
+                market={market}
+                outcomeIndex={outcomeIndex}
+                images={market?.images?.outcomes}
+                onOutcomeChange={onOutcomeChange}
+              />
+              <ConditionalTokenActions market={market} account={account} outcomeIndex={outcomeIndex} />
+            </>
+          )}
+        </aside>
+      </div>
+
+      {isMobile && (
+        <>
+          <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} tabs={drawerTabs}>
+            <MobileMarketActions
+              account={account}
               market={market}
-              images={market?.images?.outcomes}
-              activeOutcome={outcomeIndex}
-              onOutcomeChange={onOutcomeChange}
-            />
-          </div>
-          <div className="col-span-1 [@media(min-width:1200px)]:col-span-4 space-y-5 [@media(min-width:1200px)]:row-span-2 h-fit [@media(min-width:1200px)]:sticky [@media(min-width:1200px)]:top-2">
-            {/* Desktop: Show sidebar, Mobile: Hidden (shown in drawer) */}
-            {!isMobile && (
-              <>
+              swapWidget={
                 <SwapWidget
                   market={market}
                   outcomeIndex={outcomeIndex}
                   images={market?.images?.outcomes}
                   onOutcomeChange={onOutcomeChange}
                 />
-                <ConditionalTokenActions market={market} account={account} outcomeIndex={outcomeIndex} />
-              </>
-            )}
-            <MajorEvents market={market} />
-          </div>
-          <div className="col-span-1 [@media(min-width:1200px)]:col-span-8 space-y-16 [@media(min-width:1200px)]:row-span-2">
-            <MarketTabs market={market} />
-          </div>
-        </div>
-        {/* Mobile Drawer */}
-        {isMobile && (
-          <>
-            <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} tabs={drawerTabs}>
-              <MobileMarketActions
-                account={account}
-                market={market}
-                swapWidget={
-                  <SwapWidget
-                    market={market}
-                    outcomeIndex={outcomeIndex}
-                    images={market?.images?.outcomes}
-                    onOutcomeChange={onOutcomeChange}
-                  />
-                }
-                onTabsChange={setDrawerTabs}
-                drawerOpen={drawerOpen}
-              />
-            </Drawer>
-            {/* Floating Action Button to open drawer - only show when drawer is closed */}
-            {!drawerOpen && (
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(true)}
-                className="fixed bottom-6 right-6 z-[99] bg-purple-primary text-white rounded-full p-4 shadow-lg hover:bg-purple-secondary transition-colors flex items-center justify-center w-14 h-14"
-                aria-label="Open trade drawer"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  height="24px"
-                  viewBox="0 -960 960 960"
-                  width="24px"
-                  fill="currentColor"
-                >
-                  <path d="M280-160 80-360l200-200 56 57-103 103h287v80H233l103 103-56 57Zm400-240-56-57 103-103H440v-80h287L624-743l56-57 200 200-200 200Z" />
-                </svg>
-              </button>
-            )}
-          </>
-        )}
-      </div>
+              }
+              onTabsChange={setDrawerTabs}
+              drawerOpen={drawerOpen}
+            />
+          </Drawer>
+          {!drawerOpen && (
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="ef-btn ef-btn--primary ef-btn--pill mk-trade-fab"
+            >
+              Trade
+            </button>
+          )}
+        </>
+      )}
     </div>
   );
 }
 
-export default MarketPage;
+// The router keeps this page mounted when a link leads to another market, and the selected outcome (and the
+// rest of the page's state) belongs to one market: an index past the next market's outcomes breaks its widgets.
+export default function Page() {
+  const { routeParams } = usePageContext();
+  return <MarketPage key={`${routeParams.chainId}-${routeParams.id}`} />;
+}

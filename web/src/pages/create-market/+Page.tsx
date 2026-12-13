@@ -1,4 +1,5 @@
 import { Alert } from "@/components/Alert";
+import { PageHead } from "@/components/Layout/PageHead";
 import { MarketTypeFormValues, OutcomesFormValues } from "@/components/MarketForm";
 import { MarketTypeForm } from "@/components/MarketForm/MarketTypeForm";
 import { OutcomesForm } from "@/components/MarketForm/OutcomesForm";
@@ -91,42 +92,46 @@ function CreateMarket() {
   };
 
   return (
-    <div className="w-[924px] max-w-[90%] mx-auto py-[65px] text-center">
-      {!chain && <Alert type="warning">Connect your wallet to a supported network.</Alert>}
+    <div className="if-main pg-form">
+      <PageHead
+        title="Create a market"
+        lede="Ask a question, pick its outcomes, and Seer opens a market that prices the answer."
+      />
+      <div className="text-center">
+        {!chain && <Alert type="warning">Connect your wallet to a supported network.</Alert>}
 
-      {chain && (
-        <>
-          <div className="text-[16px] text-purple-primary mb-[24px]">Create New Market</div>
+        {chain && (
+          <>
+            {activeStep !== FormSteps.PREVIEW && <Steps activeStep={activeStep} />}
 
-          {activeStep !== FormSteps.PREVIEW && <Steps activeStep={activeStep} />}
+            {activeStep === FormSteps.MARKET_TYPE && (
+              <MarketTypeForm useFormReturn={useMarketTypeFormReturn} goToNextStep={goToNextStep} />
+            )}
 
-          {activeStep === FormSteps.MARKET_TYPE && (
-            <MarketTypeForm useFormReturn={useMarketTypeFormReturn} goToNextStep={goToNextStep} />
-          )}
+            {activeStep === FormSteps.OUTCOMES && (
+              <OutcomesForm
+                useFormReturn={useOutcomesFormReturn}
+                goToPrevStep={goToPrevStep}
+                goToNextStep={goToNextStep}
+                marketType={marketType}
+                isFutarchyMarket={false}
+                chainId={chainId as SupportedChain}
+              />
+            )}
 
-          {activeStep === FormSteps.OUTCOMES && (
-            <OutcomesForm
-              useFormReturn={useOutcomesFormReturn}
-              goToPrevStep={goToPrevStep}
-              goToNextStep={goToNextStep}
-              marketType={marketType}
-              isFutarchyMarket={false}
-              chainId={chainId as SupportedChain}
-            />
-          )}
-
-          {activeStep === FormSteps.PREVIEW && (
-            <PreviewForm
-              marketTypeValues={useMarketTypeFormReturn.getValues()}
-              outcomesValues={useOutcomesFormReturn.getValues()}
-              chainId={chainId as SupportedChain}
-              goToPrevStep={goToPrevStep}
-              isFutarchyMarket={false}
-              useOutcomesFormReturn={useOutcomesFormReturn}
-            />
-          )}
-        </>
-      )}
+            {activeStep === FormSteps.PREVIEW && (
+              <PreviewForm
+                marketTypeValues={useMarketTypeFormReturn.getValues()}
+                outcomesValues={useOutcomesFormReturn.getValues()}
+                chainId={chainId as SupportedChain}
+                goToPrevStep={goToPrevStep}
+                isFutarchyMarket={false}
+                useOutcomesFormReturn={useOutcomesFormReturn}
+              />
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

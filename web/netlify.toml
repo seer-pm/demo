@@ -6,7 +6,9 @@
   edge_functions = "web/netlify/edge-functions"
 
 [build.environment]
-  NODE_VERSION = "20.18.0"
+  # Tailwind 4's PostCSS plugin require()s ESM-only packages (magic-string), which Node supports
+  # from 20.19 and 22.12; 20.18 fails to load the PostCSS config.
+  NODE_VERSION = "22"
 
 [dev]
   command = "node ./web/server"
@@ -28,6 +30,12 @@
   from = "/assets/*"
   to = "/assets/:splat"
   status = 200
+
+# The markets list lives at /; the query string carries over
+[[redirects]]
+  from = "/markets"
+  to = "/"
+  status = 301
 
 [[redirects]]
   from = "/*"

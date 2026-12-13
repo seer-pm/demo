@@ -60,7 +60,7 @@ export default function TopHolders({ market }: TopHoldersProps) {
     : outcomeIndexes;
 
   if (isLoading) {
-    return <div className="shimmer-container w-full h-[50px]"></div>;
+    return <div className="shimmer-container w-full h-[160px] rounded-card" />;
   }
 
   if (error) {
@@ -68,95 +68,94 @@ export default function TopHolders({ market }: TopHoldersProps) {
   }
 
   if (!data || !data.topHolders || Object.keys(data.topHolders).length === 0) {
-    return <Alert type="warning">No holders data available.</Alert>;
+    return (
+      <div className="ef-empty">
+        <p className="ef-empty-title">No holders yet</p>
+      </div>
+    );
   }
 
   const blockExplorerUrl = SUPPORTED_CHAINS?.[market.chainId]?.blockExplorers?.default?.url;
 
   return (
-    <div className="p-4 card shadow-sm border-separator-100">
+    <>
       {paginated && (
-        <div className="flex items-center gap-3 mb-4">
-          <label htmlFor="holders-outcome-search" className="text-sm font-medium text-base-content">
-            Search by outcome:
+        <div className="mk-panel-tools">
+          <label htmlFor="holders-outcome-search" className="ef-sr-only">
+            Find an outcome
           </label>
           <input
             id="holders-outcome-search"
-            type="text"
-            placeholder="Type outcome name..."
+            type="search"
+            placeholder="Find an outcome"
             value={searchTerm}
             onChange={(e) => {
               setSearchTerm(e.target.value);
               setPage(1);
             }}
-            className="input input-bordered bg-base-100 focus:outline-purple-primary flex-1 max-w-md"
+            className="ef-input mk-hsearch"
           />
         </div>
       )}
-      {outcomeIndexes.length === 0 && <Alert type="warning">No outcomes found for the search.</Alert>}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+      {outcomeIndexes.length === 0 && (
+        <div className="ef-empty">
+          <p className="ef-empty-title">No outcome matches that search</p>
+        </div>
+      )}
+      <div className="mk-holders">
         {visibleIndexes.map((tokenIndex) => {
           const tokenId = market.wrappedTokens[tokenIndex];
           const holders = topHolders[tokenId.toLowerCase()] ?? [];
           return (
-            <div key={tokenId}>
-              <div className="w-full overflow-x-auto mb-6">
-                <table className="simple-table table-fixed">
-                  <thead>
+            <div key={tokenId} className="ef-table-wrap">
+              <table className="ef-table ef-table--dense mk-htable">
+                <thead>
+                  <tr>
+                    <th scope="col">
+                      <a
+                        href={blockExplorerUrl && `${blockExplorerUrl}/address/${tokenId}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {market.outcomes[tokenIndex]}
+                      </a>
+                    </th>
+                    <th scope="col" className="num">
+                      Balance
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {holders.length === 0 ? (
                     <tr>
-                      <th className="text-left" style={{ width: "70%" }}>
-                        <a
-                          href={blockExplorerUrl && `${blockExplorerUrl}/address/${tokenId}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {market.outcomes[tokenIndex]}
-                        </a>
-                      </th>
-                      <th className="!text-right" style={{ width: "30%" }}>
-                        Balance
-                      </th>
+                      <td colSpan={2} className="muted">
+                        No holders
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {holders.length === 0 ? (
-                      <tr>
-                        <td colSpan={2}>
-                          <p className="text-gray-500 text-sm">No holders</p>
+                  ) : (
+                    holders.slice(0, TOP_HOLDERS_COUNT).map((holder) => (
+                      <tr key={holder.address}>
+                        <td>
+                          <span className="mk-who">
+                            <Link to={paths.portfolio(holder.address, holder.username)}>
+                              <DisplayName address={holder.address} username={holder.username} />
+                            </Link>
+                            <a
+                              href={blockExplorerUrl && `${blockExplorerUrl}/address/${holder.address}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label="Account on the block explorer"
+                            >
+                              <ExternalLinkIcon />
+                            </a>
+                          </span>
                         </td>
+                        <td className="num">{displayBalance(BigInt(holder.balance), 18, true)}</td>
                       </tr>
-                    ) : (
-                      holders.slice(0, TOP_HOLDERS_COUNT).map((holder) => (
-                        <tr key={holder.address}>
-                          <td className="text-left">
-                            <span className="text-sm text-base-content/90 flex space-x-2 items-center">
-                              <Link
-                                to={paths.portfolio(holder.address, holder.username)}
-                                className="hover:text-purple-primary"
-                              >
-                                <DisplayName address={holder.address} username={holder.username} />
-                              </Link>
-
-                              <a
-                                href={blockExplorerUrl && `${blockExplorerUrl}/address/${holder.address}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                <ExternalLinkIcon />
-                              </a>
-                            </span>
-                          </td>
-                          <td className="text-right">
-                            <span className="text-sm font-medium text-base-content/90">
-                              {displayBalance(BigInt(holder.balance), 18, true)}
-                            </span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
           );
         })}
@@ -168,6 +167,6 @@ export default function TopHolders({ market }: TopHoldersProps) {
           handlePageClick={({ selected }) => setPage(selected + 1)}
         />
       )}
-    </div>
+    </>
   );
 }

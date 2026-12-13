@@ -53,9 +53,9 @@ server (`RunnerError`). Keep `VITE_WEBSITE_URL` and `X_REDIRECT_URI` in `web/.en
 
 The CLI starts that server with cwd at the repo root (`base = "/"`). So:
 
-- `web/postcss.config.js` passes Tailwind an absolute config path, and `web/tailwind.config.js` uses
-  `content.relative`. Resolved from the root, Tailwind finds no config and SSR dies on
-  ``The `bg-base-100` class does not exist``.
+- Tailwind 4 has no config file: `web/src/styles/app.css` imports Tailwind with `source(none)` and
+  names every scanned directory with `@source`, relative to that file. Resolved from the root, an
+  automatic scan would miss `web/src` and the kit and drop their classes.
 - `[dev].envFiles` points at `web/.env*`. Otherwise the CLI reads `.env*` from the root, and the linked
   site's variables (production `X_REDIRECT_URI`, etc.) win over `web/.env.local`.
 
@@ -123,3 +123,17 @@ Rules:
   ✗ `Rendered only when there are any — a handful of users — so the header keeps its height.`
   ✓ `Rendered only when there are any (a handful of users), so the header keeps its height.`
 - Hyphens in compound words (`mark-to-market`) and minus signs are unrelated and stay as they are.
+
+## Styles: the ui-kit and the legacy layer
+
+`web` takes its look from `@seer-pm/ui-kit` (the InfoFi redesign), loaded from source in
+`web/src/styles/app.css`. daisyUI is gone.
+
+- New and redesigned screens use the kit's classes (`ef-*`, `if-*`, `sa-*`) and its token utilities
+  (`bg-surface`, `text-fg-2`, `border-line`…). App-specific rules for them go in
+  `web/src/styles/seer.css`.
+- `web/src/styles/legacy.css` and `legacy-theme.css` keep the screens that predate the redesign
+  working: they redraw daisyUI's classes (`btn`, `tab`, `modal`…) and the old colour names
+  (`bg-base-100`, `text-purple-primary`…) with the kit's tokens. Do not use them in new code; delete
+  a rule once nothing uses it.
+- The kit's reset (`ef/base.css`) loads in the `base` layer, so utilities and app CSS override it.

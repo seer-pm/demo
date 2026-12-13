@@ -395,6 +395,8 @@ type SearchMarketsProps = {
   showConditionalMarkets?: boolean | undefined;
   showMarketsWithRewards?: boolean | undefined;
   minLiquidity?: number | undefined;
+  /** Markets whose pools ever held at least this much, in USD (`max_liquidity`), whatever they hold now. */
+  minMaxLiquidity?: number | undefined;
   finalizeTs?: number | undefined;
   /** With `finalizeTs`, markets finalized earlier still match while their stored liquidity is at least this. */
   finalizedMinLiquidity?: number | undefined;
@@ -500,6 +502,7 @@ export async function searchMarkets({
   showConditionalMarkets,
   showMarketsWithRewards,
   minLiquidity,
+  minMaxLiquidity,
   finalizeTs,
   finalizedMinLiquidity,
   creator,
@@ -608,6 +611,10 @@ export async function searchMarkets({
 
   if (minLiquidity) {
     query = query.gt("liquidity", Number(minLiquidity));
+  }
+
+  if (minMaxLiquidity) {
+    query = query.gte("max_liquidity", Number(minMaxLiquidity));
   }
 
   if (finalizeTs) {

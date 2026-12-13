@@ -438,14 +438,11 @@ export function SwapTokensMarket({
               setFocusContainer(0);
               setFocus("amount");
             }}
-            className={clsx(
-              "rounded-[12px] p-4 space-y-2 cursor-pointer h-[137px]",
-              focusContainer === 0 ? "border border-[#2222220d]" : "bg-base-200/80 hover:bg-base-300/60",
-            )}
+            className={clsx("mk-tbox is-clickable", focusContainer === 0 && "is-focus")}
           >
-            <p className="text-base-content/70">You pay</p>
-            <div className="flex justify-between items-start">
-              <div>
+            <p className="mk-tlabel">You pay</p>
+            <div className="flex justify-between items-start gap-3">
+              <div className="min-w-0 flex-1">
                 <Input
                   autoComplete="off"
                   type="number"
@@ -481,7 +478,7 @@ export function SwapTokensMarket({
                     setTradeType(TradeType.EXACT_INPUT);
                     register("amount").onChange(e);
                   }}
-                  className="w-full min-w-[50px] p-0 h-auto text-[24px] !bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-0 focus:outline-transparent focus:ring-0 focus:border-0"
+                  className="mk-tamount"
                   placeholder="0"
                   useFormReturn={useFormReturn}
                   errorClassName="hidden"
@@ -512,12 +509,12 @@ export function SwapTokensMarket({
                 <div className="shimmer-container w-[80px] h-[13px]" />
               ) : (
                 <div className="flex items-center gap-1">
-                  <p className="text-[14px] font-semibold text-base-content/70">
+                  <p className="mk-tbal">
                     {displayBalance(balance, sellToken.decimals)} {sellToken.symbol}
                   </p>
                   <button
                     type="button"
-                    className="text-[14px] font-semibold text-base-content/70 rounded-[12px] border border-[#2222220d] py-1 px-[6px] bg-base-200/80 hover:bg-base-300/60"
+                    className="ef-chip mk-tmax"
                     onClick={() => {
                       setTradeType(TradeType.EXACT_INPUT);
                       setValue("amount", formatUnits(balance, sellToken.decimals), {
@@ -537,7 +534,7 @@ export function SwapTokensMarket({
               )}
             </div>
           </div>
-          <div className="my-1 relative">
+          <div className="mk-tflip-row">
             <button
               type="button"
               onClick={() => {
@@ -545,7 +542,8 @@ export function SwapTokensMarket({
                 setFocusContainer(0);
                 setFocus("amount");
               }}
-              className="absolute border-[4px] border-base-100 rounded-[16px] p-2 bg-base-200/80 hover:bg-base-300/60 top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2"
+              className="mk-tflip"
+              aria-label="Switch between buy and sell"
             >
               <ArrowDown fill="currentColor" />
             </button>
@@ -555,14 +553,11 @@ export function SwapTokensMarket({
               setFocusContainer(1);
               setFocus("amountOut");
             }}
-            className={clsx(
-              "rounded-[12px] p-4 space-y-2 h-[137px] cursor-pointer",
-              focusContainer === 1 ? "border border-[#2222220d]" : "bg-base-200/80 hover:bg-base-300/60",
-            )}
+            className={clsx("mk-tbox is-clickable", focusContainer === 1 && "is-focus")}
           >
-            <p className="text-base-content/70">You will get</p>
-            <div className="flex justify-between items-start">
-              <div>
+            <p className="mk-tlabel">You will get</p>
+            <div className="flex justify-between items-start gap-3">
+              <div className="min-w-0 flex-1">
                 <Input
                   autoComplete="off"
                   type="number"
@@ -583,7 +578,7 @@ export function SwapTokensMarket({
                       amountOutRef.current?.focus({ preventScroll: true });
                     });
                   }}
-                  className="w-full p-0 h-auto text-[24px] !bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-0 focus:outline-transparent focus:ring-0 focus:border-0"
+                  className="mk-tamount"
                   placeholder="0"
                   useFormReturn={useFormReturn}
                 />
@@ -618,8 +613,8 @@ export function SwapTokensMarket({
           </div>
         </div>
         {showBridgeLink && <BridgeWidget toChainId={market.chainId} />}
-        <div className="space-y-1">
-          <div className="flex justify-between text-[#828282] text-[14px]">
+        <div className="mk-tquote">
+          <div className="mk-trow">
             Avg price
             {quoteIsLoading || isFetching ? (
               <div className="shimmer-container ml-2 w-[100px]" />
@@ -649,7 +644,7 @@ export function SwapTokensMarket({
           </div>
 
           {!!limitPriceFromVolume && (
-            <div className="flex justify-between text-[#828282] text-[14px]">
+            <div className="mk-trow">
               Price after {swapType}
               {quoteIsLoading || isFetching ? (
                 <div className="shimmer-container ml-2 w-[100px]" />
@@ -713,12 +708,9 @@ export function SwapTokensMarket({
           {market.type === "Futarchy" && (
             <FutarchyTokenSwitch market={market} outcomeIndex={outcomeIndex} onOutcomeChange={onOutcomeChange} />
           )}
-          <div className="w-full text-[12px] text-black-secondary flex items-center gap-2">
+          <div className="mk-tparams">
             Parameters:{" "}
-            <div
-              className="flex items-center gap-2 cursor-pointer text-purple-primary hover:opacity-50"
-              onClick={() => setShowMaxSlippage(true)}
-            >
+            <div className="mk-tparams-link" onClick={() => setShowMaxSlippage(true)}>
               <p>Max slippage {maxSlippage}%</p>
 
               <Parameter width="16px" height="16px" />

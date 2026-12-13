@@ -43,10 +43,11 @@ const AltCollateralSwitch = React.forwardRef<HTMLInputElement | null, AltCollate
   }
 
   return (
-    <div className="flex space-x-2">
-      <div>{collateralTokens[0].symbol}</div>
-      <Toggle {...toggleProps} ref={ref} />
-      <div>{collateralTokens[1].symbol}</div>
+    <div className="mk-tswitch">
+      <span className="mk-tlabel">Collateral</span>
+      <span>{collateralTokens[0].symbol}</span>
+      <Toggle aria-label={`Use ${collateralTokens[1].symbol}`} {...toggleProps} ref={ref} />
+      <span>{collateralTokens[1].symbol}</span>
     </div>
   );
 });

@@ -1,5 +1,4 @@
 import { Alert } from "@/components/Alert";
-import Breadcrumb from "@/components/Breadcrumb";
 import { ChainFilterChips } from "@/components/ChainFilterChips";
 import { Link } from "@/components/Link";
 import AirdropTab, { AirdropHero } from "@/components/Portfolio/AirdropTab";
@@ -310,17 +309,15 @@ function PortfolioPage() {
 
   if (isUsernameRoute && isLoading) {
     return (
-      <div className="container-fluid py-[24px] lg:py-[65px] space-y-[24px]">
-        <Breadcrumb links={[{ title: "Portfolio" }]} />
-        <div className="shimmer-container h-[162px] w-full" />
+      <div className="if-main pg">
+        <div className="shimmer-container h-[162px] w-full rounded-card" />
       </div>
     );
   }
 
   if (!account || error) {
     return (
-      <div className="container-fluid py-[24px] lg:py-[65px] space-y-[24px] lg:space-y-[48px]">
-        <Breadcrumb links={[{ title: "Portfolio" }]} />
+      <div className="if-main pg">
         <Alert type="warning" title="Account not found">
           <p>{error || "Connect your wallet to see this portfolio."}</p>
           {/* A mistyped or renamed @username otherwise dead-ends here; the leaderboard is the one
@@ -338,11 +335,10 @@ function PortfolioPage() {
   }
 
   return (
-    <div className="container-fluid py-[24px] lg:py-[65px] space-y-[24px] lg:space-y-[48px]">
-      <Breadcrumb links={[{ title: "Portfolio" }]} />
-      <div className="mt-8 space-y-4">
+    <div className="if-main pg">
+      <div className="space-y-4">
         {activeTab !== "airdrop" ? <ChainFilterChips value={chainId} onChange={setChainId} /> : null}
-        <div className="bg-base-100 border border-separator-100 rounded-[1px] shadow-[0_2px_3px_0_rgba(0,0,0,0.06)] min-h-[162px] px-6 py-[28px] flex flex-col sm:flex-row gap-6 items-start justify-between">
+        <div className="pg-panel min-h-[162px] flex flex-col sm:flex-row gap-6 items-start justify-between">
           <ProfileIdentity
             address={account}
             username={username}
@@ -374,7 +370,7 @@ function PortfolioPage() {
         <div
           role="tablist"
           aria-label="Portfolio sections"
-          className="tabs tabs-bordered font-semibold overflow-x-auto custom-scrollbar pb-1 w-fit max-w-[600px] mb-6"
+          className="ef-tabs t-tabs pg-tabs mb-6"
           onKeyDown={onTabListKeyDown}
         >
           {TABS.map((tab, index) => {
@@ -391,7 +387,7 @@ function PortfolioPage() {
                 ref={(el) => {
                   tabRefs.current[index] = el;
                 }}
-                className={`tab min-h-11 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-primary ${selected ? "tab-active" : ""}`}
+                className="t-tab"
                 onClick={() => setTab(tab.id)}
               >
                 {tab.label}

@@ -87,13 +87,17 @@ export function RedeemForm({ account, market, successCallback }: RedeemFormProps
     return <Alert type="warning">There's nothing to redeem.</Alert>;
   }
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+    <form onSubmit={handleSubmit(onSubmit)} className="mk-tform">
       {market.type === "Generic" && <AltCollateralSwitch {...register("useAltCollateral")} market={market} />}
       {market.parentMarket.id !== zeroAddress && isParentPayoutReported && (
-        <div className="flex space-x-2">
-          <div>Parent Token</div>
-          <Toggle {...register("isRedeemToParentCollateral")} />
-          <div>{getActivePrimaryCollateral(market.chainId).symbol}</div>
+        <div className="mk-tswitch">
+          <span className="mk-tlabel">Receive</span>
+          <span>Parent token</span>
+          <Toggle
+            {...register("isRedeemToParentCollateral")}
+            aria-label={`Redeem to ${getActivePrimaryCollateral(market.chainId).symbol}`}
+          />
+          <span>{getActivePrimaryCollateral(market.chainId).symbol}</span>
         </div>
       )}
 
