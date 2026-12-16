@@ -25,6 +25,10 @@ Refresh the list of deployed contracts by running `./scripts/generate-deployment
 |----------|---------|
 | CirclesMarketFactory | [0x2e3937cefF8e0AC5563B5D212Bbe8f6CB8ECB68E](https://gnosisscan.io/address/0x2e3937cefF8e0AC5563B5D212Bbe8f6CB8ECB68E) |
 | ConditionalRouter | [0x774284d5cDFeC3A0a0eBc7283aD4d5b33013c29c](https://gnosisscan.io/address/0x774284d5cDFeC3A0a0eBc7283aD4d5b33013c29c) |
+| ForesightCredits | [0x09E7014D2c15Eb8C5ee25853FE6842FF5E2c94f9](https://gnosisscan.io/address/0x09E7014D2c15Eb8C5ee25853FE6842FF5E2c94f9) |
+| FutarchyCategoricalFactory | [0x4e79be3a63b09d22D4DAfcd66Feb00535A654295](https://gnosisscan.io/address/0x4e79be3a63b09d22D4DAfcd66Feb00535A654295) |
+| FutarchyCategoricalRealityProxy | [0x5714A7eb3AeffD7a9519959040f180F55e9e7bf7](https://gnosisscan.io/address/0x5714A7eb3AeffD7a9519959040f180F55e9e7bf7) |
+| FutarchyCategoricalRouter | [0x97Fa06A3067bC5faB00D28A30aC7E8555742a023](https://gnosisscan.io/address/0x97Fa06A3067bC5faB00D28A30aC7E8555742a023) |
 | FutarchyFactory | [0xa6cb18fcdc17a2b44e5cad2d80a6d5942d30a345](https://gnosisscan.io/address/0xa6cb18fcdc17a2b44e5cad2d80a6d5942d30a345) |
 | FutarchyProposal | [0xec4fb999Db0e8cA28011D85EAD177810055b484c](https://gnosisscan.io/address/0xec4fb999Db0e8cA28011D85EAD177810055b484c) |
 | FutarchyRealityProxy | [0x03E1fCfE3F1edc5833001588fb6377cB50A61cfc](https://gnosisscan.io/address/0x03E1fCfE3F1edc5833001588fb6377cB50A61cfc) |
@@ -43,6 +47,10 @@ Refresh the list of deployed contracts by running `./scripts/generate-deployment
 | Contract | Address |
 |----------|---------|
 | ConditionalRouter | [0x1BA2dB142a69B2D0b0EDbe666A9Bd457E344D9b5](https://etherscan.io/address/0x1BA2dB142a69B2D0b0EDbe666A9Bd457E344D9b5) |
+| FutarchyCategoricalFactory | [0x2342B838f9fAFb14789B91D6702123a481496041](https://etherscan.io/address/0x2342B838f9fAFb14789B91D6702123a481496041) |
+| FutarchyCategoricalRealityProxy | [0xa48b4dfE87bbA08DE26f9A95256f9a2fBa904a9e](https://etherscan.io/address/0xa48b4dfE87bbA08DE26f9A95256f9a2fBa904a9e) |
+| FutarchyCategoricalRouter | [0xe5a4dFff551aDD6efd317b11E1E3aab556aDD300](https://etherscan.io/address/0xe5a4dFff551aDD6efd317b11E1E3aab556aDD300) |
+| FutarchyProposal | [0xDd193f64dbe184891f0beb3510AD69b5DC849BD1](https://etherscan.io/address/0xDd193f64dbe184891f0beb3510AD69b5DC849BD1) |
 | LimitOrderHook | [0xE10A429d18E90fbD44be3678d2AE1ef3c1691040](https://etherscan.io/address/0xE10A429d18E90fbD44be3678d2AE1ef3c1691040) |
 | MainnetRouter | [0x886Ef0A78faBbAE942F1dA1791A8ed02a5aF8BC6](https://etherscan.io/address/0x886Ef0A78faBbAE942F1dA1791A8ed02a5aF8BC6) |
 | Market | [0x8bdC504dC3A05310059c1c67E0A2667309D27B93](https://etherscan.io/address/0x8bdC504dC3A05310059c1c67E0A2667309D27B93) |
