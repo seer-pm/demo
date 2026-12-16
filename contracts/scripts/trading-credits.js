@@ -1,14 +1,14 @@
 /**
  * CreditsManager Management Script
  *
- * This script allows you to interact with Seer or Opportunity credits contracts to:
+ * This script allows you to interact with Seer, Opportunity or Foresight credits contracts to:
  * - Set credits balance for multiple addresses
  * - Add/remove contracts from the whitelist
  * - Add/remove output tokens from the whitelist
  *
  * Usage:
  * 1. Modify the configuration object below with your desired addresses and amounts
- * 2. Set creditsType to "seer" or "opportunity"
+ * 2. Set creditsType to "seer", "opportunity" or "foresight"
  * 3. Leave objects empty or strings empty to skip those actions
  * 4. Run: npx hardhat run scripts/trading-credits.js --network <network>
  *
@@ -22,24 +22,25 @@
 const { ethers } = require("hardhat");
 
 const CREDITS = {
-  seer: { token: "SeerCredits", manager: "CreditsManager", tokenArtifact: "SeerCredits" },
-  opportunity: { token: "OpportunityCredits", manager: "OpportunityCreditsManager", tokenArtifact: "OpportunityCredits" },
+  seer: { token: "SeerCredits", manager: "CreditsManager" },
+  opportunity: { token: "OpportunityCredits", manager: "OpportunityCreditsManager" },
+  foresight: { token: "ForesightCredits", manager: "ForesightCreditsManager" },
 };
 
 async function main() {
   // Configuration - modify these values as needed
   const config = {
-    // "seer" | "opportunity"
-    creditsType: "opportunity",
+    // "seer" | "opportunity" | "foresight"
+    creditsType: "foresight",
 
     // Set credits for addresses (leave empty object to skip this action)
     // amounts are in decimal units (e.g., "1" = 1 token, "0.5" = 0.5 tokens)
     credits: {
-      "0xd6a2a456B48836f38ACE550C59c421CA24f1681A": "0.3",
+      "0x136bBeC3b1B182Ae3136423448e3d5B111a8a7dA": "100000",
     },
 
     // Contract to add to whitelist (leave empty string to skip this action)
-    contractToWhitelist: "0xfFB643E73f280B97809A8b41f7232AB401a04ee1",
+    contractToWhitelist: "",
   };
 
   const selected = CREDITS[config.creditsType];
@@ -47,12 +48,13 @@ async function main() {
     throw new Error(`Unknown creditsType: ${config.creditsType}`);
   }
 
-  // Get the credits + manager contracts for the selected type
+  // Get the credits + manager contracts for the selected type. The ABI comes from the deployment file
+  // because only SeerCredits and CreditsManager have sources in this repo to compile artifacts from.
   const { deployments } = require("hardhat");
   const CreditsDeployment = await deployments.get(selected.token);
-  const Credits = await ethers.getContractAt(selected.tokenArtifact, CreditsDeployment.address);
+  const Credits = await ethers.getContractAt(CreditsDeployment.abi, CreditsDeployment.address);
   const CreditsManagerDeployment = await deployments.get(selected.manager);
-  const CreditsManager = await ethers.getContractAt("CreditsManager", CreditsManagerDeployment.address);
+  const CreditsManager = await ethers.getContractAt(CreditsManagerDeployment.abi, CreditsManagerDeployment.address);
   const [deployer] = await ethers.getSigners();
 
   console.log("Using account:", deployer.address);
