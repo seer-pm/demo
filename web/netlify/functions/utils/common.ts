@@ -17,8 +17,8 @@ export const FROM_EMAIL = "gen@seer.pm";
 
 /**
  * Spot USD for a token. DexScreener no longer covers Gnosis; for Gnosis sDAI we use
- * on-chain ERC-4626 `convertToAssets` (wxDAI ≈ $1). For Optimism sUSDS we use Spark
- * PSM3 `previewSwapExactIn` (USDS ≈ $1).
+ * on-chain ERC-4626 `convertToAssets` (wxDAI ≈ $1). For Optimism sUSDS we use Spark's
+ * PSM3 on Base, `previewSwapExactIn` (USDS ≈ $1).
  */
 export async function getDexScreenerPriceUSD(token: Address, chainId: SupportedChain): Promise<number> {
   if (chainId === sepolia.id) {

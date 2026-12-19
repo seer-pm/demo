@@ -4,10 +4,12 @@ import { base, optimism } from "@/lib/chains";
 import { SupportedChain } from "@seer-pm/sdk";
 import { getPublicClientByChainId } from "./config";
 
-const PSM_BY_CHAIN: Partial<Record<SupportedChain, Address>> = {
-  [optimism.id]: "0xe0F9978b907853F354d79188A3dEfbD41978af62",
-  [base.id]: "0x1601843c5E9bC251A3272907010AFa41Fa18347E",
-};
+/**
+ * Spark's PSM3 on Base. sUSDS is worth the same on Optimism, but Spark drained its PSM3 there on 2026-11-23 and
+ * stopped looking after that chain's rate feed, so both chains are priced from Base.
+ */
+const BASE_PSM3: Address = "0x1601843c5E9bC251A3272907010AFa41Fa18347E";
+const SUSDS_CHAINS: SupportedChain[] = [optimism.id, base.id];
 
 const abi = [
   {
@@ -39,13 +41,12 @@ const abi = [
 
 export async function fetchSUSDSPriceFromContract(chainId: SupportedChain) {
   try {
-    const psm = PSM_BY_CHAIN[chainId];
-
-    if (!psm) {
+    if (!SUSDS_CHAINS.includes(chainId)) {
       return 0;
     }
 
-    const client = getPublicClientByChainId(chainId);
+    const psm = BASE_PSM3;
+    const client = getPublicClientByChainId(base.id);
 
     const [susds, usds] = await Promise.all([
       client.readContract({

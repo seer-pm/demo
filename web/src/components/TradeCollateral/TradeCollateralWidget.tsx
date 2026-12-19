@@ -5,8 +5,7 @@ import Button from "@/components/Form/Button";
 import Input from "@/components/Form/Input";
 import { CollateralDropdown } from "@/components/Market/CollateralDropdown";
 import { usePsm3Liquidity, usePsm3Preview, usePsm3Swap } from "@/hooks/usePsm3Swap";
-import { base, optimism } from "@/lib/chains";
-import { paths } from "@/lib/paths";
+import { base } from "@/lib/chains";
 import { displayBalance } from "@/lib/utils";
 import { useTokenBalance, useTokensInfo } from "@seer-pm/react";
 import { PSM3_ADDRESS, getPsm3LiquidityErrorMessage } from "@seer-pm/sdk";
@@ -24,18 +23,19 @@ interface TradeCollateralWidgetProps {
   chainId: SupportedChain;
 }
 
+/** sUSDS <-> USDC / USDS on Base, through Spark's PSM3. Optimism has its own widget: its PSM3 was drained. */
 export function TradeCollateralWidget({ chainId }: TradeCollateralWidgetProps) {
   const config = getActiveCollateralProfile(chainId);
-  const isOptimismOrBase = chainId === optimism.id || chainId === base.id;
+  const isBase = chainId === base.id;
 
-  // Optimism/Base: [primary (sUSDS), USDS, USDC]
+  // Base: [primary (sUSDS), USDS, USDC]
   const swapTokens = config.swap;
   const tokenAddresses = useMemo(() => {
-    if (isOptimismOrBase && swapTokens) {
+    if (isBase && swapTokens) {
       return [config.primary.address, ...swapTokens.map((t) => t.address)];
     }
     return [];
-  }, [config, isOptimismOrBase, swapTokens]);
+  }, [config, isBase, swapTokens]);
 
   const { data: collateralTokens } = useTokensInfo(tokenAddresses.length > 0 ? tokenAddresses : undefined, chainId);
 
@@ -83,11 +83,11 @@ export function TradeCollateralWidget({ chainId }: TradeCollateralWidgetProps) {
       return [];
     }
 
-    // Optimism / Base rules:
+    // Base rules:
     // 3) sUSDS => USDS and USDC
     // 4) USDS  => sUSDS
     // 5) USDC  => sUSDS
-    if (chainId === optimism.id || chainId === base.id) {
+    if (isBase) {
       const bySymbol = (symbol: string) => collateralTokens.find((t) => t.symbol === symbol);
       const sUSDS = bySymbol("sUSDS");
       const USDS = bySymbol("USDS");
@@ -103,7 +103,7 @@ export function TradeCollateralWidget({ chainId }: TradeCollateralWidgetProps) {
     }
 
     return [];
-  }, [collateralTokens, payToken, chainId]);
+  }, [collateralTokens, payToken, isBase]);
 
   useEffect(() => {
     // ensure selected "you will get" token is valid for current payToken
@@ -119,7 +119,7 @@ export function TradeCollateralWidget({ chainId }: TradeCollateralWidgetProps) {
 
   const getToken = useMemo(() => getOptions.find((t) => t.address === getAddress), [getOptions, getAddress]);
 
-  const canUsePsm3 = isOptimismOrBase && !!PSM3_ADDRESS[chainId] && !!payToken && !!getToken;
+  const canUsePsm3 = isBase && !!PSM3_ADDRESS[chainId] && !!payToken && !!getToken;
   const {
     data: previewAmountOut,
     isLoading: isPreviewLoading,
@@ -243,25 +243,7 @@ export function TradeCollateralWidget({ chainId }: TradeCollateralWidgetProps) {
           </div>
         </div>
 
-        {liquidityError &&
-          (chainId === optimism.id ? (
-            // Spark drained the Optimism PSM3 on 2026-11-23; sUSDS moves through Sky's native bridge instead.
-            <Alert type="error">
-              Not enough liquidity for a direct swap.{" "}
-              <a
-                href={paths.superbridgeSUSDS(payToken?.symbol === "sUSDS" ? "toEthereum" : "toOptimism")}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-purple-primary"
-              >
-                Bridge through the native bridge instead.
-              </a>
-              {payToken?.symbol !== "sUSDS" &&
-                " Get sUSDS on Ethereum first: connect to Ethereum on this page and convert."}
-            </Alert>
-          ) : (
-            <Alert type="error">{liquidityError}</Alert>
-          ))}
+        {liquidityError && <Alert type="error">{liquidityError}</Alert>}
 
         <Button
           variant="primary"
