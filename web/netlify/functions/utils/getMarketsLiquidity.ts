@@ -23,7 +23,7 @@ export async function getMainCollateralPriceByChainMapping(): Promise<MainCollat
         let price: number;
         if (chainId === optimism.id || chainId === base.id) {
           // TODO: dexscreener doesn't have the sUSDS price, get from contract
-          price = (await fetchSUSDSPriceFromContract(10)) || 1.097;
+          price = (await fetchSUSDSPriceFromContract(chainId)) || 1.097;
         } else {
           // sDAI
           price = (await getDexScreenerPriceUSD(profile.primary.address, chainId)) || 1.2;

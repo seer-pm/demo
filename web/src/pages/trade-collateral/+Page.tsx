@@ -1,5 +1,6 @@
 import { Alert } from "@/components/Alert";
 import { EthereumConvertWidget } from "@/components/TradeCollateral/EthereumConvertWidget";
+import { OptimismSwapWidget } from "@/components/TradeCollateral/OptimismSwapWidget";
 import { TradeCollateralWidget } from "@/components/TradeCollateral/TradeCollateralWidget";
 import { base, filterChain, mainnet, optimism } from "@/lib/chains";
 import { SupportedChain } from "@seer-pm/sdk";
@@ -19,16 +20,19 @@ export default function TradeCollateralPage() {
       <p className="text-base-content/70 mb-6">
         Swap between collateral tokens to fund your positions.
         <br />
-        On Optimism, Base or Ethereum: sUSDS ↔ USDC or USDS.
+        On Base or Ethereum: sUSDS ↔ USDC or USDS.
         <br />
-        On Optimism direct swaps are limited; larger amounts go through the native bridge with Ethereum.
+        On Optimism: sUSDS ↔ USDC. Larger amounts go through the native bridge with Ethereum.
       </p>
       {!isSupported ? (
         <Alert type="info">
-          Connect to Optimism, Base or Ethereum to trade collateral. On each you can swap sUSDS with USDC or USDS.
+          Connect to Optimism, Base or Ethereum to trade collateral. On Base and Ethereum you can swap sUSDS with USDC
+          or USDS, on Optimism with USDC.
         </Alert>
       ) : chainId === mainnet.id ? (
         <EthereumConvertWidget />
+      ) : chainId === optimism.id ? (
+        <OptimismSwapWidget />
       ) : (
         <TradeCollateralWidget chainId={chainId} />
       )}
