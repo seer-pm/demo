@@ -278,7 +278,8 @@ async function findMaxAmountIn(
 
   const cent = 10n ** BigInt(tokenIn.decimals - 2);
   const rounded = low - (low % cent);
-  return rounded < parseUnits(String(MIN_USEFUL_USD), tokenIn.decimals) ? 0n : rounded;
+  const usdcValue = direction === "buySUSDS" ? rounded : getFullRateOut("sellSUSDS", rounded, rate);
+  return usdcValue < parseUnits(String(MIN_USEFUL_USD), OPTIMISM_USDC.decimals) ? 0n : rounded;
 }
 
 export type SusdsPoolStatus =

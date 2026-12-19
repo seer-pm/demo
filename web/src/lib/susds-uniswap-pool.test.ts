@@ -237,6 +237,13 @@ describe("pool status", () => {
     expect(noUsdc).toMatchObject({ available: true, maxAmountIn: { sellSUSDS: 0n } });
   });
 
+  it("treats a side worth under a dollar as empty, counting sUSDS at its full rate", async () => {
+    // 1.05 USDC takes about 0.94 sUSDS, which is still worth more than a dollar.
+    const overDollar = await fetchSusdsPoolStatus(poolClient({ usdc: usdc("1.05") }), RATE);
+    expect(overDollar).toEqual({ available: true, maxAmountIn: { buySUSDS: 0n, sellSUSDS: susds("0.93") } });
+    expect(await fetchSusdsPoolStatus(poolClient({ usdc: usdc("0.95") }), RATE)).toEqual({ available: false });
+  });
+
   it("closes a direction whose price is already past the limit, without asking the quoter", async () => {
     const status = await fetchSusdsPoolStatus(
       poolClient({ ...FULL_POOL, sqrtPriceX96: getPriceLimit("buySUSDS", RATE) }),

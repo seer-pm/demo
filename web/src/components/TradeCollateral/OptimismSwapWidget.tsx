@@ -85,7 +85,7 @@ export function OptimismSwapWidget() {
     mode: "all",
     defaultValues: { amount: "", amountOut: "" },
   });
-  const { register, watch, setValue } = useFormReturn;
+  const { register, watch, setValue, getValues } = useFormReturn;
   const amountStr = watch("amount");
 
   const amountIn = useMemo(() => {
@@ -100,22 +100,20 @@ export function OptimismSwapWidget() {
 
   const { data: rate, isError: isRateError } = useFullSusdsRate();
   const { data: status, isError: isStatusError, dataUpdatedAt: statusUpdatedAt } = useSusdsPoolStatus(rate);
-  const isUnavailable = status?.available === false;
-  const isSideEmpty = status?.available === true && status.maxAmountIn[direction] === 0n;
+  // After a failed refresh the last answer is still in the cache, but it must not be shown as the current one.
+  const isUnavailable = !isStatusError && status?.available === false;
+  const isSideEmpty = !isStatusError && status?.available === true && status.maxAmountIn[direction] === 0n;
 
   const {
-    data: quote,
+    data: lastQuote,
     isError: isQuoteError,
     isLoading: isQuoteLoading,
   } = useSusdsPoolQuote(direction, status?.available && !isSideEmpty ? amountIn : undefined, rate);
+  const quote = isStatusError || isQuoteError ? undefined : lastQuote;
   const order = quote?.type === "ok" ? quote : undefined;
 
   const isBalanceUnknown = !!address && knownBalance === undefined;
-  const isReadError =
-    (!rate && isRateError) ||
-    (!status && isStatusError) ||
-    (!quote && isQuoteError) ||
-    (isBalanceUnknown && isBalanceError);
+  const isReadError = (!rate && isRateError) || isStatusError || isQuoteError || (isBalanceUnknown && isBalanceError);
   const isLoadingPool = !isReadError && !status;
 
   const swap = useSusdsPoolSwap();
@@ -262,7 +260,10 @@ export function OptimismSwapWidget() {
             if (!order || !rate) return;
             swap
               .mutateAsync({ order, rate })
-              .then(() => setValue("amount", ""))
+              .then(() => {
+                // Keep an amount typed while the swap was running.
+                if (getValues("amount") === amountStr) setValue("amount", "");
+              })
               .catch(() => {
                 // errors are already shown as a toast
               });
