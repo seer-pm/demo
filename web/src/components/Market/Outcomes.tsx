@@ -1,11 +1,13 @@
 import { Link } from "@/components/Link";
 import { useModal } from "@/hooks/useModal";
+import { useSearchParams } from "@/hooks/useSearchParams";
 import { useSortedOutcomes } from "@/hooks/useSortedOutcomes";
 import { useWinningOutcomes } from "@/hooks/useWinningOutcomes";
 import { SUPPORTED_CHAINS } from "@/lib/chains";
 import { getFarmingUrl, getPositionUrl } from "@/lib/config";
 import { formatDate } from "@/lib/date";
 import { CheckCircleIcon, EtherscanIcon, QuestionIcon, RightArrow } from "@/lib/icons";
+import { parseOutcomeParam } from "@/lib/outcome-param";
 import { paths } from "@/lib/paths";
 import { displayBalance, isUndefined } from "@/lib/utils";
 import {
@@ -532,8 +534,10 @@ export function Outcomes({ market, images, activeOutcome, onOutcomeChange }: Out
   const { Modal, openModal, closeModal } = useModal("liquidity-modal");
   const marketStatus = getMarketStatus(market);
   const { data: indexesOrderedByOdds } = useSortedOutcomes(odds, market, marketStatus);
+  const [searchParams] = useSearchParams();
+  const linkedOutcome = parseOutcomeParam(searchParams.get("outcome"), market.wrappedTokens.length);
 
-  const hasInitializedRef = useRef(false);
+  const initializedMarketRef = useRef<string>();
   const outcomeCardRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const [poolDetailsOutcomeIndex, setPoolDetailsOutcomeIndex] = useState<number | null>(null);
@@ -565,13 +569,14 @@ export function Outcomes({ market, images, activeOutcome, onOutcomeChange }: Out
     };
   }, []);
 
+  // Pick the outcome once per market: the one named in the link, else the likeliest one.
   useEffect(() => {
-    if (indexesOrderedByOdds && !hasInitializedRef.current) {
-      const i = indexesOrderedByOdds[0];
+    const i = linkedOutcome ?? indexesOrderedByOdds?.[0];
+    if (i !== undefined && initializedMarketRef.current !== market.id) {
       onOutcomeChange(i, false);
-      hasInitializedRef.current = true;
+      initializedMarketRef.current = market.id;
     }
-  }, [indexesOrderedByOdds, onOutcomeChange]);
+  }, [market.id, linkedOutcome, indexesOrderedByOdds, onOutcomeChange]);
 
   return (
     <div>
