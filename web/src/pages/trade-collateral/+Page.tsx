@@ -22,7 +22,7 @@ export default function TradeCollateralPage() {
         <br />
         On Base or Ethereum: sUSDS ↔ USDC or USDS.
         <br />
-        On Optimism: sUSDS ↔ USDC. Larger amounts go through the native bridge with Ethereum.
+        On Optimism: sUSDS ↔ USDC.
       </p>
       {!isSupported ? (
         <Alert type="info">
