@@ -21,16 +21,20 @@ import { displayBalance } from "@/lib/utils";
 import { useTokenBalance } from "@seer-pm/react";
 import { Token } from "@seer-pm/sdk";
 import clsx from "clsx";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { formatUnits, parseUnits } from "viem";
 import { useAccount } from "wagmi";
 
 const TOKENS: Token[] = [OPTIMISM_USDC, OPTIMISM_SUSDS];
 
-/** The other way in and out of sUSDS on Optimism: Sky's native bridge with Ethereum. No limit, but slower. */
-function NativeBridgeNote({ direction }: { direction: SwapDirection }) {
+/**
+ * The other way in and out of sUSDS on Optimism: Sky's native bridge with Ethereum. No limit, but slower.
+ * `forLargerAmount` when the pool works, just not for an amount this large.
+ */
+function NativeBridgeNote({ direction, forLargerAmount }: { direction: SwapDirection; forLargerAmount: boolean }) {
   const isBuy = direction === "buySUSDS";
+  const lead = forLargerAmount ? "For a larger amount:" : "Prefer to bridge?";
   const link = (
     <a
       href={paths.superbridgeSUSDS(isBuy ? "toOptimism" : "toEthereum")}
@@ -45,12 +49,13 @@ function NativeBridgeNote({ direction }: { direction: SwapDirection }) {
     <p className="text-[14px] text-base-content/70">
       {isBuy ? (
         <>
-          Prefer to bridge? Convert to sUSDS on Ethereum (connect to Ethereum on this page), then move it here through
-          the {link}.
+          {lead} {forLargerAmount ? "convert" : "Convert"} to sUSDS on Ethereum (connect to Ethereum on this page), then
+          move it here through the {link}.
         </>
       ) : (
         <>
-          Prefer to bridge? Move your sUSDS to Ethereum through the {link} (about 7 days), then convert it on this page.
+          {lead} {forLargerAmount ? "move" : "Move"} your sUSDS to Ethereum through the {link} (about 7 days), then
+          convert it on this page.
         </>
       )}
     </p>
@@ -115,6 +120,21 @@ export function OptimismSwapWidget() {
   const isBalanceUnknown = !!address && knownBalance === undefined;
   const isReadError = (!rate && isRateError) || isStatusError || isQuoteError || (isBalanceUnknown && isBalanceError);
   const isLoadingPool = !isReadError && !status;
+
+  // The bridge is only brought up when the pool can't do the job. An amount is too large once its quote says so.
+  // While the next amount is being quoted, that stays if it is still over the pool's limit, so the note doesn't
+  // come and go with each keystroke.
+  const poolMax = !isStatusError && status?.available ? status.maxAmountIn[direction] : 0n;
+  const wasOverLimit = useRef(false);
+  if (quote) {
+    wasOverLimit.current = quote.type === "tooLarge";
+  } else if (isStatusError || isQuoteError || !amountIn || amountIn <= poolMax) {
+    wasOverLimit.current = false;
+  }
+  const isOverLimit = wasOverLimit.current;
+  // The most the pool takes right now. 0 when it can't help with any amount, for example because its price is off.
+  const limit = quote?.type === "tooLarge" ? quote.maxAmountIn : poolMax;
+  const showBridgeNote = isUnavailable || isSideEmpty || isOverLimit;
 
   const swap = useSusdsPoolSwap();
   const isBalanceShort = !!address && !!amountIn && !isBalanceUnknown && !isFetchingPayBalance && amountIn > payBalance;
@@ -248,6 +268,9 @@ export function OptimismSwapWidget() {
           </Alert>
         )}
         {quote?.type === "tooSmall" && <Alert type="warning">This amount is too small to swap.</Alert>}
+        {showBridgeNote && (
+          <NativeBridgeNote direction={direction} forLargerAmount={!isUnavailable && !isSideEmpty && limit > 0n} />
+        )}
 
         <Button
           variant="primary"
@@ -269,8 +292,6 @@ export function OptimismSwapWidget() {
               });
           }}
         />
-
-        <NativeBridgeNote direction={direction} />
       </form>
     </div>
   );
