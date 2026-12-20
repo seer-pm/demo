@@ -122,19 +122,24 @@ export function OptimismSwapWidget() {
   const isLoadingPool = !isReadError && !status;
 
   // The bridge is only brought up when the pool can't do the job. An amount is too large once its quote says so.
-  // While the next amount is being quoted, that stays if it is still over the pool's limit, so the note doesn't
-  // come and go with each keystroke.
-  const poolMax = !isStatusError && status?.available ? status.maxAmountIn[direction] : 0n;
-  const wasOverLimit = useRef(false);
+  // While the next amount is being quoted, that stays if it is still over the limit that quote gave, so the note
+  // doesn't come and go with each keystroke.
+  const lastTooLarge = useRef<{ direction: SwapDirection; maxAmountIn: bigint }>();
   if (quote) {
-    wasOverLimit.current = quote.type === "tooLarge";
-  } else if (isStatusError || isQuoteError || !amountIn || amountIn <= poolMax) {
-    wasOverLimit.current = false;
+    lastTooLarge.current = quote.type === "tooLarge" ? quote : undefined;
+  } else if (
+    isStatusError ||
+    isQuoteError ||
+    !amountIn ||
+    lastTooLarge.current?.direction !== direction ||
+    amountIn <= lastTooLarge.current.maxAmountIn
+  ) {
+    lastTooLarge.current = undefined;
   }
-  const isOverLimit = wasOverLimit.current;
-  // The most the pool takes right now. 0 when it can't help with any amount, for example because its price is off.
-  const limit = quote?.type === "tooLarge" ? quote.maxAmountIn : poolMax;
-  const showBridgeNote = isUnavailable || isSideEmpty || isOverLimit;
+  const tooLarge = lastTooLarge.current;
+  const showBridgeNote = isUnavailable || isSideEmpty || !!tooLarge;
+  // A limit of 0 means the pool can't help with any amount, for example because its price is off.
+  const isForLargerAmount = !isUnavailable && !isSideEmpty && !!tooLarge?.maxAmountIn;
 
   const swap = useSusdsPoolSwap();
   const isBalanceShort = !!address && !!amountIn && !isBalanceUnknown && !isFetchingPayBalance && amountIn > payBalance;
@@ -268,9 +273,7 @@ export function OptimismSwapWidget() {
           </Alert>
         )}
         {quote?.type === "tooSmall" && <Alert type="warning">This amount is too small to swap.</Alert>}
-        {showBridgeNote && (
-          <NativeBridgeNote direction={direction} forLargerAmount={!isUnavailable && !isSideEmpty && limit > 0n} />
-        )}
+        {showBridgeNote && <NativeBridgeNote direction={direction} forLargerAmount={isForLargerAmount} />}
 
         <Button
           variant="primary"
