@@ -537,7 +537,7 @@ export function Outcomes({ market, images, activeOutcome, onOutcomeChange }: Out
   const [searchParams] = useSearchParams();
   const linkedOutcome = parseOutcomeParam(searchParams.get("outcome"), market.wrappedTokens.length);
 
-  const hasInitializedRef = useRef(false);
+  const initializedMarketRef = useRef<string>();
   const outcomeCardRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const [poolDetailsOutcomeIndex, setPoolDetailsOutcomeIndex] = useState<number | null>(null);
@@ -569,14 +569,14 @@ export function Outcomes({ market, images, activeOutcome, onOutcomeChange }: Out
     };
   }, []);
 
-  // Pick the outcome once: the one named in the link, else the likeliest one.
+  // Pick the outcome once per market: the one named in the link, else the likeliest one.
   useEffect(() => {
     const i = linkedOutcome ?? indexesOrderedByOdds?.[0];
-    if (i !== undefined && !hasInitializedRef.current) {
+    if (i !== undefined && initializedMarketRef.current !== market.id) {
       onOutcomeChange(i, false);
-      hasInitializedRef.current = true;
+      initializedMarketRef.current = market.id;
     }
-  }, [linkedOutcome, indexesOrderedByOdds, onOutcomeChange]);
+  }, [market.id, linkedOutcome, indexesOrderedByOdds, onOutcomeChange]);
 
   return (
     <div>
