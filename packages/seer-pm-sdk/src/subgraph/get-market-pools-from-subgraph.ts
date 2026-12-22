@@ -17,9 +17,17 @@ export type SubgraphPoolState = {
 };
 
 /**
- * The Uniswap V4 pools of the given pairs on the chain's LimitOrderHook, which the order book opens
- * instead of V3 pools. The Seer V4 subgraph indexes only those pools. Empty where the chain has no
- * order book, and on a failed request, so the V3 pools still price the outcomes.
+ * The order book's pool key on the LimitOrderHook (`V4_POOL_FEE` and `V4_TICK_SPACING` in
+ * `@seer-pm/order-book`, which the SDK cannot import). The Seer V4 subgraph indexes every pool on the
+ * hook, so a pool of the same pair with another fee or spacing is filtered out here.
+ */
+const ORDER_BOOK_POOL_FEE = "100";
+const ORDER_BOOK_TICK_SPACING = "60";
+
+/**
+ * The order book's Uniswap V4 pools of the given pairs on the chain's LimitOrderHook, which it opens
+ * instead of V3 pools. Empty where the chain has no order book, and on a failed request, so the V3
+ * pools still price the outcomes.
  */
 export async function getV4PoolsStateFromSubgraph(
   pairs: Token0Token1[],
@@ -31,7 +39,14 @@ export async function getV4PoolsStateFromSubgraph(
   }
   try {
     const { pools } = await getUniswapV4Sdk(client).GetV4PoolsByPairs({
-      where: { or: pairs.map(({ token0, token1 }) => ({ token0, token1 })) },
+      where: {
+        or: pairs.map(({ token0, token1 }) => ({
+          token0,
+          token1,
+          feeTier: ORDER_BOOK_POOL_FEE,
+          tickSpacing: ORDER_BOOK_TICK_SPACING,
+        })),
+      },
     });
     return pools.map((pool) => ({
       token0: pool.token0.id.toLowerCase() as Address,
@@ -55,8 +70,12 @@ export async function getPoolsStateFromSubgraph(pairs: Token0Token1[], chainId: 
   if (pairs.length === 0) {
     return [];
   }
+  // Each source fails on its own, so a V3 gateway outage still leaves the V4 prices, and the other way round
   const [v3Pools, v4Pools] = await Promise.all([
-    getV3PoolsStateFromSubgraph(pairs, chainId),
+    getV3PoolsStateFromSubgraph(pairs, chainId).catch((e) => {
+      console.error(e);
+      return [];
+    }),
     getV4PoolsStateFromSubgraph(pairs, chainId),
   ]);
   return [...v3Pools, ...v4Pools];

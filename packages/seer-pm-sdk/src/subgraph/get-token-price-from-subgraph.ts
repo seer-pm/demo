@@ -29,7 +29,9 @@ export async function getTokenPriceFromSubgraph(
   if (!pool?.sqrtPrice) {
     return Number.NaN;
   }
-  const [price0, price1] = sqrtPriceX96ToPrice(pool.sqrtPrice);
+  // Full precision: the default form rounds to four decimals, which turns a cheap outcome into a 0 that
+  // reads as a valid price and skips the swap-quote fallback.
+  const [price0, price1] = sqrtPriceX96ToPrice(pool.sqrtPrice, 18, true);
   return wrappedAddress.toLowerCase() === pair.token0.toLowerCase() ? Number(price0) : Number(price1);
 }
 
