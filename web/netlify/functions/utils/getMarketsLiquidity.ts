@@ -135,9 +135,18 @@ function isChildMarket(market: Market): boolean {
   return market.parentMarket.id !== zeroAddress;
 }
 
-/** Outcome token per counterparty, from the pool's tick. NaN when the subgraph has no tick yet. */
+/**
+ * Whether the pool has liquidity at its current tick. An empty pool's tick is the price it was opened
+ * at, and one holding only resting orders out of range has funds but no price anybody can trade at, so
+ * neither prices its outcome, as in the SDK's `getOutcomePricesFromPools`.
+ */
+function isActive(pool: Pool): boolean {
+  return BigInt(pool.liquidity ?? 0) > 0n && pool.tick !== null && pool.tick !== undefined;
+}
+
+/** Outcome token per counterparty, from the pool's tick. NaN when the pool has no active liquidity. */
 function tickPrice(pool: Pool, outcomeToken: Address): number {
-  if (pool.tick === null || pool.tick === undefined) {
+  if (!isActive(pool)) {
     return Number.NaN;
   }
   const [price0, price1] = tickToPrice(Number(pool.tick));
@@ -146,8 +155,9 @@ function tickPrice(pool: Pool, outcomeToken: Address): number {
 
 /**
  * Candidates per outcome token, in price precedence: the market collateral pair first, then the main
- * collateral pair. Several pools of the same pair (fee tiers) keep only the one holding the most
- * collateral, as one pool per pair is what the rest of the pipeline assumes.
+ * collateral pair. Several pools of the same pair (fee tiers, or a V3 and a V4 pool) keep only one, as
+ * one pool per pair is what the rest of the pipeline assumes: an active pool over an inactive one, then
+ * the one holding the most collateral.
  */
 function toOutcomePoolCandidate(pool: Pool): OutcomePoolCandidate {
   const outcomeToken = (pool.isToken0Collateral ? pool.token1.id : pool.token0.id).toLowerCase() as Address;
@@ -177,7 +187,12 @@ function groupOutcomePoolCandidates(genericTokenPools: Pool[]): Map<Address, Out
     const candidate = toOutcomePoolCandidate(pool);
     const key = `${candidate.outcomeToken}-${candidate.counterparty}`;
     const existing = byPair.get(key);
-    if (!existing || candidate.balanceCounterparty > existing.balanceCounterparty) {
+    const active = isActive(candidate.pool);
+    if (
+      !existing ||
+      (active && !isActive(existing.pool)) ||
+      (active === isActive(existing.pool) && candidate.balanceCounterparty > existing.balanceCounterparty)
+    ) {
       byPair.set(key, candidate);
     }
   }
@@ -210,6 +225,9 @@ type ResolvedPrice = { price: number; source: OutcomePoolCandidate };
 function resolveMainCollateralPrices(byToken: Map<Address, OutcomePoolCandidate[]>): Map<Address, ResolvedPrice> {
   const resolved = new Map<Address, ResolvedPrice>();
   const priceOf = (candidate: OutcomePoolCandidate): number | undefined => {
+    if (!isActive(candidate.pool)) {
+      return undefined;
+    }
     if (candidate.kind === "main") {
       return candidate.mid;
     }
@@ -233,7 +251,7 @@ function resolveMainCollateralPrices(byToken: Map<Address, OutcomePoolCandidate[
     let fellBack = false;
     for (const [token, candidates] of byToken) {
       if (resolved.has(token)) continue;
-      const main = candidates.find((candidate) => candidate.kind === "main");
+      const main = candidates.find((candidate) => candidate.kind === "main" && isActive(candidate.pool));
       if (main) {
         resolved.set(token, { price: main.mid, source: main });
         fellBack = true;

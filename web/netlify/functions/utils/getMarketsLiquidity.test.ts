@@ -201,6 +201,16 @@ describe("getMarketsLiquidity on child markets", () => {
     expect(result[ROOT.id].outcomePrices[1]).toBeCloseTo(0.4, 3);
     expect(result[ROOT.id].collateralPriceInUSD).toBe(SDAI_USD);
   });
+
+  it("prices from an active pool over a richer one with no liquidity at its tick", async () => {
+    // Resting orders out of range: collateral in the pool, nothing to trade at its 0.9 tick.
+    const resting = { ...pool(ROOT, ROOT_YES, SDAI, 0.9, { outcome: 0, counterparty: 500 }), liquidity: "0", id: "v4" };
+    const result = await getMarketsLiquidity([ROOT], [resting, ...rootPools]);
+    expect(result[ROOT.id].outcomePrices[0]).toBeCloseTo(0.6, 3);
+
+    const alone = await getMarketsLiquidity([ROOT], [resting, rootPools[1]]);
+    expect(alone[ROOT.id].outcomePrices[0]).toBeNaN();
+  });
 });
 
 describe("getMarketsLiquidity volume", () => {

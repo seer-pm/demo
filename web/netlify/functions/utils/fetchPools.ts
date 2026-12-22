@@ -286,13 +286,11 @@ export async function getAllMarketPools(markets: Market[]) {
     chainIds.map(async (chainId) => {
       const marketsByChain = markets.filter((market) => market.chainId === chainId);
       const tokenPairsByChain = marketsByChain.flatMap((market) => getMarketAllPoolsPairs(market));
+      // A failed V4 read fails the chain, like a failed V3 one, so the job keeps the stored volume of its
+      // markets. Reading it as no V4 pools would overwrite a market's volume with its V3 pools' alone.
       const [poolsByChain, v4PoolsByChain] = await Promise.all([
         fetchPools(chainId, tokenPairsByChain),
-        // A V4 outage keeps the V3 pools: only the markets priced on the hook miss this run.
-        fetchV4Pools(chainId, tokenPairsByChain).catch((e) => {
-          console.error(`[getAllMarketPools] chainId ${chainId} V4 pools failed:`, e);
-          return [];
-        }),
+        fetchV4Pools(chainId, tokenPairsByChain),
       ]);
       const tokenPoolList = poolsByChain.reduce(
         (acc, curr) => {
