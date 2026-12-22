@@ -73,3 +73,11 @@ query GetV4Ticks($where: Tick_filter, $first: Int = 1000) {
     liquidityNet
   }
 }
+
+# The pools of the given token pairs, deepest first: the outcome prices of a market whose pools are
+# on the LimitOrderHook rather than on Uniswap V3.
+query GetV4PoolsByPairs($where: Pool_filter, $first: Int = 1000) {
+  pools(where: $where, first: $first, orderBy: liquidity, orderDirection: desc) {
+    ...V4PoolFields
+  }
+}
