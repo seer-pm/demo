@@ -1,6 +1,6 @@
 {
   "name": "@seer-pm/sdk",
-  "version": "0.0.22",
+  "version": "0.0.23",
   "description": "SDK for the Seer prediction market protocol: create markets, resolve, split/merge/redeem, and trade",
   "license": "MIT",
   "author": "Seer",
@@ -174,7 +174,7 @@
     "node": ">=18"
   },
   "dependencies": {
-    "@seer-pm/contracts-ts": "*",
+    "@seer-pm/contracts-ts": "^0.0.2",
     "@seer-pm/lens": "^1.6.0",
     "graphql": "16.11.0"
   }
