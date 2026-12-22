@@ -201,6 +201,31 @@ describe("getMarketsLiquidity on child markets", () => {
     expect(result[ROOT.id].outcomePrices[1]).toBeCloseTo(0.4, 3);
     expect(result[ROOT.id].collateralPriceInUSD).toBe(SDAI_USD);
   });
+
+  it("prices from an active pool over a richer one with no liquidity at its tick", async () => {
+    // Resting orders out of range: collateral in the pool, nothing to trade at its 0.9 tick.
+    const resting = { ...pool(ROOT, ROOT_YES, SDAI, 0.9, { outcome: 0, counterparty: 500 }), liquidity: "0", id: "v4" };
+    const result = await getMarketsLiquidity([ROOT], [resting, ...rootPools]);
+    expect(result[ROOT.id].outcomePrices[0]).toBeCloseTo(0.6, 3);
+
+    const alone = await getMarketsLiquidity([ROOT], [resting, rootPools[1]]);
+    expect(alone[ROOT.id].outcomePrices[0]).toBeNaN();
+  });
+
+  it("prices a parent through its active main pool when its parent pair is inactive, whatever the pool order", async () => {
+    const pools = [
+      pool(GRANDCHILD, GRANDCHILD_X, CHILD_OTHER, 0.5, { outcome: 20, counterparty: 10 }),
+      pool(GRANDCHILD, GRANDCHILD_X, SDAI, 0.3, { outcome: 20, counterparty: 6 }),
+      { ...pool(CHILD, CHILD_OTHER, ROOT_OTHER, 0.9, { outcome: 0, counterparty: 50 }), liquidity: "0" },
+      pool(CHILD, CHILD_OTHER, SDAI, 0.2, { outcome: 50, counterparty: 10 }),
+      ...rootPools,
+    ];
+    const result = await getMarketsLiquidity([ROOT, CHILD, GRANDCHILD], pools);
+
+    // The grandchild keeps its parent pair, now that the parent token has its 0.2 sDAI price.
+    expect(result[GRANDCHILD.id].outcomePrices[0]).toBeCloseTo(0.5, 3);
+    expect(result[GRANDCHILD.id].collateralPriceInUSD).toBeCloseTo(0.2 * SDAI_USD, 6);
+  });
 });
 
 describe("getMarketsLiquidity volume", () => {
