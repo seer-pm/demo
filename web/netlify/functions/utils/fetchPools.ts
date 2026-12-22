@@ -3,13 +3,16 @@ import { multicall } from "viem/actions";
 import { chainIds, getPublicClientByChainId, gnosis } from "./config.ts";
 
 import { isTwoStringsEqual } from "@/lib/utils.ts";
+import { limitOrderHookAddress } from "@seer-pm/contracts-ts/order-book";
 import type { SupportedChain } from "@seer-pm/sdk";
 import { getMarketAllPoolsPairs, getTokensPairKey } from "@seer-pm/sdk/market-pools";
 import type { Token0Token1 } from "@seer-pm/sdk/market-pools";
 import type { Market } from "@seer-pm/sdk/market-types";
+import { uniswapV4GraphQLClient } from "@seer-pm/sdk/subgraph";
 import { OrderDirection, Pool_OrderBy } from "@seer-pm/sdk/subgraph/swapr";
+import { getSdk as getUniswapV4Sdk } from "@seer-pm/sdk/subgraph/uniswap-v4";
 import pLimit from "p-limit";
-import { getDexSubgraphSdk } from "./goldskyClient.ts";
+import { getDexSubgraphSdk, runGoldskyDexRequest } from "./goldskyClient.ts";
 import { type PairMids, setPairMid } from "./outcomePrices.ts";
 
 interface SubgraphPool {
@@ -122,6 +125,66 @@ export async function fetchPools(chainId: SupportedChain, tokenPairs: Token0Toke
 }
 
 /**
+ * The order book's pool key on the LimitOrderHook: `V4_POOL_FEE` and `V4_TICK_SPACING` in
+ * `@seer-pm/order-book`, which the functions don't bundle.
+ */
+const ORDER_BOOK_POOL_FEE = "100";
+const ORDER_BOOK_TICK_SPACING = "60";
+
+/**
+ * The order book's Uniswap V4 pools of the given pairs, which it opens on the LimitOrderHook instead
+ * of V3 pools. A V4 pool has no address of its own: the PoolManager holds the tokens of every pool, so
+ * the balances are the subgraph's `totalValueLocked` rather than the pool's `balanceOf`. Empty on a
+ * chain without the hook.
+ */
+export async function fetchV4Pools(
+  chainId: SupportedChain,
+  tokenPairs: Token0Token1[],
+): Promise<(SubgraphPool & { balance0: number; balance1: number })[]> {
+  const hooks = limitOrderHookAddress[chainId as keyof typeof limitOrderHookAddress]?.toLowerCase();
+  const client = uniswapV4GraphQLClient(chainId);
+  if (!hooks || !client || tokenPairs.length === 0) {
+    return [];
+  }
+  const sdk = getUniswapV4Sdk(client);
+  // A pair has one pool with this key, so a batch smaller than the page fits in one request.
+  const batchSize = 900;
+  const limit = pLimit(2);
+  const batches = Array.from({ length: Math.ceil(tokenPairs.length / batchSize) }, (_, i) =>
+    tokenPairs.slice(i * batchSize, (i + 1) * batchSize),
+  );
+  const results = await Promise.all(
+    batches.map((batch) =>
+      limit(() =>
+        runGoldskyDexRequest(
+          () =>
+            sdk.GetV4PoolsByPairs({
+              where: {
+                or: batch.map(({ token0, token1 }) => ({
+                  token0,
+                  token1,
+                  feeTier: ORDER_BOOK_POOL_FEE,
+                  tickSpacing: ORDER_BOOK_TICK_SPACING,
+                  hooks,
+                })),
+              },
+              first: 1000,
+            }),
+          "GetV4PoolsByPairs",
+        ),
+      ),
+    ),
+  );
+  return results.flatMap(({ pools }) =>
+    pools.map((pool) => ({
+      ...pool,
+      balance0: Number(pool.totalValueLockedToken0),
+      balance1: Number(pool.totalValueLockedToken1),
+    })),
+  );
+}
+
+/**
  * For **Swapr** pools (Algebra-style AMM): off-chain counterpart to `pricing.priceToTokenPrices`,
  * spot ratios from sqrtPrice (Q64.96 → Q192 price). Returns the same pair order as this subgraph:
  * [token0Price, token1Price].
@@ -223,7 +286,14 @@ export async function getAllMarketPools(markets: Market[]) {
     chainIds.map(async (chainId) => {
       const marketsByChain = markets.filter((market) => market.chainId === chainId);
       const tokenPairsByChain = marketsByChain.flatMap((market) => getMarketAllPoolsPairs(market));
-      const poolsByChain = await fetchPools(chainId, tokenPairsByChain);
+      const [poolsByChain, v4PoolsByChain] = await Promise.all([
+        fetchPools(chainId, tokenPairsByChain),
+        // A V4 outage keeps the V3 pools: only the markets priced on the hook miss this run.
+        fetchV4Pools(chainId, tokenPairsByChain).catch((e) => {
+          console.error(`[getAllMarketPools] chainId ${chainId} V4 pools failed:`, e);
+          return [];
+        }),
+      ]);
       const tokenPoolList = poolsByChain.reduce(
         (acc, curr) => {
           acc.push({
@@ -246,7 +316,15 @@ export async function getAllMarketPools(markets: Market[]) {
         },
         {} as { [key: string]: number },
       );
-      const poolsByChainWithMarketData = poolsByChain.map((pool) => {
+      const poolsWithBalances = [
+        ...poolsByChain.map((pool) => ({
+          ...pool,
+          balance0: poolTokenBalanceMapping[`${pool.token0.id}-${pool.id}`],
+          balance1: poolTokenBalanceMapping[`${pool.token1.id}-${pool.id}`],
+        })),
+        ...v4PoolsByChain,
+      ];
+      const poolsByChainWithMarketData = poolsWithBalances.map((pool) => {
         const market = tokenPairToMarketMapping[getTokensPairKey(pool.token0.id, pool.token1.id)];
         if (!market) return;
 
@@ -260,8 +338,6 @@ export async function getAllMarketPools(markets: Market[]) {
           token0Price,
           token1Price,
           market,
-          balance0: poolTokenBalanceMapping[`${pool.token0.id}-${pool.id}`],
-          balance1: poolTokenBalanceMapping[`${pool.token1.id}-${pool.id}`],
           isToken0Collateral,
           counterparty: (isToken0Collateral ? pool.token0.id : pool.token1.id) as Address,
           chainId: Number(chainId),
