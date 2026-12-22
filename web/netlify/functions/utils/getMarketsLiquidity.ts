@@ -225,9 +225,6 @@ type ResolvedPrice = { price: number; source: OutcomePoolCandidate };
 function resolveMainCollateralPrices(byToken: Map<Address, OutcomePoolCandidate[]>): Map<Address, ResolvedPrice> {
   const resolved = new Map<Address, ResolvedPrice>();
   const priceOf = (candidate: OutcomePoolCandidate): number | undefined => {
-    if (!isActive(candidate.pool)) {
-      return undefined;
-    }
     if (candidate.kind === "main") {
       return candidate.mid;
     }
@@ -241,9 +238,11 @@ function resolveMainCollateralPrices(byToken: Map<Address, OutcomePoolCandidate[
       changed = false;
       for (const [token, candidates] of byToken) {
         if (resolved.has(token)) continue;
-        const price = priceOf(candidates[0]);
-        if (price !== undefined) {
-          resolved.set(token, { price, source: candidates[0] });
+        // An inactive pool can't price, so the first active candidate takes its place in the precedence.
+        const first = candidates.find((candidate) => isActive(candidate.pool));
+        const price = first && priceOf(first);
+        if (first && price !== undefined) {
+          resolved.set(token, { price, source: first });
           changed = true;
         }
       }

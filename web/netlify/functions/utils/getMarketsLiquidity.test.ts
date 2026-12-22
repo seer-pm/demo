@@ -211,6 +211,21 @@ describe("getMarketsLiquidity on child markets", () => {
     const alone = await getMarketsLiquidity([ROOT], [resting, rootPools[1]]);
     expect(alone[ROOT.id].outcomePrices[0]).toBeNaN();
   });
+
+  it("prices a parent through its active main pool when its parent pair is inactive, whatever the pool order", async () => {
+    const pools = [
+      pool(GRANDCHILD, GRANDCHILD_X, CHILD_OTHER, 0.5, { outcome: 20, counterparty: 10 }),
+      pool(GRANDCHILD, GRANDCHILD_X, SDAI, 0.3, { outcome: 20, counterparty: 6 }),
+      { ...pool(CHILD, CHILD_OTHER, ROOT_OTHER, 0.9, { outcome: 0, counterparty: 50 }), liquidity: "0" },
+      pool(CHILD, CHILD_OTHER, SDAI, 0.2, { outcome: 50, counterparty: 10 }),
+      ...rootPools,
+    ];
+    const result = await getMarketsLiquidity([ROOT, CHILD, GRANDCHILD], pools);
+
+    // The grandchild keeps its parent pair, now that the parent token has its 0.2 sDAI price.
+    expect(result[GRANDCHILD.id].outcomePrices[0]).toBeCloseTo(0.5, 3);
+    expect(result[GRANDCHILD.id].collateralPriceInUSD).toBeCloseTo(0.2 * SDAI_USD, 6);
+  });
 });
 
 describe("getMarketsLiquidity volume", () => {
