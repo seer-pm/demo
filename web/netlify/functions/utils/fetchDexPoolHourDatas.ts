@@ -3,6 +3,12 @@ import type { SupportedChain } from "@seer-pm/sdk";
 import { getSubgraphUrl } from "@seer-pm/sdk/subgraph";
 import { base, gnosis, mainnet } from "viem/chains";
 
+/**
+ * `LIKE` pattern for the V3 rows of `dex_pool_hour_prices`: their `pool_id` is a 42-character address,
+ * where a Uniswap V4 pool's is a 66-character hash.
+ */
+export const V3_POOL_ID_PATTERN = "_".repeat(42);
+
 export type DexPoolHourRow = {
   id: string;
   poolId: string;

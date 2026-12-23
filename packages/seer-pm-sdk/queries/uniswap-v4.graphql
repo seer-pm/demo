@@ -206,3 +206,33 @@ query GetV4LiquidityPositions($where: Position_filter, $first: Int = 1000) {
     }
   }
 }
+
+# How far the subgraph has indexed. By number, because Goldsky can answer the block's
+# `timestamp` as null.
+query GetV4IndexedBlock {
+  _meta {
+    block {
+      number
+    }
+  }
+}
+
+# Hour candles for the job that stores them, paged on id.
+query GetV4PoolHourCandles($where: PoolHourData_filter, $first: Int = 1000) {
+  poolHourDatas(where: $where, first: $first, orderBy: id, orderDirection: asc) {
+    id
+    periodStartUnix
+    token0Price
+    token1Price
+    pool {
+      id
+      liquidity
+      token0 {
+        id
+      }
+      token1 {
+        id
+      }
+    }
+  }
+}

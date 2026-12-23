@@ -1,6 +1,7 @@
 import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
 import { backgroundSecretHeaders } from "./utils/backgroundAuth";
+import { V3_POOL_ID_PATTERN } from "./utils/fetchDexPoolHourDatas";
 import type { Database } from "./utils/supabase";
 
 const DEX_POOL_PRICES_PATH = "/.netlify/functions/dex-pool-prices-background";
@@ -29,6 +30,8 @@ async function logHourPricesFreshness(): Promise<void> {
     const { data, error } = await supabase
       .from("dex_pool_hour_prices")
       .select("period_start_unix")
+      // V4 candles are ingested on their own, so a recent one would hide a stalled V3 backfill.
+      .like("pool_id", V3_POOL_ID_PATTERN)
       .order("period_start_unix", { ascending: false })
       .limit(1)
       .maybeSingle();
