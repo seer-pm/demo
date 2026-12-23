@@ -367,12 +367,13 @@ export default async (req: Request) => {
     // — but freshness must be judged over the whole set, or a wallet that only trades through its
     // executor never invalidates its own cache.
     const identity = await resolvePortfolioIdentity(account);
-    // `:v5` marks history read from a subgraph that no longer drops events on a colliding id. A
-    // blob written before it is missing about a third of its multi-pool swaps, and freshness here is
-    // a timestamp comparison over an append-only history: without the bump those blobs read as fresh
-    // and serve the short view for a further TTL. `:v4` did the same for the untruncated market
-    // scan, `:v3` for the widened CTF ownership, `:v2` for the executor-merged payload format.
-    const cacheKey = `${account.toLowerCase()}:v5`;
+    // `:v6` marks history that lists Uniswap V4 liquidity adds and removals. `:v5` marks history
+    // read from a subgraph that no longer drops events on a colliding id. A blob written before it is
+    // missing about a third of its multi-pool swaps, and freshness here is a timestamp comparison
+    // over an append-only history: without the bump those blobs read as fresh and serve the short
+    // view for a further TTL. `:v4` did the same for the untruncated market scan, `:v3` for the
+    // widened CTF ownership, `:v2` for the executor-merged payload format.
+    const cacheKey = `${account.toLowerCase()}:v6`;
     const cached = await readJsonBlob<TransactionsCachePayload>(PORTFOLIO_TRANSACTIONS_STORE, cacheKey);
     let lastActivityTs: number | undefined;
     try {
