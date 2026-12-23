@@ -207,6 +207,38 @@ query GetV4LiquidityPositions($where: Position_filter, $first: Int = 1000) {
   }
 }
 
+# One wallet's liquidity adds and removals, newest first, for its P/L and transaction history. Same
+# fields as the V3 `GetAccountDexEvents` mints and burns, so both map through the same code; `amount`
+# is the signed liquidity delta.
+query GetV4AccountLiquidityEvents($where: ModifyLiquidity_filter, $first: Int = 1000) {
+  modifyLiquidities(where: $where, first: $first, orderBy: timestamp, orderDirection: desc) {
+    id
+    amount
+    tickLower
+    tickUpper
+    pool {
+      id
+    }
+    amount0
+    amount1
+    token0 {
+      id
+      symbol
+      decimals
+    }
+    token1 {
+      id
+      symbol
+      decimals
+    }
+    timestamp
+    transaction {
+      id
+      blockNumber
+    }
+  }
+}
+
 # How far the subgraph has indexed. By number, because Goldsky can answer the block's
 # `timestamp` as null.
 query GetV4IndexedBlock {

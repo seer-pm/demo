@@ -210,25 +210,31 @@ export async function fetchPoolLiquidityLegs(chainId: SupportedChain, poolIds: s
   return positions.map((position) => toLeg(position, stakedOwners.get(position.id) ?? position.owner));
 }
 
+/** Which V4 positions to read: those holding one of `tokens`, or those `owners` hold. */
+type V4PositionScope = { tokens: string[] } | { owners: string[] };
+
 /**
- * Every live Uniswap V4 position holding one of `tokens`, credited to the position NFT's owner. Empty
- * on a chain without V4 pools.
+ * Every live Uniswap V4 position in `scope`, credited to the position NFT's owner. Empty on a chain
+ * without V4 pools.
  *
  * Limit orders are not here: the LimitOrderHook owns their liquidity directly, without an NFT.
  */
-export async function fetchV4LiquidityLegs(chainId: SupportedChain, tokens: string[]): Promise<LiquidityLeg[]> {
+export async function fetchV4LiquidityLegs(chainId: SupportedChain, scope: V4PositionScope): Promise<LiquidityLeg[]> {
   const sdk = getUniswapV4SubgraphSdk(chainId);
-  if (!sdk || tokens.length === 0) return [];
+  const values = ("tokens" in scope ? scope.tokens : scope.owners).map((value) => value.toLowerCase());
+  if (!sdk || values.length === 0) return [];
   const legs = new Map<string, LiquidityLeg>();
 
-  for (const batch of chunk(tokens, ID_BATCH_SIZE)) {
+  for (const batch of chunk(values, ID_BATCH_SIZE)) {
     await paginateById(
       async (idGt) => {
         const { positions } = await sdk.GetV4LiquidityPositions({
           first: PAGE_SIZE,
           where: {
             and: [
-              { or: [{ pool_: { token0_in: batch } }, { pool_: { token1_in: batch } }] },
+              "tokens" in scope
+                ? { or: [{ pool_: { token0_in: batch } }, { pool_: { token1_in: batch } }] }
+                : { owner_in: batch },
               { burned: false, liquidity_gt: "0", id_gt: idGt },
             ],
           },
@@ -255,18 +261,38 @@ export async function fetchV4LiquidityLegs(chainId: SupportedChain, tokens: stri
   return [...legs.values()];
 }
 
+/** A V4 pool is identified by a bytes32 id; every other pool, by its contract address. */
+function isV4PoolId(poolId: string): boolean {
+  return poolId.length === 66;
+}
+
 /**
- * Current `sqrtPrice` per pool, for re-deriving what a stored position holds today.
+ * Current `sqrtPrice` per pool, for re-deriving what a stored position holds today. V4 pool ids are
+ * read from the V4 subgraph, every other id from the chain's DEX subgraph.
  *
  * Both subgraph flavours expose `sqrtPrice` on `Pool`, so this works wherever LP is attributed at
  * all — unlike the `Position` entity, which only Gnosis has.
  */
 export async function fetchPoolSqrtPrices(chainId: SupportedChain, poolIds: string[]): Promise<Map<string, bigint>> {
   const prices = new Map<string, bigint>();
-  if (!supportsLiquidityAttribution(chainId) || poolIds.length === 0) return prices;
+  const ids = [...new Set(poolIds.map((id) => id.toLowerCase()))];
+  const v4Ids = ids.filter(isV4PoolId);
+  const v4Sdk = getUniswapV4SubgraphSdk(chainId);
+  if (v4Sdk) {
+    // `id_in` of at most ID_BATCH_SIZE ids, so the query's fixed `first: 1000` cannot fill.
+    for (const batch of chunk(v4Ids, ID_BATCH_SIZE)) {
+      const { pools } = await v4Sdk.GetV4Pools({ ids: batch });
+      for (const pool of pools) {
+        prices.set(pool.id.toLowerCase(), BigInt(pool.sqrtPrice));
+      }
+    }
+  }
+
+  const dexIds = ids.filter((id) => !isV4PoolId(id));
+  if (!supportsLiquidityAttribution(chainId) || dexIds.length === 0) return prices;
   const sdk = getDexSubgraphSdk(chainId);
 
-  for (const batch of chunk([...new Set(poolIds.map((id) => id.toLowerCase()))], ID_BATCH_SIZE)) {
+  for (const batch of chunk(dexIds, ID_BATCH_SIZE)) {
     // Uncursored, unlike the crawls above, and safely so: `id` is unique, so an `id_in` of
     // ID_BATCH_SIZE ids matches at most that many rows — half a PAGE_SIZE page. Raising
     // ID_BATCH_SIZE to or past PAGE_SIZE would make a batch fillable, and would need `paginateById`.

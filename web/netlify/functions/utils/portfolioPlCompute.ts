@@ -4,15 +4,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { type Address, formatUnits, zeroAddress } from "viem";
 import { buildPortfolioPositionsFromBalances, outcomePriceInputsForPositions } from "./buildPortfolioPositions";
 import { getPublicClientByChainId } from "./config";
-import { supportsLiquidityAttribution } from "./dexLiquidityPositions";
 import { getHistoryTokensPricesForPortfolio } from "./dexPoolHourPrices";
 import { computeLpPrimaryCollateralNetOutForPeriodsFromEvents } from "./lpPrimaryCollateralFlow";
 import { getMappingsCached } from "./mappingsCache";
 import {
   type LpTokenHolding,
-  legsFromLiquidityEvents,
   preloadWalletLiquidityLegs,
   tokensFromLiquidityLegs,
+  walletLiquidityLegs,
 } from "./marketLiquidityHolders";
 import { type MarketPeriodBucket, buildMarketPeriodBuckets } from "./marketPeriodBuckets";
 import { getMarketsMappings, searchAllMarkets } from "./markets";
@@ -172,9 +171,9 @@ async function getMarketsAndPositions(
   holdings: Map<string, bigint>,
   historicalMarketIds: Address[],
 ): Promise<MarketsAndPositions | null> {
-  // Owner-keyed where the subgraph has a `Position` entity, so it needs no market list and its
-  // tokens can seed the lookup below. Not caught: valuing a wallet without its LP is the bug this
-  // exists to fix, so an outage fails the compute rather than silently reintroducing it.
+  // Owner-keyed (V4, and the `Position` entity where the subgraph has one), so it needs no market list
+  // and its tokens can seed the lookup below. Not caught: valuing a wallet without its LP is the bug
+  // this exists to fix, so an outage fails the compute rather than silently reintroducing it.
   const preloadedLegs = await preloadWalletLiquidityLegs(chainId, [account]);
 
   let markets: Market[] = [];
@@ -194,7 +193,7 @@ async function getMarketsAndPositions(
     // Liquidity-only outcome tokens join the lookup: a wallet whose whole position sits in a pool
     // may have no balance row for it.
     const distinctTokens = [
-      ...new Set([...holdings.keys(), ...tokensFromLiquidityLegs(preloadedLegs ?? [])]),
+      ...new Set([...holdings.keys(), ...tokensFromLiquidityLegs(preloadedLegs.legs)]),
     ] as Address[];
     if (distinctTokens.length > 0) {
       const { markets: loaded } = await searchGenericMarkets({
@@ -229,12 +228,8 @@ async function getMarketsAndPositions(
     }
   }
 
-  // Chains without the `Position` entity net the wallet's own mint/burn events instead.
-  const legs =
-    preloadedLegs ??
-    (supportsLiquidityAttribution(chainId) && markets.length > 0
-      ? await legsFromLiquidityEvents(chainId, markets, [account])
-      : []);
+  // Chains without the `Position` entity net the wallet's own DEX mint/burn events instead.
+  const legs = await walletLiquidityLegs(chainId, [account], markets, preloadedLegs);
   const lpNow = liquidityHoldingsAt(
     legs,
     new Map(legs.map((leg) => [leg.poolId, leg.sqrtPrice])),
@@ -446,8 +441,9 @@ export type PortfolioPlComputed = {
  * LP positions (both ends, issue #494)
  * - Valued on top of balances, or adding liquidity reads as the deposit vanishing. Now: the
  *   wallet's live positions (owner-keyed `Position`, staked ones via farming; mint/burn netting by
- *   origin where the subgraph has no `Position`). At each start: those positions with the wallet's
- *   in-window mints/burns rolled back, priced at the pool candle for that moment.
+ *   origin where the subgraph has no `Position`; Uniswap V4 PositionManager NFTs by owner). At each
+ *   start: those positions with the wallet's in-window mints/burns (V4 ones included) rolled back,
+ *   priced at the pool candle for that moment.
  * - The outcome side goes onto the row (`lpTokenBalance`); the primary side is valued at 1 per
  *   market, which is what `lpCollateralNetOut` pays for. See `portfolioPlLiquidity.ts`.
  *
