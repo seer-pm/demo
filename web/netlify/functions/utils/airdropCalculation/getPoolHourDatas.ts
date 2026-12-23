@@ -1,6 +1,7 @@
 import type { SupportedChain } from "@seer-pm/sdk";
 import { type SupabaseClient, createClient } from "@supabase/supabase-js";
 import pLimit from "p-limit";
+import { V3_POOL_ID_PATTERN } from "../fetchDexPoolHourDatas";
 import { Database } from "../supabase";
 import { withRetry } from "../withRetry";
 
@@ -53,6 +54,12 @@ function mapRowToPoolHourData(row: Database["public"]["Tables"]["dex_pool_hour_p
   };
 }
 
+/**
+ * Every stored V3 candle of the chain.
+ *
+ * V4 candles are left out because the airdrop does not support V4 pools: it credits no V4 position and
+ * does not exclude the PoolManager as a holder, so pricing those tokens would allocate it a share.
+ */
 export async function getAllPoolHourDatas(chainId: SupportedChain, initialStartTime?: number) {
   const PAGE_SIZE = 1000;
 
@@ -62,6 +69,7 @@ export async function getAllPoolHourDatas(chainId: SupportedChain, initialStartT
         .from("dex_pool_hour_prices")
         .select("period_start_unix")
         .eq("chain_id", chainId)
+        .like("pool_id", V3_POOL_ID_PATTERN)
         .order("period_start_unix", { ascending: true })
         .limit(1)
         .maybeSingle();
@@ -74,6 +82,7 @@ export async function getAllPoolHourDatas(chainId: SupportedChain, initialStartT
         .from("dex_pool_hour_prices")
         .select("period_start_unix")
         .eq("chain_id", chainId)
+        .like("pool_id", V3_POOL_ID_PATTERN)
         .order("period_start_unix", { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -128,6 +137,7 @@ async function fetchPoolHourDatasTimeRange(
         .from("dex_pool_hour_prices")
         .select("*")
         .eq("chain_id", chainId)
+        .like("pool_id", V3_POOL_ID_PATTERN)
         .gte("period_start_unix", startTime)
         .lt("period_start_unix", endTime)
         .order("period_start_unix", { ascending: true })

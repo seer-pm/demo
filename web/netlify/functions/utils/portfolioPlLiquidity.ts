@@ -1,5 +1,6 @@
 import type { SupportedChain, TransactionData } from "@seer-pm/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import pLimit from "p-limit";
 import { type Address, formatUnits } from "viem";
 import { getAmountsForLiquidity, getSqrtRatioAtTickX96 } from "./airdropCalculation/utils";
 import { fetchPoolSqrtPrices } from "./dexLiquidityPositions";
@@ -187,6 +188,9 @@ function sqrtPriceX96FromHumanPrice(token1Price: number, decimals0: number, deci
 /**
  * Each pool's `sqrtPrice` at `time`: the nearest hourly candle at or before it.
  *
+ * The pair lookup answers with one candle per pair, which can belong to another pool of the pair (a
+ * second fee tier or its V4 pool). A pool hidden that way is looked up by its own id.
+ *
  * Candles are only written for hours a pool traded, so a pool with none in the lookback falls back
  * to its current price — the same fallback the history prices of outcome rows take.
  */
@@ -215,8 +219,33 @@ export async function poolSqrtPricesAt(
   });
   if (error) throw new Error(`poolSqrtPricesAt: ${error.message}`);
 
-  for (const row of data ?? []) {
-    const poolId = String(row.pool_id ?? "").toLowerCase();
+  const rows = data ?? [];
+  const answeredPools = new Set(rows.map((row) => row.pool_id.toLowerCase()));
+  const answeredPairs = new Set(rows.map((row) => `${row.token0_id}|${row.token1_id}`.toLowerCase()));
+  const hidden = [...pools].filter(
+    ([poolId, pair]) => !answeredPools.has(poolId) && answeredPairs.has(`${pair.token0}|${pair.token1}`),
+  );
+  const limit = pLimit(10);
+  const hiddenRows = await Promise.all(
+    hidden.map(([poolId]) =>
+      limit(async () => {
+        const res = await supabase
+          .from("dex_pool_hour_prices")
+          .select("pool_id, token0_id, token1_id, token1_price")
+          .eq("chain_id", chainId)
+          .eq("pool_id", poolId)
+          .lte("period_start_unix", time)
+          .gte("period_start_unix", time - HISTORY_LOOKBACK_SECONDS)
+          .order("period_start_unix", { ascending: false })
+          .limit(1);
+        if (res.error) throw new Error(`poolSqrtPricesAt: ${res.error.message}`);
+        return res.data;
+      }),
+    ),
+  );
+
+  for (const row of [...rows, ...hiddenRows.flat()]) {
+    const poolId = row.pool_id.toLowerCase();
     if (!pools.has(poolId)) continue;
     const sqrtPrice = sqrtPriceX96FromHumanPrice(
       Number(row.token1_price),

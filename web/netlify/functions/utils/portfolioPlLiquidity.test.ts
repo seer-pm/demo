@@ -1,12 +1,13 @@
 import type { TransactionData } from "@seer-pm/sdk";
 import { formatUnits } from "viem";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getAmountsForLiquidity, getSqrtRatioAtTickX96 } from "./airdropCalculation/utils";
 import {
   type PlLiquidityLeg,
   liquidityHoldingsAt,
   liquidityHoldingsByOwner,
   liquidityLegsAt,
+  poolSqrtPricesAt,
   primaryValueByMarket,
 } from "./portfolioPlLiquidity";
 
@@ -147,5 +148,32 @@ describe("liquidityLegsAt", () => {
   it("drops a range that nets negative", () => {
     const legs = liquidityLegsAt([], [lpEvent({ timestamp: 1_500 })], 1_000, END);
     expect(legs).toEqual([]);
+  });
+});
+
+describe("poolSqrtPricesAt", () => {
+  it("prices a V3 position from its own pool when the pair's newest candle is from a V4 pool", async () => {
+    const candle = { token0_id: YES, token1_id: SDAI };
+    const query = {
+      select: () => query,
+      eq: vi.fn(() => query),
+      lte: vi.fn(() => query),
+      gte: vi.fn(() => query),
+      order: () => query,
+      limit: async () => ({ data: [{ ...candle, pool_id: POOL, token1_price: "0.25" }], error: null }),
+    };
+    const supabase = {
+      rpc: async () => ({ data: [{ ...candle, pool_id: `0x${"4".repeat(64)}`, token1_price: "0.81" }], error: null }),
+      from: () => query,
+    } as unknown as Parameters<typeof poolSqrtPricesAt>[0];
+
+    const prices = await poolSqrtPricesAt(supabase, 100, [ISSUE_LEG], 1_000);
+
+    // sqrt(0.25) = 0.5
+    expect(prices).toEqual(new Map([[POOL, 2n ** 95n]]));
+    expect(query.eq).toHaveBeenCalledWith("pool_id", POOL);
+    expect(query.eq).toHaveBeenCalledWith("chain_id", 100);
+    expect(query.lte).toHaveBeenCalledWith("period_start_unix", 1_000);
+    expect(query.gte).toHaveBeenCalledWith("period_start_unix", 1_000 - 90 * 24 * 60 * 60);
   });
 });

@@ -5,7 +5,9 @@ import { createClient } from "@supabase/supabase-js";
 import { requireBackgroundSecret } from "./utils/backgroundAuth.ts";
 import {
   type DexPoolHourFetchCursor,
+  type DexPoolHourRow,
   type FetchPoolHourDatasResult,
+  V3_POOL_ID_PATTERN,
   dexPoolPairsFingerprint,
   fetchEarliestPoolHourPeriodStartUnix,
   fetchPoolHourDatasSince,
@@ -13,6 +15,7 @@ import {
 } from "./utils/fetchDexPoolHourDatas.ts";
 import { type LegacySubgraphMarket, MARKET_DB_FIELDS, mapGraphMarketFromDbResult } from "./utils/markets.ts";
 import type { Database } from "./utils/supabase.ts";
+import { fetchV4PoolHourRows } from "./utils/v4PoolHourPrices.ts";
 
 const supabase = createClient<Database>(process.env.SUPABASE_PROJECT_URL!, process.env.SUPABASE_API_KEY!);
 
@@ -41,6 +44,14 @@ const MAX_SLICES_PER_SCHEDULED_RUN = 1;
  */
 const DEX_POOL_CHECKPOINT_KEY = (chainId: number) => `dex_pool_hour_checkpoint_v1:${chainId}`;
 
+/**
+ * Same row shape for the Uniswap V4 candles, on their own watermark: they come from another subgraph,
+ * so the V3 watermark says nothing about which of them are stored.
+ */
+const V4_POOL_CHECKPOINT_KEY = (chainId: number) => `dex_pool_hour_v4_checkpoint_v1:${chainId}`;
+/** Time before the V4 watermark read again each run, for candles a chain reorganization changed. */
+const V4_OVERLAP_SEC = 24 * 60 * 60;
+
 type DexPoolHourCheckpoint = {
   completed_through: number;
   fetch_cursor: DexPoolHourFetchCursor | null;
@@ -59,12 +70,8 @@ function parseCheckpoint(value: unknown): DexPoolHourCheckpoint | null {
   return { completed_through: o.completed_through, fetch_cursor };
 }
 
-async function readCheckpoint(chainId: number): Promise<DexPoolHourCheckpoint | null> {
-  const { data, error } = await supabase
-    .from("key_value")
-    .select("value")
-    .eq("key", DEX_POOL_CHECKPOINT_KEY(chainId))
-    .maybeSingle();
+async function readCheckpoint(key: string): Promise<DexPoolHourCheckpoint | null> {
+  const { data, error } = await supabase.from("key_value").select("value").eq("key", key).maybeSingle();
   if (error) {
     throw error;
   }
@@ -72,10 +79,10 @@ async function readCheckpoint(chainId: number): Promise<DexPoolHourCheckpoint | 
   return parseCheckpoint(data?.value ?? null);
 }
 
-async function writeCheckpoint(chainId: number, checkpoint: DexPoolHourCheckpoint): Promise<void> {
+async function writeCheckpoint(key: string, checkpoint: DexPoolHourCheckpoint): Promise<void> {
   const { error } = await supabase.from("key_value").upsert(
     {
-      key: DEX_POOL_CHECKPOINT_KEY(chainId),
+      key,
       value: checkpoint as unknown as Database["public"]["Tables"]["key_value"]["Insert"]["value"],
     },
     { onConflict: "key" },
@@ -91,6 +98,46 @@ function logScheduled(runStart: number, message: string, chainMeta?: { chainId: 
   const suffix =
     chainMeta !== undefined ? ` chain=${chainMeta.chainId} chain+${Date.now() - chainMeta.chainStart}ms` : "";
   console.log(`scheduled-dex-pool-prices +${runMs}ms${suffix} ${message}`);
+}
+
+async function upsertHourRows(
+  chainId: number,
+  rows: DexPoolHourRow[],
+  onBatch?: (batch: number, batches: number, size: number, ms: number) => void,
+): Promise<void> {
+  const batches = Math.ceil(rows.length / INSERT_CHUNK);
+  for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+    const chunk = rows.slice(i, i + INSERT_CHUNK).map((r) => ({
+      chain_id: chainId,
+      pool_id: r.poolId,
+      token0_id: r.token0Id,
+      token1_id: r.token1Id,
+      token0_price: r.token0Price,
+      token1_price: r.token1Price,
+      period_start_unix: r.periodStartUnix,
+    }));
+    const upT0 = Date.now();
+    const { error } = await supabase.from("dex_pool_hour_prices").upsert(chunk, {
+      onConflict: "chain_id,pool_id,period_start_unix",
+      ignoreDuplicates: false,
+    });
+    if (error) {
+      throw error;
+    }
+    onBatch?.(i / INSERT_CHUNK + 1, batches, chunk.length, Date.now() - upT0);
+  }
+}
+
+/** Stores the V4 candles up to `periodLte`. The first run on a chain stores its whole V4 history. */
+async function ingestV4PoolHours(chainId: SupportedChain, periodLte: number): Promise<number> {
+  const key = V4_POOL_CHECKPOINT_KEY(chainId);
+  const storedThrough = (await readCheckpoint(key))?.completed_through ?? 0;
+  const fetched = await fetchV4PoolHourRows(chainId, Math.max(0, storedThrough - V4_OVERLAP_SEC), periodLte);
+  if (!fetched) return 0;
+  const { rows, completedThrough } = fetched;
+  await upsertHourRows(chainId, rows);
+  await writeCheckpoint(key, { completed_through: completedThrough, fetch_cursor: null });
+  return rows.length;
 }
 
 /** One entry per outcome–collateral pool (canonical token0/token1), deduplicated. */
@@ -173,10 +220,22 @@ export default async (req: Request) => {
   const periodLte = Math.max(0, (Math.floor(nowSec / 3600) - 1) * 3600);
   logScheduled(runStart, `start periodLte=${periodLte} nowSec=${nowSec}`);
 
+  // Before the V3 chains, whose backfill can use up the run's time.
+  for (const chainIdStr in SUPPORTED_CHAINS) {
+    const chainId = Number(chainIdStr) as SupportedChain;
+    try {
+      const stored = await ingestV4PoolHours(chainId, periodLte);
+      logScheduled(runStart, `v4 chain=${chainId} hourRows=${stored}`);
+    } catch (e) {
+      console.error(`scheduled-dex-pool-prices v4 chain=${chainId} error`, e);
+    }
+  }
+
   for (const chainIdStr in SUPPORTED_CHAINS) {
     const chainId = Number(chainIdStr);
     const chainStart = Date.now();
     const chainMeta = { chainId, chainStart };
+    const checkpointKey = DEX_POOL_CHECKPOINT_KEY(chainId);
     try {
       logScheduled(runStart, "chain begin", chainMeta);
       const markets = await loadMarketsForChain(chainId, runStart, chainMeta);
@@ -190,7 +249,7 @@ export default async (req: Request) => {
       }
 
       const ckptT0 = Date.now();
-      let checkpoint: DexPoolHourCheckpoint | null = await readCheckpoint(chainId);
+      let checkpoint: DexPoolHourCheckpoint | null = await readCheckpoint(checkpointKey);
       logScheduled(
         runStart,
         `checkpoint read +${Date.now() - ckptT0}ms completed_through=${checkpoint?.completed_through ?? "null"} fetch_cursor=${checkpoint?.fetch_cursor ? "yes" : "no"}`,
@@ -205,7 +264,7 @@ export default async (req: Request) => {
           : null;
       if (checkpoint?.fetch_cursor && storedCursor === null) {
         checkpoint = { completed_through: checkpoint.completed_through, fetch_cursor: null };
-        await writeCheckpoint(chainId, checkpoint);
+        await writeCheckpoint(checkpointKey, checkpoint);
         logScheduled(runStart, "dropped stale fetch cursor (pairs_count mismatch or fingerprint stale)", chainMeta);
       }
 
@@ -238,6 +297,7 @@ export default async (req: Request) => {
             .from("dex_pool_hour_prices")
             .select("period_start_unix")
             .eq("chain_id", chainId)
+            .like("pool_id", V3_POOL_ID_PATTERN)
             .order("period_start_unix", { ascending: false })
             .limit(1)
             .maybeSingle();
@@ -277,7 +337,7 @@ export default async (req: Request) => {
          * the checkpoint row always exists in `key_value` after the first successful bootstrap.
          */
         if (checkpoint?.completed_through !== completedThrough) {
-          await writeCheckpoint(chainId, { completed_through: completedThrough, fetch_cursor: null });
+          await writeCheckpoint(checkpointKey, { completed_through: completedThrough, fetch_cursor: null });
           logScheduled(runStart, `persisted seed completed_through=${completedThrough}`, chainMeta);
         }
 
@@ -333,40 +393,15 @@ export default async (req: Request) => {
         );
 
         if (rows.length > 0) {
-          const hourInserts = rows.map((r) => ({
-            chain_id: chainId,
-            pool_id: r.poolId,
-            token0_id: r.token0Id,
-            token1_id: r.token1Id,
-            token0_price: r.token0Price,
-            token1_price: r.token1Price,
-            period_start_unix: r.periodStartUnix,
-          }));
-
-          const upsertBatches = Math.ceil(hourInserts.length / INSERT_CHUNK);
-          for (let i = 0; i < hourInserts.length; i += INSERT_CHUNK) {
-            const chunk = hourInserts.slice(i, i + INSERT_CHUNK);
-            const upT0 = Date.now();
-            const { error } = await supabase.from("dex_pool_hour_prices").upsert(chunk, {
-              onConflict: "chain_id,pool_id,period_start_unix",
-              ignoreDuplicates: false,
-            });
-            if (error) {
-              throw error;
-            }
-            const batchIdx = Math.floor(i / INSERT_CHUNK) + 1;
-            logScheduled(
-              runStart,
-              `upsert batch ${batchIdx}/${upsertBatches} size=${chunk.length} +${Date.now() - upT0}ms`,
-              chainMeta,
-            );
-          }
-          totalInserted += hourInserts.length;
+          await upsertHourRows(chainId, rows, (batch, batches, size, ms) =>
+            logScheduled(runStart, `upsert batch ${batch}/${batches} size=${size} +${ms}ms`, chainMeta),
+          );
+          totalInserted += rows.length;
         }
 
         if (nextCursor) {
           /** Paused mid-fetch: persist the resume cursor alongside the unchanged watermark. */
-          await writeCheckpoint(chainId, {
+          await writeCheckpoint(checkpointKey, {
             completed_through: completedThrough ?? sliceGt,
             fetch_cursor: nextCursor,
           });
@@ -381,7 +416,7 @@ export default async (req: Request) => {
          * one is visible, never a half-state).
          */
         completedThrough = sliceLte;
-        await writeCheckpoint(chainId, { completed_through: completedThrough, fetch_cursor: null });
+        await writeCheckpoint(checkpointKey, { completed_through: completedThrough, fetch_cursor: null });
         logScheduled(runStart, `advanced completed_through=${sliceLte}`, chainMeta);
 
         if (rows.length === 0) {
