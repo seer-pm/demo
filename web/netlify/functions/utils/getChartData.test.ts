@@ -1,5 +1,17 @@
-import { describe, expect, it } from "vitest";
-import { mergePriceHistories } from "./getChartData";
+import type { Market } from "@seer-pm/sdk";
+import { base } from "viem/chains";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getChartData, mergePriceHistories } from "./getChartData";
+
+const v3Sdk = { GetPools: vi.fn(), GetPoolHourDatas: vi.fn(), GetSwaps: vi.fn() };
+const v4Sdk = { GetPoolHourDatas: vi.fn(), GetSwaps: vi.fn() };
+
+vi.mock("./goldskyClient.ts", () => ({
+  getDexGraphQLClient: () => ({ request: async () => ({}) }),
+  getDexSubgraphSdk: () => v3Sdk,
+  getUniswapV4SubgraphSdk: () => v4Sdk,
+  runGoldskyDexRequest: (action: () => Promise<unknown>) => action(),
+}));
 
 type Rows = Parameters<typeof mergePriceHistories>[0];
 
@@ -23,5 +35,41 @@ describe("mergePriceHistories", () => {
     const merged = mergePriceHistories(rows("v3", "5", [10, 30]), rows("v4", "1", [20, 40]));
 
     expect(line(merged)).toEqual(["v3@10", "v3@30"]);
+  });
+});
+
+describe("getChartData", () => {
+  const market = {
+    id: "0x01",
+    chainId: base.id,
+    type: "Generic",
+    blockTimestamp: 3600,
+    wrappedTokens: ["0x00000000000000000000000000000000000000a1"],
+    collateralToken: "0x00000000000000000000000000000000000000c1",
+    parentMarket: { id: "0x0000000000000000000000000000000000000000" },
+  } as unknown as Market;
+
+  beforeEach(() => {
+    v3Sdk.GetPools.mockResolvedValue({
+      pools: [{ id: "v3", token0: { id: market.wrappedTokens[0] }, token1: { id: market.collateralToken } }],
+    });
+    for (const [id, sdk] of Object.entries({ v3: v3Sdk, v4: v4Sdk })) {
+      sdk.GetPoolHourDatas.mockResolvedValue({ poolHourDatas: rows(id, id === "v4" ? "5" : "1", [7200]) });
+      sdk.GetSwaps.mockResolvedValue({ swaps: [] });
+    }
+  });
+
+  it("returns the history when every query answers", async () => {
+    expect((await getChartData(market)).map(line)).toEqual([["v4@7200"]]);
+  });
+
+  // An empty result is what keeps the cached chart in place.
+  it.each([
+    ["V3", v3Sdk],
+    ["V4", v4Sdk],
+  ])("returns nothing instead of a partial history when the %s swaps fail", async (_, sdk) => {
+    sdk.GetSwaps.mockRejectedValue(new Error("subgraph down"));
+
+    expect(await getChartData(market)).toEqual([]);
   });
 });

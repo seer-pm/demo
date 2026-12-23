@@ -1,5 +1,5 @@
 import type { Market, PoolHourDatasSets, SupportedChain, Token0Token1 } from "@seer-pm/sdk";
-import { getMarketPoolsPairs } from "@seer-pm/sdk/market-pools";
+import { getMarketPoolsPairs, getTokensPairKey } from "@seer-pm/sdk/market-pools";
 import {
   type GetPoolHourDatasQuery,
   type GetSwapsQuery,
@@ -16,7 +16,7 @@ import { getSqrtRatioAtTick, tickToPrice } from "@seer-pm/sdk/tick-math";
 import combineQuery from "graphql-combine-query";
 import pLimit from "p-limit";
 import { gnosis } from "viem/chains";
-import { getOrderBookPoolFilter } from "./fetchPools.ts";
+import { fetchPools, getOrderBookPoolFilter } from "./fetchPools.ts";
 import {
   type DexSdk,
   getDexGraphQLClient,
@@ -88,8 +88,11 @@ async function getLastNotEmptyStartTime(poolsPairs: Token0Token1[], chainId: Sup
   return results;
 }
 
-async function getSwapsByToken(
-  poolPairs: Token0Token1,
+/** The pools to read swaps from: by id, or by the fields of the pool. */
+type SwapPoolFilter = { pool_in: string[] } | { pool_: Token0Token1 };
+
+async function getSwaps(
+  poolFilter: SwapPoolFilter,
   initialStartTime: number,
   graphQLSdk: DexSdk,
 ): Promise<GetSwapsQuery["swaps"]> {
@@ -106,7 +109,7 @@ async function getSwapsByToken(
       // biome-ignore lint/suspicious/noExplicitAny:
       orderDirection: OrderDirection.Asc as any,
       where: {
-        pool_: poolPairs,
+        ...poolFilter,
         [dateOperator]: startTime,
       },
     });
@@ -165,35 +168,58 @@ async function getPoolHourDatasByToken(
   return total;
 }
 
-async function getSwapsByTokenAsPoolHourDatas(
-  poolPairs: Token0Token1,
+async function getSwapsAsPoolHourDatas(
+  poolFilter: SwapPoolFilter,
   initialStartTime: number,
   graphQLSdk: DexSdk,
 ): Promise<PoolHourDatas> {
-  try {
-    const swaps = await getSwapsByToken(poolPairs, initialStartTime, graphQLSdk);
-    return swaps.map((swap) => {
-      const [token1Price, token0Price] = tickToPrice(Number(swap.tick));
-      return {
-        token0Price,
-        token1Price,
-        periodStartUnix: Number(swap.timestamp),
-        sqrtPrice: getSqrtRatioAtTick(Number(swap.tick)).toString(),
-        pool: swap.pool,
-      };
-    }) as PoolHourDatas;
-  } catch (e) {
-    return [];
-  }
+  const swaps = await getSwaps(poolFilter, initialStartTime, graphQLSdk);
+  return swaps.map((swap) => {
+    const [token1Price, token0Price] = tickToPrice(Number(swap.tick));
+    return {
+      token0Price,
+      token1Price,
+      periodStartUnix: Number(swap.timestamp),
+      sqrtPrice: getSqrtRatioAtTick(Number(swap.tick)).toString(),
+      pool: swap.pool,
+    };
+  }) as PoolHourDatas;
 }
 
-async function getPriceHistory(poolPairs: Token0Token1, startTime: number, graphQLSdk: DexSdk): Promise<PoolHourDatas> {
+/**
+ * Hour candles and swaps of the pair, oldest first. A failure of either query is thrown: the caller
+ * caches what it gets, so half a history would replace a complete chart.
+ */
+async function getPriceHistory(
+  poolPairs: Token0Token1,
+  swapPoolFilter: SwapPoolFilter,
+  startTime: number,
+  graphQLSdk: DexSdk,
+): Promise<PoolHourDatas> {
   const [poolHourDatas, swaps] = await Promise.all([
     getPoolHourDatasByToken(poolPairs, startTime, graphQLSdk),
-    getSwapsByTokenAsPoolHourDatas(poolPairs, startTime, graphQLSdk),
+    getSwapsAsPoolHourDatas(swapPoolFilter, startTime, graphQLSdk),
   ]);
 
   return poolHourDatas.concat(swaps).sort((a, b) => a.periodStartUnix - b.periodStartUnix);
+}
+
+/**
+ * Price history of the pair's V3 pools (Swapr on Gnosis).
+ *
+ * The swaps are asked for by pool id. These subgraphs index every pool of the DEX, and on mainnet a
+ * swap query filtered by the pool's tokens runs into the gateway's timeout.
+ */
+async function getV3PriceHistory(
+  poolPairs: Token0Token1,
+  poolIds: string[],
+  startTime: number,
+  graphQLSdk: DexSdk,
+): Promise<PoolHourDatas> {
+  if (poolIds.length === 0) {
+    return [];
+  }
+  return getPriceHistory(poolPairs, { pool_in: poolIds }, startTime, graphQLSdk);
 }
 
 /** Price history of the pair's order book V4 pool. */
@@ -210,7 +236,8 @@ async function getV4PriceHistory(
   // An hour is stamped with its start, so a pool opened in the market's first hour predates the market.
   const firstHour = Math.floor(startTime / 3600) * 3600;
   // The V4 document declares these two operations with the shape of the V3 ones.
-  return getPriceHistory({ ...poolPairs, ...poolFilter }, firstHour, graphQLSdk as unknown as DexSdk);
+  const v4Pools = { ...poolPairs, ...poolFilter };
+  return getPriceHistory(v4Pools, { pool_: v4Pools }, firstHour, graphQLSdk as unknown as DexSdk);
 }
 
 /**
@@ -238,7 +265,15 @@ export async function getPoolHourDatas(
   }
 
   const graphQLSdk = getDexSubgraphSdk(chainId);
-  const lastNotEmptyStartTimes = await getLastNotEmptyStartTime(poolsPairs, chainId, startTime);
+  const [lastNotEmptyStartTimes, v3Pools] = await Promise.all([
+    getLastNotEmptyStartTime(poolsPairs, chainId, startTime),
+    fetchPools(chainId, poolsPairs),
+  ]);
+  const v3PoolIds = new Map<string, string[]>();
+  for (const { id, token0, token1 } of v3Pools) {
+    const key = getTokensPairKey(token0.id, token1.id);
+    v3PoolIds.set(key, [...(v3PoolIds.get(key) ?? []), id]);
+  }
 
   const limit = pLimit(20);
 
@@ -248,7 +283,12 @@ export async function getPoolHourDatas(
         const start = lastNotEmptyStartTimes[index] ?? startTime;
 
         const [v3, v4] = await Promise.all([
-          getPriceHistory(poolPairs, start, graphQLSdk),
+          getV3PriceHistory(
+            poolPairs,
+            v3PoolIds.get(getTokensPairKey(poolPairs.token0, poolPairs.token1)) ?? [],
+            start,
+            graphQLSdk,
+          ),
           getV4PriceHistory(poolPairs, startTime, chainId),
         ]);
 
