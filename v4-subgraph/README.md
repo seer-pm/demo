@@ -80,3 +80,13 @@ yarn deploy-goldsky-base           # seer-v4-pools-base/1.2.1
 yarn deploy-goldsky-optimism
 yarn deploy-goldsky-mainnet
 ```
+
+The app reads each subgraph through its `latest` tag. Once a new version is synced and checked by its
+pinned version, move the tag to it. The same command aimed at the old version rolls back:
+
+```
+goldsky subgraph tag create seer-v4-pools-base/1.2.1 --tag latest
+```
+
+A version that removes or renames fields breaks the deployed app and published SDKs as soon as the tag
+moves, so give it a new tag instead.
