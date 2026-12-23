@@ -401,6 +401,8 @@ export type {
 export {
   reconstructSplitMergeRedeemFromTransfers,
   liquidityPoolTxKey,
+  v4LegKey,
+  type V4Legs,
   type ReconstructSplitMergeRedeemOptions,
 } from "./reconstruct-split-merge-redeem";
 export { getMappings, type MarketDataMapping } from "./get-mappings";

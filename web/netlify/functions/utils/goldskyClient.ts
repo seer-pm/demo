@@ -1,9 +1,10 @@
 import { gnosis } from "@/lib/chains";
 import type { SupportedChain } from "@seer-pm/sdk";
-import { swaprGraphQLClient, uniswapGraphQLClient } from "@seer-pm/sdk/subgraph";
+import { swaprGraphQLClient, uniswapGraphQLClient, uniswapV4GraphQLClient } from "@seer-pm/sdk/subgraph";
 import type { SdkFunctionWrapper } from "@seer-pm/sdk/subgraph/swapr";
 import { getSdk as getSwaprSdk } from "@seer-pm/sdk/subgraph/swapr";
 import { getSdk as getUniswapSdk } from "@seer-pm/sdk/subgraph/uniswap";
+import { getSdk as getUniswapV4Sdk } from "@seer-pm/sdk/subgraph/uniswap-v4";
 import type { GraphQLClient } from "graphql-request";
 
 /** Goldsky public Algebra endpoint: 50 req / 10s — stay under with margin. */
@@ -128,6 +129,12 @@ export function getDexSubgraphSdk(chainId: SupportedChain): DexSdk {
  */
 export function getSwaprAlgebraSdk(): ReturnType<typeof getSwaprSdk> {
   return getDexSubgraphSdk(gnosis.id) as ReturnType<typeof getSwaprSdk>;
+}
+
+/** Seer Uniswap V4 SDK with the same pacing. Undefined on a chain without V4 pools. */
+export function getUniswapV4SubgraphSdk(chainId: SupportedChain): ReturnType<typeof getUniswapV4Sdk> | undefined {
+  const client = uniswapV4GraphQLClient(chainId);
+  return client && getUniswapV4Sdk(client, goldskySdkWrapper);
 }
 
 /** Swapr algebra-farming SDK (Gnosis incentives) — same Goldsky pacing. */

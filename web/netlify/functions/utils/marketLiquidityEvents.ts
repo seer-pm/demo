@@ -1,8 +1,19 @@
-import { liquidityPoolTxKey } from "@seer-pm/sdk";
+import { type TokenTransfer, type V4Legs, liquidityPoolTxKey, v4LegKey } from "@seer-pm/sdk";
 import type { SupportedChain } from "@seer-pm/sdk/chains";
 import { getMarketAllPoolsPairs } from "@seer-pm/sdk/market-pools";
 import type { Market } from "@seer-pm/sdk/market-types";
+import type { Address } from "viem";
+import { base, mainnet, optimism } from "viem/chains";
 import { getAllLiquidityEvents } from "./airdropCalculation/getLiquidityBalances";
+import { paginateById } from "./dexLiquidityPositions";
+import { getUniswapV4SubgraphSdk } from "./goldskyClient";
+
+/** `V4_POOL_MANAGER_ADDRESS` in `@seer-pm/order-book`, which the functions don't bundle. */
+const V4_POOL_MANAGER_ADDRESS: Partial<Record<number, Address>> = {
+  [mainnet.id]: "0x000000000004444c5dc75cB358380D2e3dE08A90",
+  [optimism.id]: "0x9a13f98cb987694c9f086b1f5eb990eea8264ec3",
+  [base.id]: "0x498581ff718922c3f8e6a244956af099b2652b2b",
+};
 
 /**
  * `(transaction, pool)` keys for every liquidity mint or burn on this market's pools at or after
@@ -42,4 +53,58 @@ export async function fetchMarketLiquidityPoolTxKeys(market: Market, sinceTimest
     keys.add(liquidityPoolTxKey(transactionHash, event.pool.id));
   }
   return keys;
+}
+
+/**
+ * What the Uniswap V4 legs among `transfers` did, for `reconstructSplitMergeRedeemFromTransfers`.
+ * Undefined when none of them touches the chain's PoolManager.
+ */
+export async function fetchV4Legs(chainId: SupportedChain, transfers: TokenTransfer[]): Promise<V4Legs | undefined> {
+  const poolManager = V4_POOL_MANAGER_ADDRESS[chainId];
+  const sdk = getUniswapV4SubgraphSdk(chainId);
+  if (!poolManager || !sdk) return undefined;
+
+  const poolManagerLc = poolManager.toLowerCase();
+  const transactions = [
+    ...new Set(
+      transfers
+        .filter(({ from, to }) => from.toLowerCase() === poolManagerLc || to.toLowerCase() === poolManagerLc)
+        .map((transfer) => transfer.tx_hash.toLowerCase()),
+    ),
+  ];
+  if (transactions.length === 0) return undefined;
+
+  const swapLegs = new Set<string>();
+  const liquidityLegs = new Set<string>();
+  await Promise.all([
+    paginateById(
+      async (idGt) => (await sdk.GetV4SwapsByTransactions({ transactions, idGt })).swaps,
+      (swaps) => {
+        for (const { transaction, token0, token1, amount0, amount1 } of swaps) {
+          // The subgraph signs swap amounts from the pool's side: positive is paid into it.
+          swapLegs.add(v4LegKey(transaction.id, token0.id, Number(amount0) > 0 ? "in" : "out"));
+          swapLegs.add(v4LegKey(transaction.id, token1.id, Number(amount1) > 0 ? "in" : "out"));
+        }
+      },
+    ),
+    paginateById(
+      async (idGt) => (await sdk.GetV4ModifyLiquiditiesByTransactions({ transactions, idGt })).modifyLiquidities,
+      (modifications) => {
+        for (const { transaction, token0, token1, amount, sender, pool } of modifications) {
+          // The LimitOrderHook moves its own pools' liquidity to place, cancel and fill orders.
+          if (sender?.toLowerCase() === pool.hooks.toLowerCase()) continue;
+          // A zero amount collects fees, which come out like a withdrawal.
+          const direction = BigInt(amount) > 0n ? "in" : "out";
+          liquidityLegs.add(v4LegKey(transaction.id, token0.id, direction));
+          liquidityLegs.add(v4LegKey(transaction.id, token1.id, direction));
+        }
+      },
+    ),
+  ]);
+
+  // A leg that both a swap and a position change could explain reads as the trade.
+  const legTypes = new Map<string, "swap" | "liquidity">();
+  for (const key of liquidityLegs) legTypes.set(key, "liquidity");
+  for (const key of swapLegs) legTypes.set(key, "swap");
+  return { poolManager, legTypes };
 }

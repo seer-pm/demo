@@ -3,10 +3,11 @@ import {
   computePoolAddress,
   liquidityPoolTxKey,
   reconstructSplitMergeRedeemFromTransfers,
+  v4LegKey,
 } from "@seer-pm/sdk";
 import type { Market, Token, TokenTransfer } from "@seer-pm/sdk";
 import { type Address, parseUnits, zeroAddress } from "viem";
-import { gnosis } from "viem/chains";
+import { base, gnosis } from "viem/chains";
 import { describe, expect, it } from "vitest";
 
 const addr = (suffix: string) => `0x${suffix.padStart(40, "0")}` as Address;
@@ -144,6 +145,58 @@ describe("reconstructSplitMergeRedeemFromTransfers swap classification", () => {
 
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ type: "split", trader: ALICE, amount: "100" });
+  });
+});
+
+describe("reconstructSplitMergeRedeemFromTransfers on Uniswap V4 pools", () => {
+  const POOL_MANAGER = addr("f4");
+
+  // No V3 pools, as on a market that only trades on the order book.
+  function classifyV4(transfers: TokenTransfer[], legTypes: [Address, "in" | "out", "swap" | "liquidity"][]) {
+    return reconstructSplitMergeRedeemFromTransfers(transfers, { ...market(), chainId: base.id } as Market, sDai, {
+      identifySwaps: true,
+      v4: {
+        poolManager: POOL_MANAGER,
+        legTypes: new Map(legTypes.map(([token, direction, type]) => [v4LegKey(TX, token, direction), type])),
+      },
+    });
+  }
+
+  it("reports swaps as trades", () => {
+    expect(classifyV4([transfer(YES, POOL_MANAGER, ALICE, "10")], [[YES, "out", "swap"]])).toEqual([
+      expect.objectContaining({ type: "bought", trader: ALICE, amount: "10", outcomeToken: YES }),
+    ]);
+    expect(classifyV4([transfer(YES, ALICE, POOL_MANAGER, "10")], [[YES, "in", "swap"]])).toEqual([
+      expect.objectContaining({ type: "sold", trader: ALICE }),
+    ]);
+  });
+
+  it("tells a trade from a deposit of the same outcome in one transaction", () => {
+    const rows = classifyV4(
+      [transfer(YES, POOL_MANAGER, ALICE, "10"), transfer(YES, ALICE, POOL_MANAGER, "5")],
+      [
+        [YES, "out", "swap"],
+        [YES, "in", "liquidity"],
+      ],
+    );
+
+    expect(rows).toEqual([
+      expect.objectContaining({ type: "bought", amount: "10" }),
+      expect.objectContaining({ type: "lp", amount: "5" }),
+    ]);
+  });
+
+  it("does not report a placed limit order as a sale", () => {
+    expect(classifyV4([transfer(YES, ALICE, POOL_MANAGER, "10")], [])).toEqual([]);
+  });
+
+  it("leaves out an order withdrawn in the same transaction as a sale of that outcome", () => {
+    const rows = classifyV4(
+      [transfer(YES, POOL_MANAGER, ALICE, "10"), transfer(YES, ALICE, POOL_MANAGER, "4")],
+      [[YES, "in", "swap"]],
+    );
+
+    expect(rows).toEqual([expect.objectContaining({ type: "sold", amount: "4" })]);
   });
 });
 

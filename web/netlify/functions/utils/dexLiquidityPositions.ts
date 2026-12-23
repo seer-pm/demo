@@ -66,7 +66,7 @@ function chunk<T>(items: T[], size: number): T[][] {
  * it, the same defect class the mint/burn crawl documents. A short page is not evidence of the end
  * either — the gateway can cap a response independently of `first` — so only an empty page stops it.
  */
-async function paginateById<T extends { id: string }>(
+export async function paginateById<T extends { id: string }>(
   query: (idGt: string) => Promise<T[]>,
   onPage: (rows: T[]) => void,
 ): Promise<void> {
