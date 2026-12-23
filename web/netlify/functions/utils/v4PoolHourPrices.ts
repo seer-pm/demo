@@ -60,8 +60,9 @@ export async function fetchV4PoolHourRows(
       const { poolHourDatas } = await sdk.GetV4PoolHourCandles({
         where: {
           and: [
-            // A pool nobody funded sits at the price it was initialized at, which is not a market price.
-            { or: [{ liquidity_not: "0" }, { pool_: { liquidity_not: "0" } }] },
+            // A pool nobody funded sits at the price it was initialized at, which is not a market price. A
+            // candle with trades is one, even if the pool was left without liquidity within the hour.
+            { or: [{ liquidity_not: "0" }, { pool_: { liquidity_not: "0" } }, { volumeToken0_gt: "0" }] },
             { pool_: poolFilter, periodStartUnix_gt: periodGt, periodStartUnix_lte: completedThrough, id_gt: idGt },
           ],
         },
