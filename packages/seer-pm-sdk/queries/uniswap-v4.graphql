@@ -135,3 +135,52 @@ query GetV4ModifyLiquiditiesByTransactions($transactions: [String!]!, $idGt: ID!
     }
   }
 }
+
+# GetPoolHourDatas and GetSwaps have the names and shape of their Uniswap V3 and Swapr counterparts, so
+# the market chart reads the three sources with the same code.
+query GetPoolHourDatas(
+  $first: Int
+  $where: PoolHourData_filter
+  $orderBy: PoolHourData_orderBy
+  $orderDirection: OrderDirection
+) {
+  poolHourDatas(first: $first, orderBy: $orderBy, orderDirection: $orderDirection, where: $where) {
+    token0Price
+    token1Price
+    periodStartUnix
+    sqrtPrice
+    liquidity
+    pool {
+      id
+      liquidity
+      token0 {
+        id
+        name
+      }
+      token1 {
+        id
+        name
+      }
+    }
+  }
+}
+
+query GetSwaps($first: Int, $where: Swap_filter, $orderBy: Swap_orderBy, $orderDirection: OrderDirection) {
+  swaps(first: $first, orderBy: $orderBy, orderDirection: $orderDirection, where: $where) {
+    id
+    tick
+    timestamp
+    pool {
+      id
+      liquidity
+      token0 {
+        id
+        name
+      }
+      token1 {
+        id
+        name
+      }
+    }
+  }
+}

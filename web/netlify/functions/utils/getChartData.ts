@@ -16,7 +16,16 @@ import { getSqrtRatioAtTick, tickToPrice } from "@seer-pm/sdk/tick-math";
 import combineQuery from "graphql-combine-query";
 import pLimit from "p-limit";
 import { gnosis } from "viem/chains";
-import { getDexGraphQLClient, getDexSubgraphSdk, runGoldskyDexRequest } from "./goldskyClient.ts";
+import { getOrderBookPoolFilter } from "./fetchPools.ts";
+import {
+  type DexSdk,
+  getDexGraphQLClient,
+  getDexSubgraphSdk,
+  getUniswapV4SubgraphSdk,
+  runGoldskyDexRequest,
+} from "./goldskyClient.ts";
+
+type PoolHourDatas = GetPoolHourDatasQuery["poolHourDatas"];
 
 function chunkArray<T>(arr: T[], size: number): T[][] {
   const chunks: T[][] = [];
@@ -82,9 +91,8 @@ async function getLastNotEmptyStartTime(poolsPairs: Token0Token1[], chainId: Sup
 async function getSwapsByToken(
   poolPairs: Token0Token1,
   initialStartTime: number,
-  chainId: SupportedChain,
+  graphQLSdk: DexSdk,
 ): Promise<GetSwapsQuery["swaps"]> {
-  const graphQLSdk = getDexSubgraphSdk(chainId);
   let total: GetSwapsQuery["swaps"] = [];
   const maxAttempts = 20;
   let attempt = 1;
@@ -119,9 +127,8 @@ async function getSwapsByToken(
 async function getPoolHourDatasByToken(
   poolPairs: Token0Token1,
   initialStartTime: number,
-  chainId: SupportedChain,
-): Promise<GetPoolHourDatasQuery["poolHourDatas"]> {
-  const graphQLSdk = getDexSubgraphSdk(chainId);
+  graphQLSdk: DexSdk,
+): Promise<PoolHourDatas> {
   let total: GetPoolHourDatasQuery["poolHourDatas"] = [];
   const maxAttempts = 20;
   let attempt = 1;
@@ -161,10 +168,10 @@ async function getPoolHourDatasByToken(
 async function getSwapsByTokenAsPoolHourDatas(
   poolPairs: Token0Token1,
   initialStartTime: number,
-  chainId: SupportedChain,
-): Promise<GetPoolHourDatasQuery["poolHourDatas"]> {
+  graphQLSdk: DexSdk,
+): Promise<PoolHourDatas> {
   try {
-    const swaps = await getSwapsByToken(poolPairs, initialStartTime, chainId);
+    const swaps = await getSwapsByToken(poolPairs, initialStartTime, graphQLSdk);
     return swaps.map((swap) => {
       const [token1Price, token0Price] = tickToPrice(Number(swap.tick));
       return {
@@ -174,10 +181,51 @@ async function getSwapsByTokenAsPoolHourDatas(
         sqrtPrice: getSqrtRatioAtTick(Number(swap.tick)).toString(),
         pool: swap.pool,
       };
-    }) as GetPoolHourDatasQuery["poolHourDatas"];
+    }) as PoolHourDatas;
   } catch (e) {
     return [];
   }
+}
+
+async function getPriceHistory(poolPairs: Token0Token1, startTime: number, graphQLSdk: DexSdk): Promise<PoolHourDatas> {
+  const [poolHourDatas, swaps] = await Promise.all([
+    getPoolHourDatasByToken(poolPairs, startTime, graphQLSdk),
+    getSwapsByTokenAsPoolHourDatas(poolPairs, startTime, graphQLSdk),
+  ]);
+
+  return poolHourDatas.concat(swaps).sort((a, b) => a.periodStartUnix - b.periodStartUnix);
+}
+
+/** Price history of the pair's order book V4 pool. */
+async function getV4PriceHistory(
+  poolPairs: Token0Token1,
+  startTime: number,
+  chainId: SupportedChain,
+): Promise<PoolHourDatas> {
+  const graphQLSdk = getUniswapV4SubgraphSdk(chainId);
+  const poolFilter = getOrderBookPoolFilter(chainId);
+  if (!graphQLSdk || !poolFilter) {
+    return [];
+  }
+  // An hour is stamped with its start, so a pool opened in the market's first hour predates the market.
+  const firstHour = Math.floor(startTime / 3600) * 3600;
+  // The V4 document declares these two operations with the shape of the V3 ones.
+  return getPriceHistory({ ...poolPairs, ...poolFilter }, firstHour, graphQLSdk as unknown as DexSdk);
+}
+
+/**
+ * One price line for a pair with both V3 and V4 pools. The deepest pool prices it, as in the market's
+ * odds, and the other one only covers the time before that pool existed: interleaving them would make
+ * the line jump between two prices.
+ */
+export function mergePriceHistories(v3: PoolHourDatas, v4: PoolHourDatas): PoolHourDatas {
+  const depth = (rows: PoolHourDatas) =>
+    rows.reduce((max, { pool }) => (BigInt(pool.liquidity) > max ? BigInt(pool.liquidity) : max), 0n);
+  const [main, other] = depth(v4) > depth(v3) ? [v4, v3] : [v3, v4];
+  if (main.length === 0) {
+    return other;
+  }
+  return [...other.filter((row) => row.periodStartUnix < main[0].periodStartUnix), ...main];
 }
 
 export async function getPoolHourDatas(
@@ -189,6 +237,7 @@ export async function getPoolHourDatas(
     return [];
   }
 
+  const graphQLSdk = getDexSubgraphSdk(chainId);
   const lastNotEmptyStartTimes = await getLastNotEmptyStartTime(poolsPairs, chainId, startTime);
 
   const limit = pLimit(20);
@@ -198,12 +247,12 @@ export async function getPoolHourDatas(
       limit(async () => {
         const start = lastNotEmptyStartTimes[index] ?? startTime;
 
-        const [poolHourDatas, swaps] = await Promise.all([
-          getPoolHourDatasByToken(poolPairs, start, chainId),
-          getSwapsByTokenAsPoolHourDatas(poolPairs, start, chainId),
+        const [v3, v4] = await Promise.all([
+          getPriceHistory(poolPairs, start, graphQLSdk),
+          getV4PriceHistory(poolPairs, startTime, chainId),
         ]);
 
-        return poolHourDatas.concat(swaps).sort((a, b) => a.periodStartUnix - b.periodStartUnix);
+        return mergePriceHistories(v3, v4);
       }),
     ),
   );

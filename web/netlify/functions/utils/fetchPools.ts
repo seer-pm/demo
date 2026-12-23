@@ -131,6 +131,12 @@ export async function fetchPools(chainId: SupportedChain, tokenPairs: Token0Toke
 const ORDER_BOOK_POOL_FEE = "100";
 const ORDER_BOOK_TICK_SPACING = "60";
 
+/** Subgraph filter for the order book's V4 pools. Undefined on a chain without the hook. */
+export function getOrderBookPoolFilter(chainId: SupportedChain) {
+  const hooks = limitOrderHookAddress[chainId as keyof typeof limitOrderHookAddress]?.toLowerCase();
+  return hooks ? { feeTier: ORDER_BOOK_POOL_FEE, tickSpacing: ORDER_BOOK_TICK_SPACING, hooks } : undefined;
+}
+
 /**
  * The order book's Uniswap V4 pools of the given pairs, which it opens on the LimitOrderHook instead
  * of V3 pools. A V4 pool has no address of its own: the PoolManager holds the tokens of every pool, so
@@ -141,9 +147,9 @@ export async function fetchV4Pools(
   chainId: SupportedChain,
   tokenPairs: Token0Token1[],
 ): Promise<(SubgraphPool & { balance0: number; balance1: number })[]> {
-  const hooks = limitOrderHookAddress[chainId as keyof typeof limitOrderHookAddress]?.toLowerCase();
+  const poolFilter = getOrderBookPoolFilter(chainId);
   const client = uniswapV4GraphQLClient(chainId);
-  if (!hooks || !client || tokenPairs.length === 0) {
+  if (!poolFilter || !client || tokenPairs.length === 0) {
     return [];
   }
   const sdk = getUniswapV4Sdk(client);
@@ -160,13 +166,7 @@ export async function fetchV4Pools(
           () =>
             sdk.GetV4PoolsByPairs({
               where: {
-                or: batch.map(({ token0, token1 }) => ({
-                  token0,
-                  token1,
-                  feeTier: ORDER_BOOK_POOL_FEE,
-                  tickSpacing: ORDER_BOOK_TICK_SPACING,
-                  hooks,
-                })),
+                or: batch.map(({ token0, token1 }) => ({ token0, token1, ...poolFilter })),
               },
               first: 1000,
             }),

@@ -97,7 +97,7 @@ export async function runGoldskyDexRequest<T>(action: () => Promise<T>, operatio
   return goldskySdkWrapper(action, operationName);
 }
 
-type DexSdk = ReturnType<typeof getSwaprSdk> | ReturnType<typeof getUniswapSdk>;
+export type DexSdk = ReturnType<typeof getSwaprSdk> | ReturnType<typeof getUniswapSdk>;
 
 const dexSdkByChain = new Map<number, DexSdk>();
 
