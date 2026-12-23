@@ -76,7 +76,7 @@ Networks: `base`, `optimism`, `mainnet` (`networks.json`). Start blocks are the 
 
 ```
 goldsky login                      # Seer project
-yarn deploy-goldsky-base           # seer-v4-pools-base/1.1.0
+yarn deploy-goldsky-base           # seer-v4-pools-base/1.2.0
 yarn deploy-goldsky-optimism
 yarn deploy-goldsky-mainnet
 ```

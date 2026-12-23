@@ -147,6 +147,21 @@ describe('handleModifyLiquidity', () => {
       ['totalValueLockedUSD', poolTotalValueLockedUSD.toString()],
     ])
 
+    const dayId = MOCK_EVENT.block.timestamp.toI32() / 86400
+    const hourId = MOCK_EVENT.block.timestamp.toI32() / 3600
+    assertObjectMatches('UniswapDayData', dayId.toString(), [
+      ['tvlUSD', poolTotalValueLockedUSD.toString()],
+      ['txCount', '1'],
+    ])
+    assertObjectMatches('PoolDayData', USDC_WETH_POOL_ID + '-' + dayId.toString(), [
+      ['liquidity', MODIFY_LIQUIDITY_FIXTURE_ADD.liquidityDelta.toString()],
+      ['tvlUSD', poolTotalValueLockedUSD.toString()],
+    ])
+    assertObjectMatches('PoolHourData', USDC_WETH_POOL_ID + '-' + hourId.toString(), [
+      ['liquidity', MODIFY_LIQUIDITY_FIXTURE_ADD.liquidityDelta.toString()],
+      ['tvlUSD', poolTotalValueLockedUSD.toString()],
+    ])
+
     assertObjectMatches('Token', USDC_MAINNET_FIXTURE.address, [
       ['txCount', '1'],
       ['totalValueLocked', amountToken0.toString()],

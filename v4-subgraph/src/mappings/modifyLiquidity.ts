@@ -157,6 +157,11 @@ export function handleModifyLiquidityHelper(
 
     updatePositionFromModifyLiquidity(event, pool, subgraphConfig)
 
+    // The interval updates load the pool and the PoolManager from the store, so both are saved first.
+    // Saved later, each candle would hold the price and liquidity from before this event.
+    pool.save()
+    poolManager.save()
+
     updateUniswapDayData(event, poolManagerAddress)
     updatePoolDayData(event.params.id.toHexString(), event)
     updatePoolHourData(event.params.id.toHexString(), event)
@@ -167,8 +172,6 @@ export function handleModifyLiquidityHelper(
 
     token0.save()
     token1.save()
-    pool.save()
-    poolManager.save()
     modifyLiquidity.save()
   }
 }
