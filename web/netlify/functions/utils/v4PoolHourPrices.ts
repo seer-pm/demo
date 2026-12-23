@@ -32,7 +32,8 @@ export function withoutShallowerV4Rows(rows: V4HourRow[], v3Pools: V3Pool[]): De
 }
 
 /**
- * Hour candles of the order book's V4 pools in `(periodGt, periodLte]`. Empty on a chain without them.
+ * Hour candles of the order book's V4 pools in `(periodGt, periodLte]`. Undefined on a chain without them,
+ * which has no indexed hour to report: a watermark there would skip the history of a V4 added later.
  *
  * `completedThrough` is the last hour the subgraph has indexed in full, up to `periodLte`. A subgraph that
  * lags answers without an error, so taking `periodLte` as done would skip the hours it has yet to index.
@@ -43,10 +44,10 @@ export async function fetchV4PoolHourRows(
   chainId: SupportedChain,
   periodGt: number,
   periodLte: number,
-): Promise<{ rows: DexPoolHourRow[]; completedThrough: number }> {
+): Promise<{ rows: DexPoolHourRow[]; completedThrough: number } | undefined> {
   const sdk = getUniswapV4SubgraphSdk(chainId);
   const poolFilter = getOrderBookPoolFilter(chainId);
-  if (!sdk || !poolFilter) return { rows: [], completedThrough: periodLte };
+  if (!sdk || !poolFilter) return undefined;
 
   const indexedBlock = (await sdk.GetV4IndexedBlock())._meta?.block.number;
   if (!indexedBlock) throw new Error(`V4 subgraph of chain ${chainId} reports no indexed block`);

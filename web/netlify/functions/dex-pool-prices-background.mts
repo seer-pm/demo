@@ -132,11 +132,9 @@ async function upsertHourRows(
 async function ingestV4PoolHours(chainId: SupportedChain, periodLte: number): Promise<number> {
   const key = V4_POOL_CHECKPOINT_KEY(chainId);
   const storedThrough = (await readCheckpoint(key))?.completed_through ?? 0;
-  const { rows, completedThrough } = await fetchV4PoolHourRows(
-    chainId,
-    Math.max(0, storedThrough - V4_OVERLAP_SEC),
-    periodLte,
-  );
+  const fetched = await fetchV4PoolHourRows(chainId, Math.max(0, storedThrough - V4_OVERLAP_SEC), periodLte);
+  if (!fetched) return 0;
+  const { rows, completedThrough } = fetched;
   await upsertHourRows(chainId, rows);
   await writeCheckpoint(key, { completed_through: completedThrough, fetch_cursor: null });
   return rows.length;

@@ -157,8 +157,8 @@ describe("poolSqrtPricesAt", () => {
     const query = {
       select: () => query,
       eq: vi.fn(() => query),
-      lte: () => query,
-      gte: () => query,
+      lte: vi.fn(() => query),
+      gte: vi.fn(() => query),
       order: () => query,
       limit: async () => ({ data: [{ ...candle, pool_id: POOL, token1_price: "0.25" }], error: null }),
     };
@@ -172,5 +172,8 @@ describe("poolSqrtPricesAt", () => {
     // sqrt(0.25) = 0.5
     expect(prices).toEqual(new Map([[POOL, 2n ** 95n]]));
     expect(query.eq).toHaveBeenCalledWith("pool_id", POOL);
+    expect(query.eq).toHaveBeenCalledWith("chain_id", 100);
+    expect(query.lte).toHaveBeenCalledWith("period_start_unix", 1_000);
+    expect(query.gte).toHaveBeenCalledWith("period_start_unix", 1_000 - 90 * 24 * 60 * 60);
   });
 });
