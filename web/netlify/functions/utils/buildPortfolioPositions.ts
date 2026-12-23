@@ -344,7 +344,7 @@ export async function buildCurrentPortfolioPositionsForWallets(
   // Liquidity-only outcome tokens join the lookup: a wallet whose whole position sits in a pool has
   // no balance row for it, and resolving markets from balances alone would drop the row entirely.
   const tokens = [
-    ...new Set([...perWallet.flatMap((entry) => entry.tokens), ...tokensFromLiquidityLegs(preloadedLegs ?? [])]),
+    ...new Set([...perWallet.flatMap((entry) => entry.tokens), ...tokensFromLiquidityLegs(preloadedLegs?.legs ?? [])]),
   ];
   if (tokens.length === 0) {
     return [];

@@ -45,19 +45,43 @@ export function tokensFromLiquidityLegs(legs: LiquidityLeg[]): Address[] {
   return [...new Set(legs.flatMap((leg) => [leg.token0, leg.token1]))] as Address[];
 }
 
+/** The LP legs of a wallet set that can be read by owner, before any market is known. */
+export type WalletLiquidityLegs = {
+  /** Uniswap V4 positions, plus the DEX subgraph's `Position` entity where the chain has one. */
+  legs: LiquidityLeg[];
+  /** The chain's DEX positions have no owner-keyed source and are netted from mint/burn events. */
+  needsEventLegs: boolean;
+};
+
 /**
- * LP legs for `wallets` from the owner-keyed `Position` entity, or `null` where it does not exist.
+ * LP legs for `wallets` from the owner-keyed sources: V4 positions, and the DEX `Position` entity.
  *
- * Split out from the fold so the caller can run it before it knows which markets are involved: this
- * source is keyed on the owner alone, which is what lets a wallet's LP-only outcome tokens join the
+ * Split out from the fold so the caller can run it before it knows which markets are involved: these
+ * sources are keyed on the owner alone, which is what lets a wallet's LP-only outcome tokens join the
  * market lookup instead of being filtered out by it.
  */
 export async function preloadWalletLiquidityLegs(
   chainId: SupportedChain,
   wallets: Address[],
-): Promise<LiquidityLeg[] | null> {
-  if (!supportsPositionEntity(chainId)) return null;
-  return fetchWalletLiquidityLegs(chainId, wallets);
+): Promise<WalletLiquidityLegs> {
+  const [positionLegs, v4Legs] = await Promise.all([
+    supportsPositionEntity(chainId) ? fetchWalletLiquidityLegs(chainId, wallets) : null,
+    fetchV4LiquidityLegs(chainId, { owners: wallets }),
+  ]);
+  return { legs: [...(positionLegs ?? []), ...v4Legs], needsEventLegs: positionLegs === null };
+}
+
+/** Every LP leg of `wallets` in `markets`: the preloaded ones, plus the event-netted DEX positions. */
+export async function walletLiquidityLegs(
+  chainId: SupportedChain,
+  wallets: Address[],
+  markets: Market[],
+  preloaded: WalletLiquidityLegs,
+): Promise<LiquidityLeg[]> {
+  if (!preloaded.needsEventLegs || markets.length === 0 || !supportsLiquidityAttribution(chainId)) {
+    return preloaded.legs;
+  }
+  return [...preloaded.legs, ...(await legsFromLiquidityEvents(chainId, markets, wallets))];
 }
 
 /**
@@ -161,17 +185,18 @@ function outcomeTokenSet(markets: Market[]): Set<string> {
  * Outcome-token amounts each of `wallets` holds through LP positions, keyed by lowercased token id.
  *
  * One fetch for the whole wallet set, not one per wallet: the owner-keyed source takes them all in
- * a single filter, and the event fallback takes them all in a single `origin_in`. Pass `preloaded`
- * to reuse legs already fetched for the market lookup.
+ * a single filter, and the event fallback takes them all in a single `origin_in`. `preloaded` is
+ * what `preloadWalletLiquidityLegs` returned for the market lookup; without it, only the event
+ * fallback runs.
  */
 export async function getWalletsLiquidityBalances(
   chainId: SupportedChain,
   wallets: Address[],
   markets: Market[],
-  preloaded?: LiquidityLeg[] | null,
+  preloaded: WalletLiquidityLegs | null,
 ): Promise<LiquidityBalancesByOwner> {
-  if (wallets.length === 0 || markets.length === 0 || !supportsLiquidityAttribution(chainId)) return new Map();
-  const legs = preloaded ?? (await legsFromLiquidityEvents(chainId, markets, wallets));
+  if (wallets.length === 0 || markets.length === 0) return new Map();
+  const legs = await walletLiquidityLegs(chainId, wallets, markets, preloaded ?? { legs: [], needsEventLegs: true });
   return liquidityBalancesFromLegs(legs, outcomeTokenSet(markets));
 }
 
@@ -248,7 +273,7 @@ export async function getLiquidityHolders(markets: Market[]): Promise<MarketLiqu
   const [{ legs, poolAddresses }, v4Legs] = await Promise.all([
     getMarketsLiquidityLegs(markets),
     // The V3 holders and pool addresses are still right without the V4 positions.
-    fetchV4LiquidityLegs(markets[0].chainId as SupportedChain, [...outcomeTokens]).catch((e) => {
+    fetchV4LiquidityLegs(markets[0].chainId as SupportedChain, { tokens: [...outcomeTokens] }).catch((e) => {
       console.error("getLiquidityHolders: v4 positions", e);
       return [];
     }),

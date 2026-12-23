@@ -3,13 +3,15 @@ import { getTokensPairKey } from "@seer-pm/sdk/market-pools";
 import type { GetAccountDexEventsQuery } from "@seer-pm/sdk/subgraph/swapr";
 import { OrderDirection } from "@seer-pm/sdk/subgraph/swapr";
 import { type Address, parseUnits } from "viem";
-import { getDexSubgraphSdk } from "../goldskyClient";
+import { getDexSubgraphSdk, getUniswapV4SubgraphSdk } from "../goldskyClient";
+import { V4_POSITION_MANAGER_ADDRESS } from "../marketLiquidityEvents";
 import { getCollateralFromDexTx } from "../markets";
 import { getCowswapSwapsCached } from "./cowswapSwaps";
 import {
   type TimestampIdCursor,
   type TimestampIdPageItem,
   buildTimestampIdPageWhere,
+  paginateByTimestampId,
 } from "./subgraphTimestampIdPagination";
 
 const DEFAULT_PAGE_SIZE = 1000;
@@ -58,6 +60,8 @@ function assertAccountDexEventsPayload(
 type RawSwap = GetAccountDexEventsQuery["swaps"][number];
 type RawMint = GetAccountDexEventsQuery["mints"][number];
 type RawBurn = GetAccountDexEventsQuery["burns"][number];
+/** What the mappers read of a mint or burn, which V4 `ModifyLiquidity` rows carry too. */
+type RawLiquidityEvent = Omit<RawMint, "owner" | "__typename">;
 
 function mapSwapToTransaction(
   swap: RawSwap,
@@ -90,7 +94,7 @@ function mapSwapToTransaction(
 }
 
 function mapMintToTransaction(
-  mint: RawMint,
+  mint: RawLiquidityEvent,
   tokenPairToMarketMapping: MarketDataMapping["tokenPairToMarketMapping"],
 ): TransactionData | null {
   const amount0 = parseUnits(mint.amount0.replace("-", ""), Number(mint.token0.decimals));
@@ -121,7 +125,7 @@ function mapMintToTransaction(
 }
 
 function mapBurnToTransaction(
-  burn: RawBurn,
+  burn: RawLiquidityEvent,
   tokenPairToMarketMapping: MarketDataMapping["tokenPairToMarketMapping"],
 ): TransactionData | null {
   const amount0 = parseUnits(burn.amount0.replace("-", ""), Number(burn.token0.decimals));
@@ -335,8 +339,49 @@ async function fetchDexEventsFromSubgraph(
 }
 
 /**
- * Single Goldsky pass: swaps + mints + burns in one GraphQL POST per pagination page,
- * plus CoW fills (separate API, not rate-limited by Goldsky gate).
+ * The wallet's Uniswap V4 liquidity adds (`mints`) and removals (`burns`) in mapped pools.
+ *
+ * Only those the PositionManager made, the same ones the V4 subgraph builds its `Position` NFTs from,
+ * so they roll back exactly the positions the portfolio values. The rest are limit orders, whose
+ * liquidity the LimitOrderHook owns and no wallet is credited with. Attributed by `origin`, like the
+ * DEX mints and burns.
+ */
+async function fetchV4LiquidityEventsFromSubgraph(
+  mappings: MarketDataMapping,
+  account: Address,
+  chainId: SupportedChain,
+  startTime?: number,
+  endTime?: number,
+): Promise<Omit<AccountDexEvents, "swaps">> {
+  const sdk = getUniswapV4SubgraphSdk(chainId);
+  const positionManager = V4_POSITION_MANAGER_ADDRESS[chainId];
+  if (!sdk || !positionManager || mappings.outcomeTokenToCollateral.size === 0) return { mints: [], burns: [] };
+
+  const rows = await paginateByTimestampId({
+    fetchPage: async (where, first) => (await sdk.GetV4AccountLiquidityEvents({ where, first })).modifyLiquidities,
+    accountFilters: [{ origin: account.toLowerCase(), sender: positionManager }],
+    startTime,
+    endTime,
+  });
+
+  const mints: TransactionData[] = [];
+  const burns: TransactionData[] = [];
+  for (const row of rows) {
+    // `amount` is the signed liquidity delta. Zero is a fee collection, which moves no liquidity.
+    const removed = row.amount.startsWith("-");
+    const event = { ...row, amount: row.amount.replace("-", "") };
+    if (event.amount === "0") continue;
+    const mapped = removed
+      ? mapBurnToTransaction(event, mappings.tokenPairToMarketMapping)
+      : mapMintToTransaction(event, mappings.tokenPairToMarketMapping);
+    if (mapped) (removed ? burns : mints).push(mapped);
+  }
+  return { mints, burns };
+}
+
+/**
+ * Single Goldsky pass: swaps + mints + burns in one GraphQL POST per pagination page, plus the
+ * wallet's V4 liquidity events and CoW fills (separate API, not rate-limited by Goldsky gate).
  */
 export async function fetchAccountDexEvents(
   mappings: MarketDataMapping,
@@ -346,8 +391,9 @@ export async function fetchAccountDexEvents(
   endTime?: number,
   opts?: { walletTokenIds?: Iterable<string> },
 ): Promise<AccountDexEvents> {
-  const [dex, cowSwaps] = await Promise.all([
+  const [dex, v4, cowSwaps] = await Promise.all([
     fetchDexEventsFromSubgraph(mappings, account, chainId, startTime, endTime, opts?.walletTokenIds),
+    fetchV4LiquidityEventsFromSubgraph(mappings, account, chainId, startTime, endTime),
     getCowswapSwapsCached(mappings, chainId, account),
   ]);
 
@@ -363,8 +409,8 @@ export async function fetchAccountDexEvents(
 
   return {
     swaps: dex.swaps.concat(filteredCow),
-    mints: dex.mints,
-    burns: dex.burns,
+    mints: dex.mints.concat(v4.mints),
+    burns: dex.burns.concat(v4.burns),
   };
 }
 

@@ -15,6 +15,13 @@ export const V4_POOL_MANAGER_ADDRESS: Partial<Record<number, Address>> = {
   [base.id]: "0x498581ff718922c3f8e6a244956af099b2652b2b",
 };
 
+/** `V4_POSITION_MANAGER_ADDRESS` in `@seer-pm/order-book`, which the functions don't bundle. */
+export const V4_POSITION_MANAGER_ADDRESS: Partial<Record<number, Address>> = {
+  [mainnet.id]: "0xbd216513d74c8cf14cf4747e6aaa6420ff64ee9e",
+  [optimism.id]: "0x3c3ea4b57a46241e54610e5f022e5c45859a1017",
+  [base.id]: "0x7c5f5a4bbd8fd63184577525326123b519429bdc",
+};
+
 /**
  * `(transaction, pool)` keys for every liquidity mint or burn on this market's pools at or after
  * `sinceTimestamp`.

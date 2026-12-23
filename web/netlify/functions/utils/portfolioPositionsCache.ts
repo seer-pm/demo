@@ -52,9 +52,12 @@ async function computeAllChainPositions(
  * markets and LP positions twice per page load — and let the positions tab and the value card
  * disagree, since only one of them would see a mid-flight change.
  *
- * `:v4` marks the LP-aware payload: older blobs carry no `lpTokenBalance`, and freshness is a
- * timestamp comparison, so without the bump they read as fresh and serve LP-free rows for a further
- * TTL. `:v3` did the same for the conditional-pricing fix — older blobs held positions of markets
+ * `:v5` marks the payload that counts Uniswap V4 positions: an older blob reads the tokens in them as
+ * gone, and serves that for the rest of its TTL. Blobs are shared by every deploy, so a preview
+ * would otherwise serve what production wrote. `:v4` marks
+ * the LP-aware payload: older blobs carry no `lpTokenBalance`, and freshness is a timestamp
+ * comparison, so without the bump they read as fresh and serve LP-free rows for a further TTL.
+ * `:v3` did the same for the conditional-pricing fix — older blobs held positions of markets
  * whose parent branch already lost, priced relative to the parent outcome as if that were collateral
  * — and `:v2` for the executor-merged payload format.
  *
@@ -71,7 +74,7 @@ export async function loadPortfolioPositions(args: {
   chainScope?: number | "all";
 }): Promise<PortfolioPosition[]> {
   const { account, profileName, identity, chains, chainScope = "all" } = args;
-  const cacheKey = `${account.toLowerCase()}:${profileName}:v4`;
+  const cacheKey = `${account.toLowerCase()}:${profileName}:v5`;
 
   const [cached, lastActivityTs] = await Promise.all([
     readJsonBlob<PositionsCachePayload>(PORTFOLIO_POSITIONS_STORE, cacheKey),
