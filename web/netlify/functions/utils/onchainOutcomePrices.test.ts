@@ -1,13 +1,16 @@
-import { base } from "viem/chains";
+import { createPublicClient, custom, encodeFunctionResult, multicall3Abi } from "viem";
+import { base, gnosis } from "viem/chains";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getCurrentOutcomePrices } from "./onchainOutcomePrices";
 
-const { fetchPools, fetchV4Pools, multicall } = vi.hoisted(() => ({
+const { fetchPools, fetchV4Pools, getPublicClientByChainId, multicall } = vi.hoisted(() => ({
   fetchPools: vi.fn(),
   fetchV4Pools: vi.fn(),
+  getPublicClientByChainId: vi.fn(),
   multicall: vi.fn(),
 }));
 vi.mock("viem/actions", async (original) => ({ ...(await original<object>()), multicall }));
+vi.mock("./config", async (original) => ({ ...(await original<object>()), getPublicClientByChainId }));
 vi.mock("./fetchPools", async (original) => ({ ...(await original<object>()), fetchPools, fetchV4Pools }));
 
 const OUTCOME = "0x0000000000000000000000000000000000000001";
@@ -53,11 +56,51 @@ describe("getCurrentOutcomePrices", () => {
     expect(await currentPrice()).toBe(expected);
   });
 
-  it("fails instead of pricing at 0 when a V4 pool cannot be read", async () => {
-    fetchPools.mockResolvedValue([]);
-    fetchV4Pools.mockResolvedValue([pool(V4_POOL, "5")]);
-    multicall.mockResolvedValue([{ status: "failure", error: new Error("rpc down") }]);
+  // Through viem's own multicall, because how it reports a failed request is what tells the two apart.
+  describe("when a pool cannot be read", () => {
+    const zeroData = encodeFunctionResult({
+      abi: multicall3Abi,
+      functionName: "aggregate3",
+      result: [{ success: true, returnData: "0x" }],
+    });
+    const rpc = {
+      "no contract": async () => zeroData,
+      "network error": async () => {
+        throw new Error("rpc down");
+      },
+      // viem turns this code into the same error class as a revert.
+      "internal RPC error": async () => {
+        throw Object.assign(new Error("rpc down"), { code: -32603 });
+      },
+    };
 
-    await expect(currentPrice()).rejects.toThrow("rpc down");
+    beforeEach(async () => {
+      const actions = await vi.importActual<typeof import("viem/actions")>("viem/actions");
+      multicall.mockImplementation(actions.multicall);
+      fetchPools.mockResolvedValue([pool(V3_POOL, "5")]);
+      fetchV4Pools.mockResolvedValue([]);
+    });
+
+    const priceWith = (chain: typeof base | typeof gnosis, failure: keyof typeof rpc) => {
+      getPublicClientByChainId.mockReturnValue(
+        createPublicClient({ chain, transport: custom({ request: rpc[failure] }, { retryCount: 0 }) }),
+      );
+      return getCurrentOutcomePrices([{ tokenId: OUTCOME, collateralToken: COLLATERAL }], chain.id);
+    };
+
+    it("prices an Algebra pool that was never deployed at 0", async () => {
+      expect(await priceWith(gnosis, "no contract")).toEqual({ [OUTCOME]: 0 });
+    });
+
+    it.each([
+      ["Algebra", "network error", gnosis],
+      ["Algebra", "internal RPC error", gnosis],
+      ["Uniswap", "network error", base],
+      ["Uniswap", "no contract", base],
+    ] as const)("fails on %s after: %s", async (_, failure, chain) => {
+      await expect(priceWith(chain, failure)).rejects.toThrow(
+        `Could not read the current pool prices on chain ${chain.id}`,
+      );
+    });
   });
 });

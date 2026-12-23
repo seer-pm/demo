@@ -1,6 +1,6 @@
 import { POOL_FACTORY_ADDRESSES, type SupportedChain, computePoolAddress } from "@seer-pm/sdk";
 import { type Token0Token1, getTokensPairKey } from "@seer-pm/sdk/market-pools";
-import type { Address, Hex } from "viem";
+import { type Address, ContractFunctionExecutionError, type Hex } from "viem";
 import { multicall } from "viem/actions";
 import { base, mainnet, optimism } from "viem/chains";
 import { getPublicClientByChainId, gnosis } from "./config";
@@ -117,6 +117,11 @@ async function uniswapPairPools(chainId: SupportedChain, pairs: Token0Token1[]):
   }, [] as PairPool[]);
 }
 
+/** Whether a multicall failure is the whole request's rather than the pool's own call. */
+function isFailedRequest(error: Error): boolean {
+  return error instanceof ContractFunctionExecutionError && error.functionName === "aggregate3";
+}
+
 async function fetchPairMidsOnChain(chainId: SupportedChain, pairs: Token0Token1[]): Promise<PairMids> {
   const mids: PairMids = new Map();
   const isAlgebra = chainId === gnosis.id;
@@ -145,9 +150,17 @@ async function fetchPairMidsOnChain(chainId: SupportedChain, pairs: Token0Token1
     pairs.flatMap((pair) => [pair.token0, pair.token1]),
   );
 
-  // Per-call `failure` (allowFailure: true) is "no contract / revert" — Algebra CREATE2 addresses
-  // are computed without checking deployment, so every pool can fail when none exist. Price 0.
-  // A dead RPC throws from `multicall` itself; that still fail-closes the caller.
+  // Algebra CREATE2 addresses are computed without checking deployment, so a pool there can fail because
+  // it does not exist: price 0. The other pools come from the index, so failing to read one is an error.
+  // With `allowFailure`, viem reports a failed RPC request as a failure of every call in it, under the
+  // name of the multicall function. Pricing those at 0 would show a loss that did not happen.
+  for (const result of results) {
+    if (result.status === "failure" && (!isAlgebra || isFailedRequest(result.error))) {
+      // Endpoints answer with the message, and viem's can carry the private RPC URL.
+      console.error(`getCurrentOutcomePrices chain=${chainId}`, result.error);
+      throw new Error(`Could not read the current pool prices on chain ${chainId}`);
+    }
+  }
   const unreadable = results.filter((result) => result.status === "failure").length;
   if (unreadable > 0) {
     console.warn(`getCurrentOutcomePrices chain=${chainId} unreadable pools ${unreadable}/${pairPools.length}`);
@@ -155,8 +168,6 @@ async function fetchPairMidsOnChain(chainId: SupportedChain, pairs: Token0Token1
 
   results.forEach((result, index) => {
     if (result.status === "failure") {
-      // StateView answers zeros for an unknown pool instead of reverting, so this is a failed RPC read.
-      if (pairPools[index].isV4) throw result.error;
       return;
     }
     const sqrtPriceX96 = result.result[0];
@@ -179,9 +190,8 @@ async function fetchPairMidsOnChain(chainId: SupportedChain, pairs: Token0Token1
  * Current price of each outcome token, read from the pool at request time.
  *
  * Indexed hour candles are only written when a pool trades, so a quiet pool can be months behind
- * the market — fine for history, wrong for "now". Pools that cannot be read (never deployed, revert)
- * leave that outcome at 0 rather than falling back to a stale candle. A dead RPC still throws
- * because `multicall` itself fails.
+ * the market: fine for history, wrong for "now". An outcome without a pool is priced at 0 rather than
+ * at a stale candle. A failed RPC read throws, so the caller never takes it for a price of 0.
  *
  * `settledRatioByToken` (optional) supplies payout ratios for markets that have already resolved
  * and takes precedence over the pool — see `mapOutcomePrices`.
