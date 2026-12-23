@@ -9,7 +9,7 @@ import { paginateById } from "./dexLiquidityPositions";
 import { getUniswapV4SubgraphSdk } from "./goldskyClient";
 
 /** `V4_POOL_MANAGER_ADDRESS` in `@seer-pm/order-book`, which the functions don't bundle. */
-const V4_POOL_MANAGER_ADDRESS: Partial<Record<number, Address>> = {
+export const V4_POOL_MANAGER_ADDRESS: Partial<Record<number, Address>> = {
   [mainnet.id]: "0x000000000004444c5dc75cB358380D2e3dE08A90",
   [optimism.id]: "0x9a13f98cb987694c9f086b1f5eb990eea8264ec3",
   [base.id]: "0x498581ff718922c3f8e6a244956af099b2652b2b",

@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Address } from "viem";
 import { isAddress } from "viem";
 import { tokensTransfersRowToTransfer } from "./utils/airdropCalculation/getAllTransfers";
-import { fetchMarketLiquidityPoolTxKeys, fetchV4Legs } from "./utils/marketLiquidityEvents";
+import { V4_POOL_MANAGER_ADDRESS, fetchMarketLiquidityPoolTxKeys, fetchV4Legs } from "./utils/marketLiquidityEvents";
 import { getMarketLiquidityHoldersCached, mergeTokenHolders } from "./utils/marketLiquidityHolders";
 import { getMarketByChainAndId } from "./utils/markets";
 import { parseCollateralProfileQueryParam } from "./utils/resolveCollateralParam";
@@ -226,9 +226,13 @@ export default async (req: Request) => {
         collateralResolved.primaryCollateral.address,
       ),
     ]);
-    const topHolders = liquidity
-      ? mergeTokenHolders(directHolders, liquidity.holders, liquidity.poolAddresses)
-      : directHolders;
+    // The PoolManager holds the reserves of every V4 pool, so it is a pool here, not a holder. It is
+    // known without the LP crawl, so it stays out of the list when the crawl fails too.
+    const poolManager = V4_POOL_MANAGER_ADDRESS[chainIdNum];
+    const topHolders = mergeTokenHolders(directHolders, liquidity?.holders ?? {}, [
+      ...(liquidity?.poolAddresses ?? []),
+      ...(poolManager ? [poolManager] : []),
+    ]);
     const recentTransactions = outcomeBatch.slice(0, RECENT_TRANSFERS_RESPONSE_LIMIT);
 
     let recentActivity: TransactionData[] = [];

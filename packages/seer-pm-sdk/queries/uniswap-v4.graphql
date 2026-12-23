@@ -184,3 +184,25 @@ query GetSwaps($first: Int, $where: Swap_filter, $orderBy: Swap_orderBy, $orderD
     }
   }
 }
+
+# Every live position matching the filter, whoever owns it: the top holders list credits each one's
+# outcome tokens to its owner.
+query GetV4LiquidityPositions($where: Position_filter, $first: Int = 1000) {
+  positions(where: $where, first: $first, orderBy: id, orderDirection: asc) {
+    id
+    owner
+    tickLower
+    tickUpper
+    liquidity
+    pool {
+      id
+      sqrtPrice
+      token0 {
+        id
+      }
+      token1 {
+        id
+      }
+    }
+  }
+}
