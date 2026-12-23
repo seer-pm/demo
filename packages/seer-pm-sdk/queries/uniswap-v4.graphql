@@ -86,3 +86,123 @@ query GetV4PoolsByPairs($where: Pool_filter, $first: Int = 1000) {
     volumeToken1
   }
 }
+
+# What the given transactions did in V4 pools: the activity feed uses it to tell a trade from a
+# liquidity move, because the token transfers of both only show the PoolManager.
+query GetV4SwapsByTransactions($transactions: [String!]!, $idGt: ID!, $first: Int = 1000) {
+  swaps(
+    where: { transaction_in: $transactions, id_gt: $idGt }
+    first: $first
+    orderBy: id
+    orderDirection: asc
+  ) {
+    id
+    transaction {
+      id
+    }
+    token0 {
+      id
+    }
+    token1 {
+      id
+    }
+    amount0
+    amount1
+  }
+}
+
+query GetV4ModifyLiquiditiesByTransactions($transactions: [String!]!, $idGt: ID!, $first: Int = 1000) {
+  modifyLiquidities(
+    where: { transaction_in: $transactions, id_gt: $idGt }
+    first: $first
+    orderBy: id
+    orderDirection: asc
+  ) {
+    id
+    transaction {
+      id
+    }
+    token0 {
+      id
+    }
+    token1 {
+      id
+    }
+    amount
+    sender
+    pool {
+      hooks
+    }
+  }
+}
+
+# GetPoolHourDatas and GetSwaps have the names and shape of their Uniswap V3 and Swapr counterparts, so
+# the market chart reads the three sources with the same code.
+query GetPoolHourDatas(
+  $first: Int
+  $where: PoolHourData_filter
+  $orderBy: PoolHourData_orderBy
+  $orderDirection: OrderDirection
+) {
+  poolHourDatas(first: $first, orderBy: $orderBy, orderDirection: $orderDirection, where: $where) {
+    token0Price
+    token1Price
+    periodStartUnix
+    sqrtPrice
+    liquidity
+    pool {
+      id
+      liquidity
+      token0 {
+        id
+        name
+      }
+      token1 {
+        id
+        name
+      }
+    }
+  }
+}
+
+query GetSwaps($first: Int, $where: Swap_filter, $orderBy: Swap_orderBy, $orderDirection: OrderDirection) {
+  swaps(first: $first, orderBy: $orderBy, orderDirection: $orderDirection, where: $where) {
+    id
+    tick
+    timestamp
+    pool {
+      id
+      liquidity
+      token0 {
+        id
+        name
+      }
+      token1 {
+        id
+        name
+      }
+    }
+  }
+}
+
+# Every live position matching the filter, whoever owns it: the top holders list credits each one's
+# outcome tokens to its owner.
+query GetV4LiquidityPositions($where: Position_filter, $first: Int = 1000) {
+  positions(where: $where, first: $first, orderBy: id, orderDirection: asc) {
+    id
+    owner
+    tickLower
+    tickUpper
+    liquidity
+    pool {
+      id
+      sqrtPrice
+      token0 {
+        id
+      }
+      token1 {
+        id
+      }
+    }
+  }
+}

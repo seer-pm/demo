@@ -25,7 +25,31 @@ export type ReconstructSplitMergeRedeemOptions = {
    * is the labelling this reconstruction gives on its own.
    */
   liquidityPoolTxKeys?: ReadonlySet<string>;
+  /** Uniswap V4 legs. Left undefined where the chain has no V4 pools or their events are unavailable. */
+  v4?: V4Legs;
 };
+
+export type V4Legs = {
+  /** Holds the tokens of every V4 pool, so it is the counterparty of every V4 transfer. */
+  poolManager: Address;
+  /**
+   * What moved each token in or out of the PoolManager in each transaction, keyed by `v4LegKey`.
+   *
+   * A PoolManager transfer missing here is skipped instead of read as a trade: placing, cancelling and
+   * withdrawing a limit order move outcome tokens through the same contract without trading them.
+   */
+  legTypes: ReadonlyMap<string, "swap" | "liquidity">;
+};
+
+/**
+ * Key for `V4Legs.legTypes`, lowercased like `liquidityPoolTxKey`.
+ *
+ * `direction` is relative to the PoolManager. It tells apart two actions on one token in the same
+ * transaction, such as buying an outcome and depositing part of it as liquidity.
+ */
+export function v4LegKey(transactionHash: string, token: string, direction: "in" | "out"): string {
+  return `${transactionHash.toLowerCase()}:${token.toLowerCase()}:${direction}`;
+}
 
 /** Key for `liquidityPoolTxKeys`, lowercased so a checksummed pool and a raw log hash both match. */
 export function liquidityPoolTxKey(transactionHash: string, pool: string): string {
@@ -84,6 +108,7 @@ export function reconstructSplitMergeRedeemFromTransfers(
   const chainId = market.chainId as SupportedChain;
   const identifySwaps = options?.identifySwaps === true;
   const liquidityPoolTxKeys = options?.liquidityPoolTxKeys;
+  const v4 = options?.v4;
 
   const routers = getRouterAddresses(chainId);
   if (routers.length === 0) {
@@ -93,7 +118,8 @@ export function reconstructSplitMergeRedeemFromTransfers(
   const poolOverride = options?.poolAddresses;
   const effectivePools: Address[] =
     poolOverride && poolOverride.length > 0 ? poolOverride : getComputedPoolAddressesForMarket(market);
-  const poolHas = (a: Address) => effectivePools.some((p) => isAddressEqual(p, a));
+  const isPoolManager = (a: Address) => v4 !== undefined && isAddressEqual(v4.poolManager, a);
+  const poolHas = (a: Address) => isPoolManager(a) || effectivePools.some((p) => isAddressEqual(p, a));
   const routerHas = (a: Address) => routers.some((r) => isAddressEqual(r, a));
 
   const primaryTokenLc = primaryCollateral.address.toLowerCase();
@@ -219,7 +245,7 @@ export function reconstructSplitMergeRedeemFromTransfers(
       continue;
     }
 
-    if (!identifySwaps || effectivePools.length === 0) {
+    if (!identifySwaps || (effectivePools.length === 0 && !v4)) {
       continue;
     }
 
@@ -240,7 +266,17 @@ export function reconstructSplitMergeRedeemFromTransfers(
         continue;
       }
 
-      const isLiquidity = liquidityPoolTxKeys?.has(liquidityPoolTxKey(txHash, fromIsPool ? row.from : row.to)) === true;
+      const pool = fromIsPool ? row.from : row.to;
+      const v4LegType = isPoolManager(pool)
+        ? v4?.legTypes.get(v4LegKey(txHash, row.token, fromIsPool ? "out" : "in"))
+        : undefined;
+      if (isPoolManager(pool) && !v4LegType) {
+        continue;
+      }
+
+      const isLiquidity = v4LegType
+        ? v4LegType === "liquidity"
+        : liquidityPoolTxKeys?.has(liquidityPoolTxKey(txHash, pool)) === true;
       const legType: "bought" | "sold" | "lp" | "lp-burn" = isLiquidity
         ? fromIsPool
           ? "lp-burn"

@@ -9,6 +9,7 @@ import {
   type LiquidityLeg,
   fetchPoolLiquidityLegs,
   fetchPoolSqrtPrices,
+  fetchV4LiquidityLegs,
   fetchWalletLiquidityLegs,
   supportsLiquidityAttribution,
   supportsPositionEntity,
@@ -233,14 +234,27 @@ export async function getMarketsLiquidityLegs(
   return { legs, poolAddresses: [...new Set(legs.map((leg) => leg.poolId))] };
 }
 
-/** Derives current outcome-token holdings represented by supported LP positions. */
+/**
+ * Derives current outcome-token holdings represented by supported LP positions, Uniswap V4 included.
+ *
+ * `poolAddresses` lists no V4 pool: they have ids rather than addresses, and their tokens sit in the
+ * PoolManager.
+ */
 export async function getLiquidityHolders(markets: Market[]): Promise<MarketLiquidityHolders> {
-  if (markets.length === 0 || !supportsLiquidityAttribution(markets[0].chainId as SupportedChain)) {
+  if (markets.length === 0) {
     return { holders: {}, poolAddresses: [] };
   }
-  const { legs, poolAddresses } = await getMarketsLiquidityLegs(markets);
+  const outcomeTokens = outcomeTokenSet(markets);
+  const [{ legs, poolAddresses }, v4Legs] = await Promise.all([
+    getMarketsLiquidityLegs(markets),
+    // The V3 holders and pool addresses are still right without the V4 positions.
+    fetchV4LiquidityLegs(markets[0].chainId as SupportedChain, [...outcomeTokens]).catch((e) => {
+      console.error("getLiquidityHolders: v4 positions", e);
+      return [];
+    }),
+  ]);
 
-  const byOwner = liquidityBalancesFromLegs(legs, outcomeTokenSet(markets));
+  const byOwner = liquidityBalancesFromLegs([...legs, ...v4Legs], outcomeTokens);
   const byToken = new Map<string, Map<string, bigint>>();
   for (const [owner, tokens] of byOwner) {
     for (const [token, holding] of tokens) {

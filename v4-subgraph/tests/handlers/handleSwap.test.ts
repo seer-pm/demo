@@ -1,5 +1,5 @@
 import { Address, BigDecimal, BigInt, Bytes, ethereum } from '@graphprotocol/graph-ts'
-import { beforeAll, describe, test } from 'matchstick-as'
+import { beforeAll, clearStore, describe, test } from 'matchstick-as'
 
 import { handleSwapHelper } from '../../src/mappings/swap'
 import { Swap } from '../../src/types/PoolManager/PoolManager'
@@ -183,7 +183,13 @@ describe('handleSwap', () => {
       ['feesUSD', feesUSD.toString()],
       ['txCount', '1'],
       ['derivedETH', newToken0DerivedETH.toString()],
-      ['totalValueLockedUSD', amount0.times(newToken0DerivedETH).times(newEthPrice).toString()],
+      [
+        'totalValueLockedUSD',
+        amount0
+          .times(newToken0DerivedETH)
+          .times(newEthPrice)
+          .toString(),
+      ],
     ])
 
     assertObjectMatches('Token', WETH_MAINNET_FIXTURE.address, [
@@ -194,7 +200,13 @@ describe('handleSwap', () => {
       ['feesUSD', feesUSD.toString()],
       ['txCount', '1'],
       ['derivedETH', newToken1DerivedETH.toString()],
-      ['totalValueLockedUSD', amount1.times(newToken1DerivedETH).times(newEthPrice).toString()],
+      [
+        'totalValueLockedUSD',
+        amount1
+          .times(newToken1DerivedETH)
+          .times(newEthPrice)
+          .toString(),
+      ],
     ])
 
     assertObjectMatches('Swap', MOCK_EVENT.transaction.hash.toHexString() + '-' + MOCK_EVENT.logIndex.toString(), [
@@ -264,5 +276,37 @@ describe('handleSwap', () => {
       ['untrackedVolumeUSD', amountTotalUSDTracked.toString()],
       ['feesUSD', feesUSD.toString()],
     ])
+  })
+})
+
+describe('handleSwap interval data', () => {
+  beforeAll(() => {
+    clearStore()
+    invokePoolCreatedWithMockedEthCalls(MOCK_EVENT, TEST_CONFIG)
+  })
+
+  test('candles hold the price and liquidity the swap left the pool at', () => {
+    handleSwapHelper(SWAP_EVENT, TEST_CONFIG)
+
+    const prices = sqrtPriceX96ToTokenPrices(
+      SWAP_FIXTURE.sqrtPriceX96,
+      Token.load(USDC_MAINNET_FIXTURE.address)!,
+      Token.load(WETH_MAINNET_FIXTURE.address)!,
+      TEST_CONFIG.nativeTokenDetails,
+    )
+    const candle = [
+      ['liquidity', SWAP_FIXTURE.liquidity.toString()],
+      ['sqrtPrice', SWAP_FIXTURE.sqrtPriceX96.toString()],
+      ['tick', SWAP_FIXTURE.tick.toString()],
+      ['token0Price', prices[0].toString()],
+      ['token1Price', prices[1].toString()],
+      ['close', prices[0].toString()],
+    ]
+    const dayId = MOCK_EVENT.block.timestamp.toI32() / 86400
+    const hourId = MOCK_EVENT.block.timestamp.toI32() / 3600
+
+    assertObjectMatches('PoolDayData', USDC_WETH_POOL_ID + '-' + dayId.toString(), candle)
+    assertObjectMatches('PoolHourData', USDC_WETH_POOL_ID + '-' + hourId.toString(), candle)
+    assertObjectMatches('UniswapDayData', dayId.toString(), [['txCount', '1']])
   })
 })

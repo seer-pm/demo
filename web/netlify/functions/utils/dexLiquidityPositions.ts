@@ -8,7 +8,12 @@ import {
 } from "@seer-pm/sdk/subgraph/swapr";
 import type { Address } from "viem";
 import { gnosis } from "viem/chains";
-import { getDexSubgraphSdk, getSwaprAlgebraFarmingSdk, getSwaprAlgebraSdk } from "./goldskyClient";
+import {
+  getDexSubgraphSdk,
+  getSwaprAlgebraFarmingSdk,
+  getSwaprAlgebraSdk,
+  getUniswapV4SubgraphSdk,
+} from "./goldskyClient";
 
 /**
  * One concentrated-liquidity position, attributed to whoever actually owns it.
@@ -66,7 +71,7 @@ function chunk<T>(items: T[], size: number): T[][] {
  * it, the same defect class the mint/burn crawl documents. A short page is not evidence of the end
  * either — the gateway can cap a response independently of `first` — so only an empty page stops it.
  */
-async function paginateById<T extends { id: string }>(
+export async function paginateById<T extends { id: string }>(
   query: (idGt: string) => Promise<T[]>,
   onPage: (rows: T[]) => void,
 ): Promise<void> {
@@ -203,6 +208,51 @@ export async function fetchPoolLiquidityLegs(chainId: SupportedChain, poolIds: s
   if (positions.length === 0) return [];
   const stakedOwners = await fetchFarmingDepositOwners({ id_in: positions.map((position) => position.id) });
   return positions.map((position) => toLeg(position, stakedOwners.get(position.id) ?? position.owner));
+}
+
+/**
+ * Every live Uniswap V4 position holding one of `tokens`, credited to the position NFT's owner. Empty
+ * on a chain without V4 pools.
+ *
+ * Limit orders are not here: the LimitOrderHook owns their liquidity directly, without an NFT.
+ */
+export async function fetchV4LiquidityLegs(chainId: SupportedChain, tokens: string[]): Promise<LiquidityLeg[]> {
+  const sdk = getUniswapV4SubgraphSdk(chainId);
+  if (!sdk || tokens.length === 0) return [];
+  const legs = new Map<string, LiquidityLeg>();
+
+  for (const batch of chunk(tokens, ID_BATCH_SIZE)) {
+    await paginateById(
+      async (idGt) => {
+        const { positions } = await sdk.GetV4LiquidityPositions({
+          first: PAGE_SIZE,
+          where: {
+            and: [
+              { or: [{ pool_: { token0_in: batch } }, { pool_: { token1_in: batch } }] },
+              { burned: false, liquidity_gt: "0", id_gt: idGt },
+            ],
+          },
+        });
+        return positions;
+      },
+      (rows) => {
+        for (const { id, owner, pool, tickLower, tickUpper, liquidity } of rows) {
+          legs.set(id, {
+            id,
+            owner: owner.toLowerCase(),
+            poolId: pool.id.toLowerCase(),
+            sqrtPrice: BigInt(pool.sqrtPrice),
+            token0: pool.token0.id.toLowerCase(),
+            token1: pool.token1.id.toLowerCase(),
+            tickLower: Number(tickLower),
+            tickUpper: Number(tickUpper),
+            liquidity: BigInt(liquidity),
+          });
+        }
+      },
+    );
+  }
+  return [...legs.values()];
 }
 
 /**

@@ -154,6 +154,11 @@ export function handleSwapHelper(event: SwapEvent, subgraphConfig: SubgraphConfi
     token0.totalValueLockedUSD = token0.totalValueLocked.times(token0.derivedETH).times(bundle.ethPriceUSD)
     token1.totalValueLockedUSD = token1.totalValueLocked.times(token1.derivedETH).times(bundle.ethPriceUSD)
 
+    // The interval updates load the pool and the PoolManager from the store, so both are saved first.
+    // Saved later, each candle would hold the price and liquidity from before this event.
+    pool.save()
+    poolManager.save()
+
     // interval data
     const uniswapDayData = updateUniswapDayData(event, poolManagerAddress)
     const poolDayData = updatePoolDayData(event.params.id.toHexString(), event)
@@ -221,8 +226,6 @@ export function handleSwapHelper(event: SwapEvent, subgraphConfig: SubgraphConfi
     swap.sqrtPriceX96 = event.params.sqrtPriceX96
     swap.logIndex = event.logIndex
     swap.save()
-    poolManager.save()
-    pool.save()
     token0.save()
     token1.save()
   }

@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Address } from "viem";
 import { isAddress } from "viem";
 import { tokensTransfersRowToTransfer } from "./utils/airdropCalculation/getAllTransfers";
-import { fetchMarketLiquidityPoolTxKeys } from "./utils/marketLiquidityEvents";
+import { V4_POOL_MANAGER_ADDRESS, fetchMarketLiquidityPoolTxKeys, fetchV4Legs } from "./utils/marketLiquidityEvents";
 import { getMarketLiquidityHoldersCached, mergeTokenHolders } from "./utils/marketLiquidityHolders";
 import { getMarketByChainAndId } from "./utils/markets";
 import { parseCollateralProfileQueryParam } from "./utils/resolveCollateralParam";
@@ -226,9 +226,13 @@ export default async (req: Request) => {
         collateralResolved.primaryCollateral.address,
       ),
     ]);
-    const topHolders = liquidity
-      ? mergeTokenHolders(directHolders, liquidity.holders, liquidity.poolAddresses)
-      : directHolders;
+    // The PoolManager holds the reserves of every V4 pool, so it is a pool here, not a holder. It is
+    // known without the LP crawl, so it stays out of the list when the crawl fails too.
+    const poolManager = V4_POOL_MANAGER_ADDRESS[chainIdNum];
+    const topHolders = mergeTokenHolders(directHolders, liquidity?.holders ?? {}, [
+      ...(liquidity?.poolAddresses ?? []),
+      ...(poolManager ? [poolManager] : []),
+    ]);
     const recentTransactions = outcomeBatch.slice(0, RECENT_TRANSFERS_RESPONSE_LIMIT);
 
     let recentActivity: TransactionData[] = [];
@@ -247,19 +251,27 @@ export default async (req: Request) => {
       );
       // A subgraph failure costs the trade / liquidity distinction, not the feed: without the keys
       // every pool leg reads as a trade, which is the labelling this endpoint served before.
-      const liquidityPoolTxKeys = Number.isFinite(windowStart)
-        ? await fetchMarketLiquidityPoolTxKeys(market, windowStart).catch((e) => {
-            console.error("get-token-transactions: liquidity events", e);
-            return undefined;
-          })
-        : undefined;
+      const [liquidityPoolTxKeys, v4] = await Promise.all([
+        Number.isFinite(windowStart)
+          ? fetchMarketLiquidityPoolTxKeys(market, windowStart).catch((e) => {
+              console.error("get-token-transactions: liquidity events", e);
+              return undefined;
+            })
+          : undefined,
+        // Without its events a V4 leg could be a limit order, so a failure leaves the V4 rows out. The
+        // PoolManager is still passed, or a hop from a V3 pool to it would read as its own purchase.
+        fetchV4Legs(supportedChain, mergedWithPrimary).catch((e) => {
+          console.error("get-token-transactions: v4 events", e);
+          return poolManager && { poolManager, legTypes: new Map() };
+        }),
+      ]);
 
       try {
         recentActivity = reconstructSplitMergeRedeemFromTransfers(
           mergedWithPrimary,
           market,
           collateralResolved.primaryCollateral,
-          { identifySwaps: true, poolAddresses, liquidityPoolTxKeys },
+          { identifySwaps: true, poolAddresses, liquidityPoolTxKeys, v4 },
         );
       } catch (e) {
         console.error("get-token-transactions: recentActivity", e);
