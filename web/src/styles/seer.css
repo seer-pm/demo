@@ -46,10 +46,9 @@
 .mk-alerts { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
 .mk-alerts:empty { display: none; }
 .mk-side { display: grid; gap: var(--space-4); }
-/* The column is sticky, so whatever runs past the viewport (an open mint form, the major events) would stay
-   out of reach until the page ends: it scrolls on its own instead. The 8px bleed keeps the cards' shadows
-   and focus rings inside the scroll box */
-.mk-main aside.mk-side { max-height: calc(100dvh - var(--if-top, 64px) - 2 * var(--space-4)); overflow-y: auto; scrollbar-width: thin; margin: -8px; padding: 8px; }
+/* Stuck by its top, a column taller than the viewport hides its end until the page ends. TradeColumn
+   measures it into --mk-side-h, so a column that does not fit sticks by its bottom edge instead of its top */
+.mk-main aside.mk-side { top: min(calc(var(--if-top, 64px) + var(--space-4)), calc(100dvh - var(--mk-side-h, 0px) - var(--space-4))); }
 .mk-link { color: var(--link); font-weight: var(--fw-medium); }
 .mk-trade-fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 99; min-height: 48px; padding-inline: 24px; box-shadow: var(--elev-2, var(--elev-1)); }
 /* Price chart: the design's head (ranges, then the export) and key over the lightweight-charts plot. The key
@@ -145,7 +144,7 @@
 /* The discussions package draws a flat block; the kit card gives it the tables' corners and lift */
 .mk-comments > :first-child { overflow: hidden; border-radius: var(--radius-card); box-shadow: var(--elev-1); }
 /* The trade column drops under the content below 1200px, where the drawer holds the trade panel */
-@media (max-width: 1199px) { .mk-main .mk-grid { grid-template-columns: minmax(0, 1fr); } .mk-side, .mk-main aside.mk-side { position: static; max-height: none; overflow: visible; margin: 0; padding: 0; } }
+@media (max-width: 1199px) { .mk-main .mk-grid { grid-template-columns: minmax(0, 1fr); } .mk-side { position: static; } }
 
 /* Pages outside the design's four routes take the markets list's frame: if-main pg, then PageHead */
 .if-main.pg { max-width: calc(1200px + 2 * 40px); }

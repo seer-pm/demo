@@ -121,6 +121,23 @@ function SwapWidget({
   );
 }
 
+/** The sticky trade column. Its height goes to --mk-side-h, which seer.css uses to pick the edge it sticks by. */
+function TradeColumn({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => el.style.setProperty("--mk-side-h", `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <aside ref={ref} className="mk-side" aria-label="Trade">
+      {children}
+    </aside>
+  );
+}
+
 function MarketPage() {
   const { routeParams } = usePageContext();
   const { address: account, chainId: connectedChainId } = useAccount();
@@ -283,7 +300,7 @@ function MarketPage() {
           </section>
         </div>
 
-        <aside className="mk-side" aria-label="Trade">
+        <TradeColumn>
           {/* Below 1200px the trade panel lives in the drawer */}
           {!isMobile && (
             <>
@@ -296,7 +313,7 @@ function MarketPage() {
               <ConditionalTokenActions market={market} account={account} outcomeIndex={outcomeIndex} />
             </>
           )}
-        </aside>
+        </TradeColumn>
       </div>
 
       {isMobile && (
