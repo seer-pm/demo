@@ -5,7 +5,6 @@ import {
   computeLimitOrderParams,
   computePositionAmounts,
   createV4PoolInstance,
-  formatLimitOrderPriceError,
   formatLimitOrderPriceHint,
   formatStartingPriceError,
   getAmountInAtTick,
@@ -446,15 +445,32 @@ describe("order-book", () => {
     expect(accepted.liquidity).toBeGreaterThan(0n);
   });
 
-  it("formatLimitOrderPriceHint describes buy below boundary for outcome token0", () => {
-    expect(formatLimitOrderPriceHint("buy", true, 0.45)).toMatch(/at or below 0\.450/);
-    expect(formatLimitOrderPriceHint("sell", true, 0.45)).toMatch(/at or above 0\.450/);
-  });
-
-  it("formatLimitOrderPriceError includes boundary and market", () => {
-    expect(formatLimitOrderPriceError("buy", true, 0.45, 0.454)).toBe(
-      "For a buy order, set a limit price at or below 0.450 (market 0.454).",
-    );
+  it("tells the side of the market a limit order is accepted on, whichever token the outcome is", () => {
+    const poolKey = buildOrderBookPoolKey(
+      "0x5875eee11cf8398102fdad704c9e96607675467a",
+      "0xc0ffee0000000000000000000000000000000001",
+      8453,
+    )!;
+    for (const outcomeIsToken0 of [true, false]) {
+      const { tick: currentTick, sqrtPriceX96 } = getStartingPoolState(0.6, outcomeIsToken0, poolKey.tickSpacing);
+      const place = (swapType: "buy" | "sell", limitPrice: number) =>
+        computeLimitOrderParams({
+          chainId: 8453,
+          poolKey,
+          outcomeIsToken0,
+          swapType,
+          limitPrice,
+          payAmount: 10n ** 18n,
+          currentTick,
+          sqrtPriceX96,
+        });
+      expect(place("buy", 0.5).liquidity).toBeGreaterThan(0n);
+      expect(place("sell", 0.7).liquidity).toBeGreaterThan(0n);
+      expect(() => place("buy", 0.7)).toThrow(/at or below/);
+      expect(() => place("sell", 0.5)).toThrow(/at or above/);
+    }
+    expect(formatLimitOrderPriceHint("buy", 0.597)).toBe("Buy when the price drops: set a limit at or below 0.597.");
+    expect(formatLimitOrderPriceHint("sell", 0.603)).toBe("Sell when the price rises: set a limit at or above 0.603.");
   });
 
   it("computePositionAmounts matches Position.fromAmount0/1 for pool-sorted tokens", () => {

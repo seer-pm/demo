@@ -229,8 +229,8 @@ export function SwapTokensLimitOrder({
     if (!boundaryPriceInfo) {
       return undefined;
     }
-    return formatLimitOrderPriceHint(swapType, outcomeIsToken0, boundaryPriceInfo.price);
-  }, [swapType, outcomeIsToken0, boundaryPriceInfo]);
+    return formatLimitOrderPriceHint(swapType, boundaryPriceInfo.price);
+  }, [swapType, boundaryPriceInfo]);
 
   // The typed price and shares are kept across the Buy/Sell tabs: the preview and the
   // balance validation below re-run against the new direction.
