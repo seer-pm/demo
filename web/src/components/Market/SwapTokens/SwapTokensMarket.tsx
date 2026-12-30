@@ -2,7 +2,9 @@ import { useTrade } from "@/hooks/trade/useTrade";
 import useDebounce from "@/hooks/useDebounce";
 import { useReviewedOrder } from "@/hooks/useReviewedOrder";
 
+import { pickPoolForVolume } from "@/hooks/liquidity/pickPoolForVolume";
 import { usePriceFromVolume } from "@/hooks/liquidity/usePriceUntilVolume";
+import { useTicksData } from "@/hooks/liquidity/useTicksData";
 import { useCollateralUsd } from "@/hooks/trade/useCollateralUsd";
 import { useMintToCover } from "@/hooks/trade/useMintToCover";
 import { useTradeConditions } from "@/hooks/trade/useTradeConditions";
@@ -11,7 +13,8 @@ import { useMarketTradeDraft, useOnTradeDraftCleared } from "@/hooks/useTradeFor
 import { NOT_ENOUGH_BALANCE_ERROR } from "@/lib/form-errors";
 import { QuestionIcon, SwapIcon } from "@/lib/icons";
 import { formatLeftoverList, summarizeLeftovers } from "@/lib/leftovers";
-import { displayNumber, isUndefined } from "@/lib/utils";
+import { getMaxPoolAmount, isSwapTooLarge } from "@/lib/trade-widget";
+import { displayNumber, isUndefined, roundAmount } from "@/lib/utils";
 import { useQuoteTrade } from "@seer-pm/react";
 import { isMintToCoverEligible, isTradingCredits } from "@seer-pm/sdk";
 import { Market } from "@seer-pm/sdk";
@@ -297,6 +300,23 @@ export function SwapTokensMarket({
     getOutcomeTokenVolume(quoteData, swapType),
     selectedCollateral.address,
   );
+  const { data: ticksByPool } = useTicksData(market, outcomeIndex, selectedCollateral.address);
+  const getPoolLimitMessage = () => {
+    const pool = ticksByPool && pickPoolForVolume(ticksByPool);
+    // A futarchy pool's price has no ceiling to measure up to
+    if (!pool || market.type !== "Generic") return undefined;
+    const isExactInput = tradeType === TradeType.EXACT_INPUT;
+    const isCollateralTyped = isExactInput === (swapType === "buy");
+    const max =
+      getMaxPoolAmount(pool, outcomeToken.address, swapType, tradeType) *
+      (isCollateralTyped && isAssetCollateral ? sharesToAssets : 1);
+    if (!(max > 0) || Number(isExactInput ? debouncedAmount : debouncedAmountOut) <= max) return undefined;
+    const unit = isCollateralTyped ? selectedCollateral.symbol : `${outcomeText} shares`;
+    return `This pool can ${isExactInput ? "take" : "give"} up to ${roundAmount(String(max), "down")} ${unit} right now. Try a smaller amount.`;
+  };
+  // Going over the limit fails in several ways, depending on the collateral and on which amount was typed
+  const poolLimitMessage = quoteError ? getPoolLimitMessage() : undefined;
+
   const resetInputs = () => {
     // defaultValue "": the form defaults were seeded from the draft, so resetting a
     // field to its default would bring the restored amount back instead of clearing it.
@@ -660,13 +680,14 @@ export function SwapTokensMarket({
         )}
         {quoteError && (
           <Alert type="error">
-            {quoteError.message
-              ? quoteError.message === "No route found"
+            {poolLimitMessage ??
+              (quoteError.message === "No route found"
                 ? swapType === "sell"
                   ? `Not enough liquidity to sell ${outcomeText} right now.`
                   : "Not enough liquidity. Try to reduce the input amount."
-                : quoteError.message
-              : "Error when quoting price"}
+                : isSwapTooLarge(quoteError)
+                  ? "This pool cannot take that much right now. Try a smaller amount."
+                  : quoteError.message || "Error when quoting price")}
           </Alert>
         )}
 

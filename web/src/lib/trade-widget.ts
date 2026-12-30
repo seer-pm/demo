@@ -1,16 +1,20 @@
+import type { PoolTicksEntry } from "@/hooks/liquidity/pickPoolForVolume";
 import type { SwapOrderType } from "@/lib/trade-draft";
+import { isTwoStringsEqual } from "@/lib/utils";
 import { marketSupportsOrderBook } from "@seer-pm/order-book";
 import {
   type FillToEstimateLeg,
   type FillToEstimatePlan,
   type Market,
   MarketTypes,
+  TradeType,
   displayScalarBound,
   getMarketType,
   getMarketUnit,
   getMultiScalarEstimate,
+  getVolumeUntilPrice,
 } from "@seer-pm/sdk";
-import { parseUnits } from "viem";
+import { type Address, parseUnits } from "viem";
 
 /** Each kind has its own way to choose what to trade: tabs, sides, a list, or picks from the page's outcomes. */
 export type TradeWidgetKind = "futarchy" | "yesno" | "pair" | "scalar" | "multiscalar" | "picks";
@@ -130,6 +134,31 @@ export function getSliderStep(min: number, max: number): number {
   const magnitude = 10 ** Math.floor(Math.log10(raw));
   const lead = raw / magnitude;
   return Number(((lead < 1.5 ? 1 : lead < 3.5 ? 2 : lead < 7.5 ? 5 : 10) * magnitude).toPrecision(1));
+}
+
+/** The quoter's error for a swap that does not fit in a block, as when it runs past the end of a pool's liquidity. */
+export function isSwapTooLarge(error: Error): boolean {
+  return (error as Error & { code?: unknown }).code === "INSUFFICIENT_LIQUIDITY";
+}
+
+/**
+ * The most a pool can trade, up to an outcome price of 0 or 1 or the end of its liquidity: what it takes of the
+ * token paid in, or for an exact output what it gives. The first leaves out the pool's fee, so a swap of that size
+ * stays short of the end.
+ */
+export function getMaxPoolAmount(
+  { poolInfo, ticks }: PoolTicksEntry,
+  outcome: Address,
+  swapType: "buy" | "sell",
+  tradeType: TradeType,
+): number {
+  const collateral = isTwoStringsEqual(poolInfo.token0, outcome) ? poolInfo.token1 : poolInfo.token0;
+  const [tokenIn, tokenOut] = swapType === "buy" ? [collateral, outcome] : [outcome, collateral];
+  // The price of the token received, in the token paid, where the trade has nowhere left to go
+  const endPrice = swapType === "buy" ? 0.999 : 1 / 0.001;
+  return tradeType === TradeType.EXACT_INPUT
+    ? getVolumeUntilPrice(poolInfo, ticks, 1 / endPrice, tokenIn, "sell")
+    : getVolumeUntilPrice(poolInfo, ticks, endPrice, tokenOut, "buy");
 }
 
 /** What an order that costs `cost` to complete spends, in token units, without going over `budget`. */

@@ -1,8 +1,11 @@
-import type { Market } from "@seer-pm/sdk";
+import type { PoolTicksEntry } from "@/hooks/liquidity/pickPoolForVolume";
+import { type Market, TradeType } from "@seer-pm/sdk";
+import type { Address } from "viem";
 import { describe, expect, it } from "vitest";
 import {
   buildSellToNumberPlan,
   capSpend,
+  getMaxPoolAmount,
   getOrderTypes,
   getTokenActionsCopy,
   getTradeWidgetKind,
@@ -24,6 +27,42 @@ function market(templateId: bigint, outcomes: string[], extra: Partial<Market> =
     ...extra,
   } as unknown as Market;
 }
+
+describe("getMaxPoolAmount", () => {
+  const [SHARE, COLLATERAL] = [
+    "0x00000000000000000000000000000000000000bb",
+    "0x00000000000000000000000000000000000000aa",
+  ];
+  // 80 of liquidity from a price of 0.05 (tick 29960) to one of 0.2 (tick 16100), now at 0.1 (tick 23030)
+  const liquidity = 80n * 10n ** 18n;
+  const pool = (outcomeIsToken0: boolean) => {
+    const sign = outcomeIsToken0 ? -1 : 1;
+    return {
+      poolInfo: {
+        liquidity,
+        tick: 23030 * sign,
+        token0: outcomeIsToken0 ? SHARE : COLLATERAL,
+        token1: outcomeIsToken0 ? COLLATERAL : SHARE,
+      },
+      ticks: [
+        { tickIdx: String(16100 * sign), liquidityNet: String(liquidity * BigInt(sign)) },
+        { tickIdx: String(29960 * sign), liquidityNet: String(-liquidity * BigInt(sign)) },
+      ],
+    } as unknown as PoolTicksEntry;
+  };
+
+  it.each([false, true])("stops where the liquidity ends, whichever token is the outcome (token0: %s)", (isToken0) => {
+    const max = (swapType: "buy" | "sell", tradeType: TradeType) =>
+      getMaxPoolAmount(pool(isToken0), SHARE as Address, swapType, tradeType);
+    // A buy takes L * (sqrt(0.2) - sqrt(0.1)) of collateral
+    expect(max("buy", TradeType.EXACT_INPUT)).toBeCloseTo(10.48, 1);
+    // A sale takes L * (1 / sqrt(0.05) - 1 / sqrt(0.1)) shares
+    expect(max("sell", TradeType.EXACT_INPUT)).toBeCloseTo(104.8, 0);
+    // The same buy gives L * (1 / sqrt(0.1) - 1 / sqrt(0.2)) shares, and the sale L * (sqrt(0.1) - sqrt(0.05))
+    expect(max("buy", TradeType.EXACT_OUTPUT)).toBeCloseTo(74.1, 0);
+    expect(max("sell", TradeType.EXACT_OUTPUT)).toBeCloseTo(7.41, 1);
+  });
+});
 
 describe("getTradeWidgetKind", () => {
   it("tells apart the kinds that share a Reality template", () => {

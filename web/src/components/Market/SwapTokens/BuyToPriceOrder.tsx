@@ -1,6 +1,7 @@
 import type { useBuyToPrice } from "@/hooks/trade/useBuyToPrice";
 import { useReviewedOrder } from "@/hooks/useReviewedOrder";
 import { NOT_ENOUGH_BALANCE_ERROR } from "@/lib/form-errors";
+import { isSwapTooLarge } from "@/lib/trade-widget";
 import { parseAmount } from "@/lib/utils";
 import type { AmmTrade, Token } from "@seer-pm/sdk";
 import { useAccount } from "wagmi";
@@ -84,7 +85,9 @@ export function BuyToPriceOrder({
         <p className="mk-twarn" role="alert">
           {order.error.message === "No route found"
             ? "Not enough liquidity in this pool for that amount."
-            : order.error.message}
+            : isSwapTooLarge(order.error)
+              ? "This pool cannot take that much in one order. Try a smaller amount."
+              : order.error.message}
         </p>
       )}
       <SlippageRow />

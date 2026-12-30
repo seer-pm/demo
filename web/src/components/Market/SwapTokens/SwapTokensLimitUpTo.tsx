@@ -10,6 +10,7 @@ import { useReviewedOrder } from "@/hooks/useReviewedOrder";
 import { useMarketTradeDraft, useOnTradeDraftCleared } from "@/hooks/useTradeFormDraft";
 import { NOT_ENOUGH_BALANCE_ERROR } from "@/lib/form-errors";
 import { QuestionIcon } from "@/lib/icons";
+import { isSwapTooLarge } from "@/lib/trade-widget";
 import { displayNumber, isTwoStringsEqual } from "@/lib/utils";
 import { toDecimalPrice } from "@seer-pm/order-book/v4";
 import { useQuoteTrade } from "@seer-pm/react";
@@ -605,7 +606,9 @@ export function SwapTokensLimitUpto({
                 ? swapType === "sell"
                   ? `Not enough liquidity to sell ${outcomeText} right now.`
                   : "Not enough liquidity. Try to reduce the input price."
-                : quoteError.message
+                : isSwapTooLarge(quoteError)
+                  ? "This pool cannot reach that price in one order. Try one closer to the current price."
+                  : quoteError.message
               : "Error when quoting price"}
           </Alert>
         )}
