@@ -28,7 +28,7 @@ export interface IOutcomeData {
   data: Array<{ time: UTCTimestamp; value: number }>;
 }
 
-const CHART_COLORS = [
+export const CHART_COLORS = [
   "#f58231",
   "#4363d8",
   "#3cb44b",
@@ -148,6 +148,16 @@ function getSeries(market: Market, chartData: ChartData["chartData"]) {
   return chartData
     .filter((x) => x.name !== INVALID_RESULT_OUTCOME_TEXT)
     .sort((a, b) => b.data[b.data.length - 1][1] - a.data[a.data.length - 1][1]);
+}
+
+/**
+ * Outcome names in the order that gives them their colours: by latest price. It does not depend on the range
+ * on screen, so an outcome keeps its colour across ranges and in the seats chart.
+ */
+export function useOutcomeColorOrder(market: Market): string[] {
+  const { dayCount, interval } = CHART_OPTION_PERIODS.All;
+  const { data } = useChartData(market, dayCount, interval, undefined);
+  return useMemo(() => getSeries(market, data?.chartData ?? []).map((s) => s.name), [market, data]);
 }
 
 function getFilteredSeries(market: Market, chartData: ChartData["chartData"]) {
@@ -283,16 +293,16 @@ function MarketChart({
   const { theme } = useTheme();
   const palette = useMemo(() => readChartPalette(), [theme]);
 
+  const colorOrder = useOutcomeColorOrder(market);
   const chartSeries = useMemo(() => {
-    const fullSeries = getFilteredSeries(market, chartData);
     return series.map((serie) => {
-      const colorIndex = fullSeries.findIndex((s) => s.name === serie.name);
+      const colorIndex = colorOrder.indexOf(serie.name);
       return {
         outcome: { name: serie.name, color: palette.series[colorIndex] || CHART_COLORS[colorIndex] || palette.axis },
         data: serie.data.map((d) => ({ time: d[0] as UTCTimestamp, value: d[1] })),
       };
     });
-  }, [market, chartData, series, palette]);
+  }, [series, palette, colorOrder]);
 
   const isCustom = Boolean(startDate || endDate);
   const customLabel = isCustom

@@ -68,6 +68,32 @@
 .mk-pchart-key b { font-family: var(--font-mono); font-weight: var(--fw-medium); color: var(--text); }
 .mk-pchart-kname { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 .mk-pchart-arrows { display: flex; flex: none; }
+/* Seats chart: the headline number and the chamber. The key stands in for the labels around the arc where they
+   do not fit: on phones, and in chambers with many or long names (data-crowded) */
+.mk-seats { display: grid; gap: var(--space-4); padding: var(--space-6); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--elev-1); }
+.mk-seats-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: var(--fs-lg); font-weight: var(--fw-regular, 400); }
+.mk-seats-head b { font-family: var(--font-mono); font-size: var(--fs-answer); font-weight: var(--fw-medium); line-height: 1; letter-spacing: -0.02em; }
+.mk-seats svg { display: block; width: 100%; overflow: visible; }
+.mk-seats svg .num { font-family: var(--font-mono); }
+.mk-seats-none { fill: var(--surface-3); }
+/* The clear stroke closes the gaps between dots, so the pointer stays on a bloc while it crosses it */
+.mk-seats-bloc { stroke: transparent; stroke-width: 6px; pointer-events: all; transition: opacity 150ms var(--ease-out); }
+.mk-seats-label { font-size: 13px; font-weight: var(--fw-medium); fill: var(--text); pointer-events: none; }
+.mk-seats-label .num { font-size: 12px; font-weight: var(--fw-regular, 400); fill: var(--text-2); }
+.mk-seats-mid { font-size: 13px; fill: var(--text-2); pointer-events: none; }
+.mk-seats-mid .num { font-size: 34px; font-weight: var(--fw-medium); fill: var(--text); }
+.mk-seats .if-chart-key { display: none; justify-content: center; font-size: var(--fs-sm); }
+.mk-seats .if-chart-key i { width: 10px; height: 10px; }
+.mk-seats .if-chart-key b { font-family: var(--font-mono); font-weight: var(--fw-medium); color: var(--text); }
+.mk-seats[data-crowded="true"] .mk-seats-label { display: none; }
+.mk-seats[data-crowded="true"] .if-chart-key { display: flex; }
+@media (max-width: 767px) {
+  .mk-seats { padding: var(--space-4); }
+  .mk-seats-label { display: none; }
+  .mk-seats .if-chart-key { display: flex; }
+  .mk-seats-mid { font-size: 22px; }
+  .mk-seats-mid .num { font-size: 56px; }
+}
 /* Trade panel: Seer's own structure (order type in the head, You pay / You will get with the flip, the quote, the
    parameters) in the design's card (.if-trade). The boxes are the design's quote surface; the one being
    typed in drops its fill for the input's border */

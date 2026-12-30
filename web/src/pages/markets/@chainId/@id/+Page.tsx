@@ -8,6 +8,7 @@ import MarketChart from "@/components/Market/MarketChart/MarketChart";
 import { MarketLife } from "@/components/Market/MarketLife";
 import MarketTabs from "@/components/Market/MarketTabs/MarketTabs";
 import { MobileMarketActions } from "@/components/Market/MobileMarketActions";
+import { SeatsChart } from "@/components/Market/SeatsChart";
 import { useChildMarketSwapCollateral } from "@/hooks/trade/useChildMarketSwapCollateral";
 import { useIsSmallScreen } from "@/hooks/useIsSmallScreen";
 import { SUPPORTED_CHAINS } from "@/lib/chains";
@@ -283,6 +284,8 @@ function MarketPage() {
       <div className="mk-grid">
         <div className="mk-col">
           <MarketAnswerCard market={market} />
+
+          <SeatsChart market={market} />
 
           <section className="mk-sec" aria-labelledby="mk-price-h">
             <div className="mk-sec-head">
