@@ -1,7 +1,7 @@
 import type { PortfolioPosition, SupportedChain, Token } from "@seer-pm/sdk";
 import type { Market } from "@seer-pm/sdk/market-types";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { type Address, formatUnits, zeroAddress } from "viem";
+import { type Address, formatUnits } from "viem";
 import { buildPortfolioPositionsFromBalances, outcomePriceInputsForPositions } from "./buildPortfolioPositions";
 import { getPublicClientByChainId } from "./config";
 import { supportsLiquidityAttribution } from "./dexLiquidityPositions";
@@ -14,12 +14,10 @@ import {
   preloadWalletLiquidityLegs,
   tokensFromLiquidityLegs,
 } from "./marketLiquidityHolders";
+import { loadMarketsWithAncestors } from "./marketParentChain";
 import { type MarketPeriodBucket, buildMarketPeriodBuckets } from "./marketPeriodBuckets";
-import { getMarketsMappings, searchAllMarkets } from "./markets";
-import {
-  type CollateralPriceByMarketId,
-  computeNetPrimaryCollateralSwapFlowForPeriodsFromEvents,
-} from "./netPrimaryCollateralSwapFlow";
+import { searchAllMarkets } from "./markets";
+import { computeNetPrimaryCollateralSwapFlowForPeriodsFromEvents } from "./netPrimaryCollateralSwapFlow";
 import { settledPayoutRatios } from "./outcomePrices";
 import {
   type PlLiquidityLeg,
@@ -48,7 +46,7 @@ import {
 } from "./seerIndexerPortfolio";
 import type { Database } from "./supabase";
 import { fetchAccountDexEvents } from "./transactions/fetchAccountDexEvents";
-import { volumePriceForParentOutcome } from "./volumeCollateralPrice";
+import { collateralPricesByMarketId } from "./volumeCollateralPrice";
 
 export type { PortfolioPlPeriod };
 export type { MarketPeriodBucket };
@@ -68,8 +66,8 @@ export type PortfolioPlPeriodSnapshot = {
   /** Net primary into LP pools in the window (mints − burns). */
   lpCollateralNetOut: number;
   /**
-   * Gross swap notional in primary collateral (buy + sell): market-collateral leg × 1/N on
-   * conditional markets. See `netPrimaryCollateralSwapFlow.volumeByStartTime`.
+   * Gross swap notional in primary collateral (buy + sell): market-collateral leg × 1/N per parent
+   * level on conditional markets. See `netPrimaryCollateralSwapFlow.volumeByStartTime`.
    */
   volume: number;
   /** Distinct markets with a market-collateral swap leg in the window. */
@@ -116,33 +114,6 @@ function positionRowValueAtReference(
     tokenPrice = p.redeemedPrice || tokenPrice;
   }
   return tokenPrice * positionTotalBalance(p);
-}
-
-/**
- * What one unit of each market's collateral token is worth in primary collateral for volume.
- *
- * Flat markets collateralised in primary: 1. Conditional markets use a parent outcome token —
- * always 1/N (split value), independent of parent resolution or outcome win/loss.
- * Keyed by market id (what a mapped swap carries).
- */
-function collateralPricesByMarketId(markets: Market[], primaryCollateral: Token): CollateralPriceByMarketId {
-  const primaryLc = primaryCollateral.address.toLowerCase();
-  const { marketIdToMarket } = getMarketsMappings(markets);
-  const byIdLower = new Map(Object.entries(marketIdToMarket).map(([id, m]) => [id.toLowerCase(), m]));
-  const prices: CollateralPriceByMarketId = new Map();
-
-  for (const market of markets) {
-    const parentId = market.parentMarket?.id;
-    const isConditional = !!parentId && parentId.toLowerCase() !== zeroAddress;
-    if (!isConditional) {
-      prices.set(market.id.toLowerCase(), market.collateralToken.toLowerCase() === primaryLc ? 1 : 0);
-      continue;
-    }
-    const parent = byIdLower.get(parentId.toLowerCase());
-    const payoutNumerators = parent?.payoutNumerators ?? market.parentMarket.payoutNumerators;
-    prices.set(market.id.toLowerCase(), volumePriceForParentOutcome(payoutNumerators));
-  }
-  return prices;
 }
 
 /** P/L is Generic-only: Futarchy (PNK/GNO, …) would mix 1.0 notional into primary-collateral units. */
@@ -461,7 +432,7 @@ export type PortfolioPlComputed = {
  *   (mint − burn) in the window. Positive = capital locked in LP. Offset by the primary side of
  *   the LP positions, which `value*` includes, so a deposit or withdrawal alone nets to zero.
  * - `volume`: each swap's market-collateral leg valued in primary (primary on flat markets;
- *   parent outcome × 1/N on conditional ones).
+ *   parent outcome × 1/N per parent level on conditional ones).
  * - `marketCount`: distinct markets with a market-collateral swap leg in the window.
  * - `capitalDeployed`: primary spent buying outcomes (`tokenIn` = primary), plus (market-scoped
  *   only) gross primary split through the router — the ROI denominator, not part of P/L.
@@ -549,12 +520,17 @@ export async function computePortfolioPlAllPeriods(
 
   const { markets, positions, lpLegs, outcomeTokenToMarket, lpPrimaryEndByMarket } = marketsAndPositions;
   const startTimes = PORTFOLIO_PL_PERIODS.map((p) => startTimeByPeriod[p]);
+  // `markets` comes from the wallet's own tokens or the requested scope, so a conditional's parents are
+  // usually not in it. Kept apart: the parents only price things, they are not part of the scope.
+  const marketsWithAncestors = await timed(timings, "marketAncestors", () =>
+    loadMarketsWithAncestors(markets, chainId),
+  );
 
   // Chained through the parents, exactly like the current prices in `buildPortfolioPositionsCore`:
   // `valueStart` and `valueEnd` have to agree on what a conditional is quoted against, or the
   // difference between them is an artefact. Every position is priced, zero-balance ones included —
   // a token at zero today may have been held at the window start.
-  const priceInputs = await outcomePriceInputsForPositions(positions, chainId, markets);
+  const priceInputs = await outcomePriceInputsForPositions(positions, chainId, marketsWithAncestors);
   const historyPricesByPeriod = await timed(timings, "historyPrices", () =>
     Promise.all(
       PORTFOLIO_PL_PERIODS.map((p) =>
@@ -580,7 +556,7 @@ export async function computePortfolioPlAllPeriods(
   const swapVolumeByPeriod: Record<PortfolioPlPeriod, number> = { "1d": 0, "1w": 0, "1m": 0, all: 0 };
   const swapMarketCountByPeriod: Record<PortfolioPlPeriod, number> = { "1d": 0, "1w": 0, "1m": 0, all: 0 };
 
-  const collateralPrices = collateralPricesByMarketId(markets, primaryCollateral);
+  const collateralPrices = collateralPricesByMarketId(marketsWithAncestors, primaryCollateral);
   const minDexStart = Math.min(...startTimes);
   // One Goldsky pass per wallet: swaps + mints + burns (+ CoW in parallel inside fetchAccountDexEvents).
   // Empty Generic markets (e.g. TradeExecutor owner EOA that never held outcome tokens) is a

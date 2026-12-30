@@ -236,6 +236,25 @@ describe("per-market LP buckets", () => {
     for (const v of buckets.values()) total += v;
     expect(Number(total) / 1e18).toBeCloseTo(flow.netOutByStartTime.get(0)!, 12);
   });
+
+  it.each([[[0, 40, 40]], [[40, 0, 40]], [[40, 40, 0, 40]], [[40, 40, 40, 40]]])(
+    "counts each mint and burn once when windows share a start: %j",
+    (starts) => {
+      const flow = computeLpPrimaryCollateralNetOutForPeriodsFromEvents(
+        [lp("lp", MARKET_A, 10, 20), lp("lp", MARKET_A, 6, 50)],
+        [lp("lp-burn", MARKET_A, 1, 60)],
+        starts,
+        100,
+        PRIMARY,
+      );
+
+      for (const start of starts) {
+        const expected = start === 0 ? 15 : 5;
+        expect(flow.netOutByStartTime.get(start)).toBe(expected);
+        expect(flow.netOutWeiByStartTimeAndMarket.get(start)!.get(MARKET_A)).toBe(BigInt(expected) * 10n ** 18n);
+      }
+    },
+  );
 });
 
 describe("routerPrimaryCumulativeByMarketAtTimes", () => {

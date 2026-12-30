@@ -12,8 +12,8 @@ const OUTCOME_TOKEN_DECIMALS = 18;
  * Price, in primary collateral, of one unit of a market's collateral token — keyed by market id.
  *
  * 1 for a market collateralised in the primary token itself. For a conditional market the
- * collateral is a *parent outcome token*, and the caller supplies its volume price (always 1/N:
- * one primary collateral split across N parent outcomes).
+ * collateral is a *parent outcome token*, and the caller supplies its volume price: 1/N for each
+ * parent level up to the root (see `volumePriceOfMarketCollateral`). No entry when it is unknown.
  */
 export type CollateralPriceByMarketId = Map<string, number>;
 
@@ -49,7 +49,7 @@ export type PrimaryCollateralSwapFlowByPeriod = {
    * swap's market-collateral leg, priced by `collateralPriceByMarketId`.
    *
    * On conditional markets the pool is `childOutcome ↔ parentOutcome`, so no leg is the primary
-   * collateral. Parent outcome tokens are valued at 1/N primary collateral for volume (split
+   * collateral. Parent outcome tokens are valued at 1/N per parent level for volume (split
    * notional), regardless of parent resolution or which outcome wins.
    */
   volumeByStartTime: Map<number, number>;
@@ -65,7 +65,7 @@ export type PrimaryCollateralSwapFlowByPeriod = {
    * The same window totals split by market id — the per-market P/L buckets.
    *
    * Primary-collateral legs stay in **wei** so folding buckets back into `*ByStartTime` is exact;
-   * `volumePriced` is already a float by the time a conditional leg is multiplied by its 1/N price,
+   * `volumePriced` is already a float by the time a conditional leg is multiplied by its price,
    * and is kept separate for the same reason the scalar path keeps it separate.
    */
   byStartTimeAndMarket: Map<number, Map<string, PrimaryCollateralSwapFlowMarketBucket>>;
@@ -143,7 +143,7 @@ function aggregateSwapFlowForPeriods(
     }
 
     // Volume: the leg denominated in the market's own collateral, whatever that is, valued in
-    // primary collateral. A zero price (e.g. missing payout numerators) contributes nothing.
+    // primary collateral. An unknown price contributes nothing.
     let volumeCounted = 0n;
     if (tin === collateralAddr) volumeCounted += BigInt(s.amountIn || 0);
     if (tout === collateralAddr) volumeCounted += BigInt(s.amountOut || 0);
@@ -273,7 +273,9 @@ export function computeNetPrimaryCollateralSwapFlowForPeriodsFromEvents(
 
   return aggregateSwapFlowForPeriods(
     swaps,
-    startTimes,
+    // Periods can share a start (`1m` and `all`, 29 days after a wallet's first activity). They also share
+    // one total, which has to take each swap once.
+    [...new Set(startTimes)],
     endTime,
     primaryAddr,
     decimals,

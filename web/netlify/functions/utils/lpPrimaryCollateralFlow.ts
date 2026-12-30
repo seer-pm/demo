@@ -88,5 +88,8 @@ export function computeLpPrimaryCollateralNetOutForPeriodsFromEvents(
     };
   }
 
-  return aggregateLpFlowForPeriods(mints, burns, startTimes, endTime, primaryAddr, decimals);
+  // Periods can share a start (`1m` and `all`, 29 days after a wallet's first activity). They also share
+  // one total, which has to take each mint and burn once.
+  const uniqueStartTimes = [...new Set(startTimes)];
+  return aggregateLpFlowForPeriods(mints, burns, uniqueStartTimes, endTime, primaryAddr, decimals);
 }
