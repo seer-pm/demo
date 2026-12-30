@@ -2,6 +2,7 @@ import type { Market } from "@seer-pm/sdk";
 import { describe, expect, it } from "vitest";
 import {
   buildSellToNumberPlan,
+  capSpend,
   getOrderTypes,
   getTokenActionsCopy,
   getTradeWidgetKind,
@@ -65,6 +66,12 @@ describe("getTokenActionsCopy", () => {
     );
   });
 
+  it("tells apart the token chosen from the one a set is made of", () => {
+    const copy = getTokenActionsCopy(market(2n, ["Yes", "No"]), ["sDAI", "xDAI"], "xDAI");
+    expect(copy.mint.text).toMatch(/^Your xDAI is turned into sDAI first\. 1 sDAI becomes one Yes/);
+    expect(copy.merge.text).toBe("One of each share turns back into 1 sDAI, paid in xDAI.");
+  });
+
   it("tells how each type pays", () => {
     const range = { lowerBound: 10n * ONE, upperBound: 50n * ONE, marketName: "How many? [notes]" };
     expect(redeem(market(1n, ["DOWN", "UP"], range))).toContain("lands between 10 notes and 50 notes");
@@ -74,9 +81,18 @@ describe("getTokenActionsCopy", () => {
   });
 });
 
+describe("capSpend", () => {
+  it("does not round the cost over the budget", () => {
+    const budget = 1_234567890123400000n;
+    expect(capSpend(1.2345678901234567, budget, 18)).toEqual({ spend: budget, isPartial: true });
+    expect(capSpend(1.125, budget, 18)).toEqual({ spend: 1_125000000000000000n, isPartial: false });
+    expect(capSpend(1.2345678, 1_234568n, 6)).toEqual({ spend: 1_234568n, isPartial: false });
+  });
+});
+
 describe("buildSellToNumberPlan", () => {
   const ONE = 10n ** 18n;
-  const plan = (held: bigint, budget: bigint) =>
+  const plan = (held: bigint, budget: bigint, lowest = 0) =>
     buildSellToNumberPlan({
       outcomeIndex: 2,
       target: 100,
@@ -84,7 +100,7 @@ describe("buildSellToNumberPlan", () => {
       sharesToTarget: 10,
       held,
       budget,
-      quoteSale: (shares) => ({ proceeds: shares * 0.25, numberAfter: 174 - shares }),
+      quoteSale: (shares) => ({ proceeds: shares * 0.25, numberAfter: Math.max(lowest, 174 - shares * 7.4) }),
     });
 
   it("sells held shares without minting when they are enough", () => {
@@ -109,7 +125,13 @@ describe("buildSellToNumberPlan", () => {
     const result = plan(4n * ONE, 1n * ONE);
     expect(result?.legs.map((leg) => leg.amount)).toEqual([ONE, 5n * ONE]);
     expect(result?.isPartial).toBe(true);
-    expect(result?.achievableEstimate).toBe(169);
+    expect(result?.achievableEstimate).toBe(137);
+  });
+
+  it("says where the liquidity stops it, with the budget to spare", () => {
+    const result = plan(4n * ONE, 50n * ONE, 130);
+    expect(result?.achievableEstimate).toBe(130);
+    expect([result?.isTargetConstrained, result?.isBudgetConstrained, result?.isPartial]).toEqual([true, false, true]);
   });
 
   it("has no plan with nothing to sell or mint", () => {

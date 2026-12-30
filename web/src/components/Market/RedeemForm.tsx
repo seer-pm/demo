@@ -1,8 +1,8 @@
 import Button from "@/components/Form/Button";
 import { useRedeemPositions } from "@/hooks/useRedeemPositions";
-import { getSplitMergeRedeemCollateral, useSelectedCollateral } from "@/hooks/useSelectedCollateral";
+import { getSplitMergeRedeemCollateral, useMarketCollaterals } from "@/hooks/useSelectedCollateral";
 import { displayBalance } from "@/lib/utils";
-import { useMarketPositions, useTokensInfo, useWinningPositions } from "@seer-pm/react";
+import { useMarketPositions, useWinningPositions } from "@seer-pm/react";
 import { getActivePrimaryCollateral } from "@seer-pm/sdk";
 import { Market } from "@seer-pm/sdk";
 import { getRedeemRouter } from "@seer-pm/sdk";
@@ -11,7 +11,7 @@ import { Address, zeroAddress } from "viem";
 import { ApproveButton } from "../Form/ApproveButton";
 import { SwitchChainButtonWrapper } from "../Form/SwitchChainButtonWrapper";
 import { AltCollateralSelect } from "./AltCollateralSelect";
-import { SummaryRow } from "./SwapTokens/components/TradeFields";
+import { LoadError, SummaryRow } from "./SwapTokens/components/TradeFields";
 
 export interface RedeemFormValues {
   useAltCollateral: boolean;
@@ -22,9 +22,10 @@ interface RedeemFormProps {
   account?: Address;
   market: Market;
   successCallback?: () => void;
+  onCollateralChange?: (useAltCollateral: boolean) => void;
 }
 
-export function RedeemForm({ account, market, successCallback }: RedeemFormProps) {
+export function RedeemForm({ account, market, successCallback, onCollateralChange }: RedeemFormProps) {
   const { register, handleSubmit, watch, setValue } = useForm<RedeemFormValues>({
     mode: "all",
     defaultValues: {
@@ -37,19 +38,15 @@ export function RedeemForm({ account, market, successCallback }: RedeemFormProps
   const isParentPayoutReported =
     market.parentMarket.payoutReported && market.parentMarket.payoutNumerators[Number(market.parentOutcome)] > 0n;
 
-  const selectedCollateral = useSelectedCollateral(market, useAltCollateral);
+  const collateralsQuery = useMarketCollaterals(market);
+  const selectedCollateral = collateralsQuery.collaterals?.[useAltCollateral ? 1 : 0];
 
   const router = getRedeemRouter(isRedeemToParentCollateral && isParentPayoutReported, market);
 
   // The winning positions wait for the account's, and never load when it holds none
-  const { data: positions = [], isPending: isPositionsPending } = useMarketPositions(account, market);
-  const { data: winningPositionsData, isPending } = useWinningPositions(account, market);
-  const { winningPositions = [], winningOutcomeIndexes = [] } = winningPositionsData || {};
-
-  const { data: tokensInfo = [] } = useTokensInfo(
-    winningPositions.map((wp) => wp.tokenId),
-    market.chainId,
-  );
+  const positionsQuery = useMarketPositions(account, market);
+  const winningQuery = useWinningPositions(account, market);
+  const { winningPositions = [], winningOutcomeIndexes = [] } = winningQuery.data || {};
 
   const redeemAmounts = winningPositions.map((wp) => wp.balance);
 
@@ -68,6 +65,7 @@ export function RedeemForm({ account, market, successCallback }: RedeemFormProps
   );
 
   const onSubmit = async (values: RedeemFormValues) => {
+    if (!selectedCollateral) return;
     await redeemPositions.mutateAsync({
       market: market,
       parentOutcome: market.parentOutcome,
@@ -77,7 +75,25 @@ export function RedeemForm({ account, market, successCallback }: RedeemFormProps
       collateralToken: getSplitMergeRedeemCollateral(market, selectedCollateral, useAltCollateral),
     });
   };
-  if (isPositionsPending || (positions.length > 0 && isPending)) {
+
+  if (positionsQuery.isLoadingError || winningQuery.isLoadingError || collateralsQuery.isError) {
+    return (
+      <LoadError
+        onRetry={() => {
+          if (positionsQuery.isLoadingError) positionsQuery.refetch();
+          if (winningQuery.isLoadingError) winningQuery.refetch();
+          collateralsQuery.retry();
+        }}
+      >
+        What you can redeem could not be read.
+      </LoadError>
+    );
+  }
+  if (
+    !selectedCollateral ||
+    positionsQuery.isPending ||
+    ((positionsQuery.data?.length ?? 0) > 0 && winningQuery.isPending)
+  ) {
     return <div className="shimmer-container w-full h-6"></div>;
   }
 
@@ -87,21 +103,24 @@ export function RedeemForm({ account, market, successCallback }: RedeemFormProps
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="mk-tform">
       <div className="mk-tquote">
-        {winningPositions.map((position, index) => (
-          <SummaryRow
-            key={position.tokenId}
-            label={tokensInfo[index]?.symbol ?? market.outcomes[Number(winningOutcomeIndexes[index])]}
-          >
-            {displayBalance(position.balance, 18)}
-          </SummaryRow>
-        ))}
+        {/* A proposal redeems both tokens of the winning answer, held or not */}
+        {winningPositions
+          .filter((position) => position.balance > 0n)
+          .map((position) => (
+            <SummaryRow key={position.tokenId} label={position.symbol}>
+              {displayBalance(position.balance, position.decimals)}
+            </SummaryRow>
+          ))}
         {market.type === "Generic" && !isChild && (
           <div className="mk-trow is-center">
             <span>Receive in</span>
             <AltCollateralSelect
               market={market}
               selected={selectedCollateral}
-              onChange={(value) => setValue("useAltCollateral", value)}
+              onChange={(value) => {
+                setValue("useAltCollateral", value);
+                onCollateralChange?.(value);
+              }}
             />
           </div>
         )}

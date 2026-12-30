@@ -4,8 +4,6 @@ import type { TradeType } from "@seer-pm/sdk";
 export type SwapOrderType = "market" | "limit" | "fill-to-estimate" | "limit-order" | "odds" | "number";
 
 export interface MarketDraft {
-  /** Outcome the amounts belong to; a draft is dropped when the selected outcome moved on. */
-  outcomeToken: string;
   swapType: "buy" | "sell";
   tradeType: TradeType;
   amount: string;
@@ -13,8 +11,6 @@ export interface MarketDraft {
 }
 
 export interface LimitDraft {
-  /** Outcome the target price belongs to; a draft is dropped when the selected outcome moved on. */
-  outcomeToken: string;
   /** Only the target price: the fill-to-price amounts are derived from it and from pool liquidity. */
   limitPrice: string;
 }
@@ -31,8 +27,6 @@ export interface TargetDraft {
 }
 
 export interface LimitOrderDraft {
-  /** Outcome the shares and limit price belong to; a draft is dropped when the selected outcome moved on. */
-  outcomeToken: string;
   swapType: "buy" | "sell";
   shares: string;
   limitPrice: string;
@@ -43,11 +37,14 @@ export interface LimitOrderDraft {
 /** What the user typed in one market's trade widget, kept across unmounts. */
 export interface TradeDraft {
   orderType?: SwapOrderType;
-  market?: MarketDraft;
-  limit?: LimitDraft;
+  /** The side last traded, for an outcome with nothing typed yet */
+  swapType?: "buy" | "sell";
   fillToEstimate?: FillToEstimateDraft;
-  limitOrder?: LimitOrderDraft;
-  /** Set the odds and Set my number, by the outcome the number belongs to */
+  // What each of these holds means nothing for another outcome, so they are kept by outcome token
+  market?: Record<string, MarketDraft>;
+  limit?: Record<string, LimitDraft>;
+  limitOrder?: Record<string, LimitOrderDraft>;
+  /** Set the odds and Set my number */
   target?: Record<string, TargetDraft>;
   /** The user's chance of each pick, in percent as typed, by outcome index */
   odds?: Record<number, string>;
@@ -55,8 +52,11 @@ export interface TradeDraft {
 
 export type TradeDrafts = Record<string, TradeDraft>;
 
+/** The parts of a draft that keep what was typed for each outcome. */
+export type OutcomeDraftSection = "market" | "limit" | "limitOrder" | "target";
+
 /** The parts of a draft that a trade empties. */
-export type TradeDraftSection = "market" | "limit" | "fillToEstimate" | "limitOrder" | "target";
+export type TradeDraftSection = OutcomeDraftSection | "fillToEstimate";
 
 /** Drafts are per market; keep only the last few so session storage cannot grow without bound. */
 export const MAX_TRADE_DRAFTS = 5;
@@ -112,20 +112,12 @@ export function clearTradeDraftSection(
   if (!draft?.[section]) {
     return drafts;
   }
-  if (outcomeToken && section === "target") {
-    const { [outcomeToken]: _traded, ...others } = draft.target!;
-    return { ...drafts, [key]: { ...draft, target: others } };
-  }
-  if (outcomeToken && section !== "target" && section !== "fillToEstimate") {
-    if (!isDraftForOutcome(draft[section], outcomeToken)) return drafts;
+  if (outcomeToken && section !== "fillToEstimate") {
+    const { [outcomeToken]: _traded, ...others } = draft[section] as Record<string, unknown>;
+    return { ...drafts, [key]: { ...draft, [section]: others } };
   }
   const { [section]: _removed, ...rest } = draft;
   return { ...drafts, [key]: rest };
-}
-
-/** A draft only applies to the outcome it was typed against. */
-export function isDraftForOutcome(draft: { outcomeToken: string } | undefined, outcomeTokenAddress: string): boolean {
-  return draft?.outcomeToken.toLowerCase() === outcomeTokenAddress.toLowerCase();
 }
 
 /** A stored order type is only valid while the market still offers it. */

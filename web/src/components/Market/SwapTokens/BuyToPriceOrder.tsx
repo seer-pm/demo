@@ -1,7 +1,7 @@
 import type { useBuyToPrice } from "@/hooks/trade/useBuyToPrice";
 import { useReviewedOrder } from "@/hooks/useReviewedOrder";
 import { NOT_ENOUGH_BALANCE_ERROR } from "@/lib/form-errors";
-import { isTwoStringsEqual, parseAmount } from "@/lib/utils";
+import { parseAmount } from "@/lib/utils";
 import type { AmmTrade, Token } from "@seer-pm/sdk";
 import { useAccount } from "wagmi";
 import Button from "../../Form/Button";
@@ -33,16 +33,13 @@ export function BuyToPriceOrder({
     order: reviewed,
     open,
     close,
-  } = useReviewedOrder<{ trade: AmmTrade; spend: string; outcomeToken: Token }>(
+  } = useReviewedOrder<{ trade: AmmTrade; spend: string; outcomeToken: Token; collateral: Token }>(
     "confirm-target-modal",
-    [order.outcomeToken.address, target, budget],
+    [collateral.address, order.outcomeToken.address, target, budget],
     tradeTokens.isPending,
+    // The spend follows the pool, so the same number and budget can come to another purchase
+    (current) => (quote && order.spend === current.spend ? { ...current, trade: quote.trade } : undefined),
   );
-  // A refreshed quote of the same purchase replaces the one reviewed, which expires in minutes
-  const isSamePurchase =
-    !!reviewed &&
-    order.spend === reviewed.spend &&
-    isTwoStringsEqual(order.outcomeToken.address, reviewed.outcomeToken.address);
   const isOverBalance = !!account && balance !== undefined && parseAmount(budget, collateral.decimals) > balance;
 
   const renderButton = () => {
@@ -69,16 +66,14 @@ export function BuyToPriceOrder({
           title="Check your order"
           content={
             <SwapTokensConfirmation
-              trade={(isSamePurchase && quote?.trade) || reviewed.trade}
+              trade={reviewed.trade}
               closeModal={close}
-              reset={() => {}}
               isLoading={tradeTokens.isPending}
               onSubmit={async (trade) => {
                 await tradeTokens.mutateAsync({ trade, account: account!, isTradingCredits: false });
                 close();
               }}
-              collateral={collateral}
-              originalAmount={reviewed.spend}
+              collateral={reviewed.collateral}
               isTradingCredits={false}
               outcomeToken={reviewed.outcomeToken}
             />
@@ -97,7 +92,7 @@ export function BuyToPriceOrder({
         onSubmit={(e) => {
           e.preventDefault();
           if (quote?.trade && !isQuoting && !isOverBalance) {
-            open({ trade: quote.trade, spend: order.spend, outcomeToken: order.outcomeToken });
+            open({ trade: quote.trade, spend: order.spend, outcomeToken: order.outcomeToken, collateral });
           }
         }}
       >

@@ -4,7 +4,7 @@ import {
 } from "@/hooks/fill-to-estimate/useFillToEstimateTrade";
 import { useReviewedOrder } from "@/hooks/useReviewedOrder";
 import type { FillToEstimatePlan, Market, Token } from "@seer-pm/sdk";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useAccount } from "wagmi";
 import Button from "../../Form/Button";
 import { SwitchChainButtonWrapper } from "../../Form/SwitchChainButtonWrapper";
@@ -38,6 +38,7 @@ export function FillToEstimateOrder({
   onTraded: () => void;
 }) {
   const { address: account } = useAccount();
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const { review, trade, legExecutionStatuses, clear } = useFillToEstimateTrade(() => {
     dialog.close();
     clear();
@@ -69,6 +70,8 @@ export function FillToEstimateOrder({
               closeModal={() => {
                 dialog.close();
                 clear();
+                // The button lost the focus while it was disabled to quote, so the dialog cannot give it back
+                buttonRef.current?.focus();
               }}
               order={dialog.order}
               isLoading={trade.isPending}
@@ -89,6 +92,7 @@ export function FillToEstimateOrder({
       <SlippageRow />
       <SwitchChainButtonWrapper chainId={market.chainId}>
         <Button
+          ref={buttonRef}
           className="w-full"
           text={unavailable ?? (isPartial ? "Review order: part of the way" : "Review order")}
           disabled={!!unavailable || !buildPlan || !account}

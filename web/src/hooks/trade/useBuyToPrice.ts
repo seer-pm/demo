@@ -4,6 +4,8 @@ import { LIVE_POOL, useTicksData } from "@/hooks/liquidity/useTicksData";
 import { useTrade } from "@/hooks/trade/useTrade";
 import useDebounce from "@/hooks/useDebounce";
 import { useGlobalState } from "@/hooks/useGlobalState";
+import { capSpend } from "@/lib/trade-widget";
+import { parseAmount } from "@/lib/utils";
 import { useQuoteTrade } from "@seer-pm/react";
 import { type Market, type Token, TradeType, getPriceFromVolume, getVolumeUntilPrice } from "@seer-pm/sdk";
 import { useMemo } from "react";
@@ -48,8 +50,12 @@ export function useBuyToPrice({
     return getVolumeUntilPrice(pool.poolInfo, pool.ticks, 1 / targetPrice, collateral.address, "sell");
   }, [pool, targetPrice, collateral.address]);
 
-  const isPartial = Number(budget) < costToTarget;
-  const spend = costToTarget > 0 && Number(budget) > 0 ? (isPartial ? budget : costToTarget.toFixed(12)) : "";
+  const { spend: spendUnits, isPartial } = capSpend(
+    costToTarget,
+    parseAmount(budget, collateral.decimals),
+    collateral.decimals,
+  );
+  const spend = spendUnits > 0n ? formatUnits(spendUnits, collateral.decimals) : "";
   const debouncedSpend = useDebounce(spend, 400);
 
   // The market without its outcome index quotes the direct swap only: a complete-set route moves other pools

@@ -1,10 +1,9 @@
 import { useTradeConditions } from "@/hooks/trade/useTradeConditions";
 import { useCheck7702Support } from "@/hooks/useCheck7702Support";
 import useDebounce from "@/hooks/useDebounce";
-import { useModal } from "@/hooks/useModal";
+import { useReviewedOrder } from "@/hooks/useReviewedOrder";
 import { useMarketTradeDraft, useOnTradeDraftCleared } from "@/hooks/useTradeFormDraft";
 import { toastifyTx } from "@/lib/toastify";
-import { isDraftForOutcome } from "@/lib/trade-draft";
 import { displayNumber } from "@/lib/utils";
 import {
   computeLimitOrderParams,
@@ -26,10 +25,10 @@ import {
   useOrderBookPoolParams,
   useV4PoolState,
 } from "@seer-pm/react/hooks/useIsOrderBookPoolInitialized";
-import { usePlaceV4LimitOrder } from "@seer-pm/react/hooks/usePlaceV4LimitOrder";
+import { type PlaceV4LimitOrderParams, usePlaceV4LimitOrder } from "@seer-pm/react/hooks/usePlaceV4LimitOrder";
 import { TradeType, getActivePrimaryCollateral } from "@seer-pm/sdk";
 import type { Market, Token } from "@seer-pm/sdk";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import type { Address } from "viem";
 import { formatUnits, parseUnits } from "viem";
@@ -95,14 +94,10 @@ export function SwapTokensLimitOrder({
   const id = useId();
   const sharesRef = useRef<HTMLInputElement | null>(null);
   const limitPriceRef = useRef<HTMLInputElement | null>(null);
-  const { getDraft, setDraft, clearDraft } = useMarketTradeDraft(market);
+  const { getDraft, setDraft, setOutcomeDraft, clearDraft } = useMarketTradeDraft(market);
   // Read once: from here on this panel owns the values and writes them back to the draft.
-  // A draft typed against another outcome is ignored: the price would not mean the same thing.
-  const [draft] = useState(() => {
-    const limitOrderDraft = getDraft()?.limitOrder;
-    return isDraftForOutcome(limitOrderDraft, outcomeToken.address) ? limitOrderDraft : undefined;
-  });
-  const [swapType, setSwapType] = useState<"buy" | "sell">(draft?.swapType ?? "buy");
+  const [draft] = useState(() => getDraft()?.limitOrder?.[outcomeToken.address]);
+  const [swapType, setSwapType] = useState<"buy" | "sell">(draft?.swapType ?? getDraft()?.swapType ?? "buy");
   const primaryCollateral = getActivePrimaryCollateral(market.chainId);
 
   const useFormReturn = useForm<SwapFormValues>({
@@ -128,7 +123,12 @@ export function SwapTokensLimitOrder({
 
   // Explicit values: the defaults were seeded from the draft, so a bare reset()
   // would put the placed order's values back instead of clearing the form.
-  useOnTradeDraftCleared(market, "limitOrder", () => reset({ shares: "", limitPrice: "", startingPrice: "" }));
+  useOnTradeDraftCleared(
+    market,
+    "limitOrder",
+    () => reset({ shares: "", limitPrice: "", startingPrice: "" }),
+    outcomeToken.address,
+  );
   const debouncedShares = useDebounce(shares, 500);
   const debouncedLimitPrice = useDebounce(limitPrice, 500);
   const debouncedStartingPrice = useDebounce(startingPrice, 500);
@@ -184,11 +184,14 @@ export function SwapTokensLimitOrder({
   const supports7702 = useCheck7702Support();
   const placeLimitOrder = usePlaceV4LimitOrder(toastifyTx, supports7702);
 
-  const {
-    Modal: ConfirmModal,
-    openModal: openConfirmModal,
-    closeModal: closeConfirmModal,
-  } = useModal("confirm-v4-limit-order-modal");
+  const dialog = useReviewedOrder<{
+    params: PlaceV4LimitOrderParams;
+    summary: Omit<ComponentProps<typeof V4LimitOrderConfirmation>, "closeModal" | "onSubmit" | "isLoading">;
+  }>(
+    "confirm-v4-limit-order-modal",
+    [poolCollateral.address, swapType, shares, limitPrice, startingPrice],
+    placeLimitOrder.isPending,
+  );
 
   const outcomeText = market.outcomes[outcomeIndex];
   const outcomeIsToken0 = poolParams?.outcomeIsToken0 ?? false;
@@ -347,8 +350,9 @@ export function SwapTokensLimitOrder({
   const isFetchingBalance = isFetchingOutcomeBalance || isFetchingCollateralBalance;
 
   useEffect(() => {
-    setDraft({ limitOrder: { outcomeToken: outcomeToken.address, swapType, shares, limitPrice, startingPrice } });
-  }, [outcomeToken.address, swapType, shares, limitPrice, startingPrice, setDraft]);
+    setDraft({ swapType });
+    setOutcomeDraft("limitOrder", outcomeToken.address, { swapType, shares, limitPrice, startingPrice });
+  }, [outcomeToken.address, swapType, shares, limitPrice, startingPrice, setDraft, setOutcomeDraft]);
 
   useEffect(() => {
     // The starting price has to sit on the right side of the limit price, so re-check it
@@ -368,23 +372,54 @@ export function SwapTokensLimitOrder({
     }
   }, [outcomeBalance, collateralBalance, isFetchingBalance, swapType]);
 
-  const handlePlaceOrder = async () => {
-    if (!account || !parsedPayAmount || !parsedLimitPrice) {
+  const openReview = () => {
+    // Enter submits the form whatever its button shows
+    if (
+      !account ||
+      !parsedPayAmount ||
+      !parsedLimitPrice ||
+      !orderPreview.data ||
+      isSettling ||
+      isLoadingApprovals ||
+      missingApprovals.length > 0
+    ) {
       return;
     }
-
-    await placeLimitOrder.mutateAsync({
-      market,
-      outcomeIndex,
-      account,
-      swapType,
-      limitPrice: parsedLimitPrice,
-      payAmount: parsedPayAmount,
-      startingPrice: isCreatingPool ? parsedStartingPrice : undefined,
+    const startsAt = isCreatingPool ? parsedStartingPrice : undefined;
+    dialog.open({
+      params: {
+        market,
+        outcomeIndex,
+        account,
+        swapType,
+        limitPrice: parsedLimitPrice,
+        payAmount: parsedPayAmount,
+        startingPrice: startsAt,
+      },
+      summary: {
+        swapType,
+        shareAmount:
+          shareAmountPreview && shareAmountPreview > 0n
+            ? formatUnits(shareAmountPreview, outcomeToken.decimals)
+            : shares,
+        shareSymbol,
+        collateralAmount:
+          collateralAmount && collateralAmount > 0n
+            ? formatUnits(collateralAmount, poolCollateral.decimals)
+            : (Number(shares) * parsedLimitPrice).toFixed(poolCollateral.decimals),
+        collateralSymbol: poolCollateral.symbol,
+        limitPrice: parsedLimitPrice,
+        nearestPrice: showNearestPrice ? nearestPriceInfo?.nearestPrice : undefined,
+        startingPrice: startsAt,
+      },
     });
+  };
+
+  const handlePlaceOrder = async (params: PlaceV4LimitOrderParams) => {
+    await placeLimitOrder.mutateAsync(params);
     // Emptying the form is left to useOnTradeDraftCleared: see there.
     clearDraft("limitOrder", outcomeToken.address);
-    closeConfirmModal();
+    dialog.close();
   };
 
   const renderButton = () => {
@@ -458,38 +493,21 @@ export function SwapTokensLimitOrder({
 
   return (
     <>
-      <ConfirmModal
-        title="Confirm Limit Order"
-        content={
-          orderPreview.data && (
+      {dialog.order && (
+        <dialog.Modal
+          title="Confirm Limit Order"
+          content={
             <V4LimitOrderConfirmation
-              closeModal={closeConfirmModal}
-              onSubmit={handlePlaceOrder}
-              swapType={swapType}
-              shareAmount={
-                shareAmountPreview && shareAmountPreview > 0n
-                  ? formatUnits(shareAmountPreview, outcomeToken.decimals)
-                  : shares
-              }
-              shareSymbol={shareSymbol}
-              collateralAmount={
-                collateralAmount && collateralAmount > 0n
-                  ? formatUnits(collateralAmount, poolCollateral.decimals)
-                  : shares && limitPrice
-                    ? (Number(shares) * Number(limitPrice)).toFixed(poolCollateral.decimals)
-                    : "0"
-              }
-              collateralSymbol={poolCollateral.symbol}
-              limitPrice={parsedLimitPrice ?? 0}
-              nearestPrice={showNearestPrice ? nearestPriceInfo?.nearestPrice : undefined}
-              startingPrice={isCreatingPool ? parsedStartingPrice : undefined}
+              {...dialog.order.summary}
+              closeModal={dialog.close}
+              onSubmit={() => handlePlaceOrder(dialog.order!.params)}
               isLoading={placeLimitOrder.isPending}
             />
-          )
-        }
-      />
+          }
+        />
+      )}
 
-      <form onSubmit={handleSubmit(() => !isSettling && openConfirmModal())} className="space-y-5">
+      <form onSubmit={handleSubmit(openReview)} className="space-y-5">
         <PillTabs
           kind="radios"
           label="Order side"

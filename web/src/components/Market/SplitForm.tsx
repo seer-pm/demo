@@ -1,12 +1,12 @@
 import Button from "@/components/Form/Button";
 import Input from "@/components/Form/Input";
 import { useCollateralUsd } from "@/hooks/trade/useCollateralUsd";
-import { getSplitMergeRedeemCollateral, useSelectedCollateral } from "@/hooks/useSelectedCollateral";
+import { getSplitMergeRedeemCollateral } from "@/hooks/useSelectedCollateral";
 import { useSplitPosition } from "@/hooks/useSplitPosition";
 import { NOT_ENOUGH_BALANCE_ERROR } from "@/lib/form-errors";
 import { parseAmount } from "@/lib/utils";
 import { useTokenBalance } from "@seer-pm/react";
-import { Market } from "@seer-pm/sdk";
+import type { Market, Token } from "@seer-pm/sdk";
 import { NATIVE_TOKEN, getRouterAddress } from "@seer-pm/sdk";
 import { useEffect, useId } from "react";
 import { useForm } from "react-hook-form";
@@ -24,9 +24,12 @@ export interface SplitFormValues {
 interface SplitFormProps {
   account?: Address;
   market: Market;
+  /** The main collateral of a set and the other one it can be made of */
+  collaterals: [Token, Token];
+  onCollateralChange: (useAltCollateral: boolean) => void;
 }
 
-export function SplitForm({ account, market }: SplitFormProps) {
+export function SplitForm({ account, market, collaterals, onCollateralChange }: SplitFormProps) {
   const id = useId();
   const router = getRouterAddress(market);
 
@@ -40,7 +43,7 @@ export function SplitForm({ account, market }: SplitFormProps) {
 
   const {
     register,
-    reset,
+    resetField,
     formState: { isValid, dirtyFields, errors },
     handleSubmit,
     watch,
@@ -51,10 +54,10 @@ export function SplitForm({ account, market }: SplitFormProps) {
 
   const [useAltCollateral, amount] = watch(["useAltCollateral", "amount"]);
 
-  const selectedCollateral = useSelectedCollateral(market, useAltCollateral);
+  const selectedCollateral = collaterals[useAltCollateral ? 1 : 0];
   const { data: balance = BigInt(0), isFetching: isFetchingBalance } = useTokenBalance(
     account,
-    selectedCollateral?.address,
+    selectedCollateral.address,
     market.chainId,
   );
 
@@ -77,7 +80,7 @@ export function SplitForm({ account, market }: SplitFormProps) {
       chainId: market.chainId,
     },
     () => {
-      reset();
+      resetField("amount");
     },
   );
 
@@ -136,7 +139,10 @@ export function SplitForm({ account, market }: SplitFormProps) {
         <AltCollateralSelect
           market={market}
           selected={selectedCollateral}
-          onChange={(value) => setValue("useAltCollateral", value, { shouldDirty: true })}
+          onChange={(value) => {
+            setValue("useAltCollateral", value, { shouldDirty: true });
+            onCollateralChange(value);
+          }}
         />
       </TradeField>
       <AmountError message={errors.amount?.message} />

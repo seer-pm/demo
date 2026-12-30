@@ -6,12 +6,11 @@ import { useTrade } from "@/hooks/trade/useTrade";
 import { useTradeConditions } from "@/hooks/trade/useTradeConditions";
 import useDebounce from "@/hooks/useDebounce";
 import { useGlobalState } from "@/hooks/useGlobalState";
-import { useModal } from "@/hooks/useModal";
+import { useReviewedOrder } from "@/hooks/useReviewedOrder";
 import { useMarketTradeDraft, useOnTradeDraftCleared } from "@/hooks/useTradeFormDraft";
 import { NOT_ENOUGH_BALANCE_ERROR } from "@/lib/form-errors";
 import { QuestionIcon } from "@/lib/icons";
-import { isDraftForOutcome } from "@/lib/trade-draft";
-import { displayNumber, isTwoStringsEqual, isUndefined } from "@/lib/utils";
+import { displayNumber, isTwoStringsEqual } from "@/lib/utils";
 import { toDecimalPrice } from "@seer-pm/order-book/v4";
 import { useQuoteTrade } from "@seer-pm/react";
 import { isTradingCredits } from "@seer-pm/sdk";
@@ -19,7 +18,7 @@ import { Market } from "@seer-pm/sdk";
 import { decimalToFraction, encodeSqrtRatioX96 } from "@seer-pm/sdk";
 import { type Token, getCollateralPerShare } from "@seer-pm/sdk";
 import { getActivePrimaryCollateral } from "@seer-pm/sdk";
-import { type AmmTrade, TradeType } from "@seer-pm/sdk";
+import { type CompleteSetQuoteResult, TradeType } from "@seer-pm/sdk";
 import { getSqrtRatioAtTick } from "@seer-pm/sdk/tick-math";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -64,13 +63,9 @@ export function SwapTokensLimitUpto({
 }: SwapTokensLimitUptoProps) {
   const id = useId();
   const limitPriceRef = useRef<HTMLInputElement | null>(null);
-  const { getDraft, setDraft, clearDraft } = useMarketTradeDraft(market);
+  const { getDraft, setOutcomeDraft, clearDraft } = useMarketTradeDraft(market);
   // Read once: only the target price is kept, the amounts below are derived from it.
-  // A draft typed against another outcome is ignored: the price would not mean the same thing.
-  const [draft] = useState(() => {
-    const limitDraft = getDraft()?.limit;
-    return isDraftForOutcome(limitDraft, outcomeToken.address) ? limitDraft : undefined;
-  });
+  const [draft] = useState(() => getDraft()?.limit?.[outcomeToken.address]);
   const [swapType, setSwapType] = useState<"buy" | "sell">("buy");
   const [tradeType, setTradeType] = useState(TradeType.EXACT_INPUT);
   const [isUseMax, setUseMax] = useState(false);
@@ -133,12 +128,6 @@ export function SwapTokensLimitUpto({
     errors,
   });
 
-  const {
-    Modal: ConfirmSwapModal,
-    openModal: openConfirmSwapModal,
-    closeModal: closeConfirmSwapModal,
-  } = useModal("confirm-swap-modal");
-
   const debouncedAmount = useDebounce(amount, 500);
   const debouncedAmountOut = useDebounce(amountOut, 500);
   const debounceLimitPrice = useDebounce(limitPrice, 500);
@@ -177,7 +166,12 @@ export function SwapTokensLimitUpto({
   );
   // Explicit values: the defaults were seeded from the draft, so a bare reset()
   // would put the traded target price back instead of clearing the form.
-  useOnTradeDraftCleared(market, "limit", () => reset({ type: "buy", amount: "", amountOut: "", limitPrice: "" }));
+  useOnTradeDraftCleared(
+    market,
+    "limit",
+    () => reset({ type: "buy", amount: "", amountOut: "", limitPrice: "" }),
+    outcomeToken.address,
+  );
 
   const {
     tradeTokens,
@@ -188,28 +182,15 @@ export function SwapTokensLimitUpto({
     isTradingCreditsCollateral,
     async () => {
       clearDraft("limit", outcomeToken.address);
-      closeConfirmSwapModal();
+      dialog.close();
     },
     market,
     quoteData?.psm3Leg,
   );
 
-  const onSubmit = async (trade: AmmTrade) => {
-    await tradeTokens.mutateAsync({
-      trade,
-      account: account!,
-      isTradingCredits: isTradingCreditsCollateral,
-      psm3Leg: quoteData?.psm3Leg,
-    });
-  };
-
-  // calculate price per share
-  const receivedAmount =
-    tradeType === TradeType.EXACT_INPUT
-      ? quoteData
-        ? Number(formatUnits(quoteData.value, quoteData.decimals))
-        : 0
-      : Number(amountOut);
+  // What the quote answers: the amount received for an exact input, the amount paid for an exact output
+  const quotedAmount = quoteData && quoteData.value > 0n ? formatUnits(quoteData.value, quoteData.decimals) : "";
+  const receivedAmount = Number(tradeType === TradeType.EXACT_INPUT ? quotedAmount : amountOut);
   const collateralPerShare = getCollateralPerShare(quoteData, swapType);
 
   // The price, the amount it takes and the quote of that amount settle one after another
@@ -217,11 +198,28 @@ export function SwapTokensLimitUpto({
     (!isUseMax && limitPrice !== debounceLimitPrice) ||
     (tradeType === TradeType.EXACT_INPUT ? amount !== debouncedAmount : amountOut !== debouncedAmountOut);
 
+  // The price is what the user typed and the size follows the pool, so a quote only replaces one of its size
+  const size = tradeType === TradeType.EXACT_INPUT ? debouncedAmount : debouncedAmountOut;
+  const dialog = useReviewedOrder<{
+    quote: CompleteSetQuoteResult;
+    size: string;
+    collateral: Token;
+    isTradingCredits: boolean;
+  }>(
+    "confirm-swap-modal",
+    [selectedCollateral.address, swapType, tradeType, isUseMax ? `max ${amount}` : limitPrice],
+    tradeTokens.isPending,
+    (order) => (quoteData && !isSettling && size === order.size ? { ...order, quote: quoteData } : undefined),
+  );
+  const reviewed = dialog.order;
+
   const outcomeText = market.outcomes[outcomeIndex];
+  // These are worth the primary collateral's assets, not its shares, which is what an outcome redeems for
+  const isAssetCollateral = isSecondaryCollateral || isPsm3Collateral;
   // check if current token price higher than 1 (primary) collateral per token
   const isPriceTooHigh =
     market.type === "Generic" &&
-    collateralPerShare * (isSecondaryCollateral ? assetsToShares : 1) > 1 &&
+    collateralPerShare * (isAssetCollateral ? assetsToShares : 1) > 1 &&
     swapType === "buy";
 
   // The amount is derived from the pool, not typed: it is empty while the quote is in flight
@@ -238,6 +236,32 @@ export function SwapTokensLimitUpto({
   const usePartialSwap = parsedAmount > balance;
   const hasNothingToSell = usePartialSwap && !isFetchingBalance && balance === 0n;
 
+  const isBusy =
+    tradeTokens.isPending || isSettling || (!!quotedAmount && quoteIsLoading) || isFetching || isLoadingApprovals;
+  const isUnavailable = !quoteData?.value || !account || isPriceTooHigh || hasNothingToSell;
+
+  const swapMax = () => {
+    setUseMax(true);
+    setTradeType(TradeType.EXACT_INPUT);
+    setValue("amount", formatUnits(balance, sellToken.decimals), {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
+  };
+
+  const openReview = () => {
+    // Enter submits the form whatever its button shows
+    if (!quoteData || isBusy || isUnavailable) return;
+    if (usePartialSwap) return swapMax();
+    if (missingApprovals.length > 0) return;
+    dialog.open({
+      quote: quoteData,
+      size,
+      collateral: selectedCollateral,
+      isTradingCredits: isTradingCreditsCollateral,
+    });
+  };
+
   const renderButtons = () => {
     if (limitErrorMessage && limitErrorMessage !== "This field is required." && !isUseMax) {
       return <Button variant="primary" className="w-full" type="button" disabled={true} text={limitErrorMessage} />;
@@ -245,25 +269,12 @@ export function SwapTokensLimitUpto({
     if (quoteData?.trade) {
       return (
         <SwapButtons
-          account={account}
           trade={quoteData.trade}
-          isDisabled={
-            isUndefined(quoteData?.value) ||
-            quoteData?.value === 0n ||
-            !account ||
-            tradeTokens.isPending ||
-            isPriceTooHigh ||
-            hasNothingToSell
-          }
-          missingApprovals={hasNothingToSell ? [] : missingApprovals}
-          isLoading={
-            tradeTokens.isPending ||
-            isSettling ||
-            (!isUndefined(quoteData?.value) && quoteData.value > 0n && quoteIsLoading) ||
-            isFetching ||
-            isLoadingApprovals
-          }
-          text={hasNothingToSell ? NOT_ENOUGH_BALANCE_ERROR : usePartialSwap ? "Partial Swap" : "Swap"}
+          isDisabled={isUnavailable}
+          // The size to approve and review is the balance, which is quoted once the user takes it
+          missingApprovals={usePartialSwap ? [] : missingApprovals}
+          isLoading={isBusy}
+          text={hasNothingToSell ? NOT_ENOUGH_BALANCE_ERROR : usePartialSwap ? "Use my whole balance" : "Review order"}
         />
       );
     }
@@ -285,26 +296,6 @@ export function SwapTokensLimitUpto({
     return isBuy ? "buy" : "sell";
   };
 
-  const swapMax = () => {
-    setUseMax(true);
-    setTradeType(TradeType.EXACT_INPUT);
-    setValue("amount", formatUnits(balance, sellToken.decimals), {
-      shouldValidate: true,
-      shouldDirty: true,
-    });
-  };
-
-  const handleOpenConfirmPartialSwap = () => {
-    // Submitting with Enter bypasses the disabled button, so re-check it here.
-    if (hasNothingToSell || isSettling) {
-      return;
-    }
-    if (usePartialSwap) {
-      swapMax();
-    }
-    openConfirmSwapModal();
-  };
-
   // useEffects
 
   useEffect(() => {
@@ -312,13 +303,13 @@ export function SwapTokensLimitUpto({
   }, [balance]);
 
   useEffect(() => {
-    setDraft({ limit: { outcomeToken: outcomeToken.address, limitPrice } });
-  }, [outcomeToken.address, limitPrice, setDraft]);
+    setOutcomeDraft("limit", outcomeToken.address, { limitPrice });
+  }, [outcomeToken.address, limitPrice, setOutcomeDraft]);
 
   // Clear the inputs when the traded pair changes, but never on the first render:
   // that would throw away the draft we just restored. defaultValue "" because the
   // form defaults were seeded from that same draft.
-  const pairKey = `${selectedCollateral.address}-${outcomeToken.address}`;
+  const pairKey = selectedCollateral.address;
   const pairKeyRef = useRef(pairKey);
   useEffect(() => {
     if (pairKeyRef.current === pairKey) {
@@ -331,17 +322,10 @@ export function SwapTokensLimitUpto({
   }, [pairKey]);
 
   useEffect(() => {
-    if (tradeType === TradeType.EXACT_INPUT) {
-      setValue("amountOut", receivedAmount ? receivedAmount.toString() : "", {
-        shouldValidate: true,
-        shouldDirty: true,
-      });
-    } else {
-      setValue("amount", quoteData ? formatUnits(quoteData.value, quoteData.decimals) : "", {
-        shouldValidate: true,
-        shouldDirty: true,
-      });
-    }
+    setValue(tradeType === TradeType.EXACT_INPUT ? "amountOut" : "amount", quotedAmount, {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
   }, [quoteData?.value]);
 
   // Runs before the effect below: a restored price can have its volume on the first render, and it has to stay
@@ -376,26 +360,31 @@ export function SwapTokensLimitUpto({
 
   return (
     <>
-      <ConfirmSwapModal
-        title="Confirm Swap"
-        content={
-          <SwapTokensConfirmation
-            trade={quoteData?.trade}
-            closeModal={closeConfirmSwapModal}
-            reset={() => reset()}
-            isLoading={tradeTokens.isPending}
-            onSubmit={onSubmit}
-            collateral={selectedCollateral}
-            originalAmount={amount}
-            isTradingCredits={isTradingCreditsCollateral}
-            outcomeToken={outcomeToken}
-          />
-        }
-      />
-      <form
-        onSubmit={handleSubmit(() => !isSettling && openConfirmSwapModal(), handleOpenConfirmPartialSwap)}
-        className="space-y-5"
-      >
+      {reviewed && (
+        <dialog.Modal
+          title="Confirm Swap"
+          content={
+            <SwapTokensConfirmation
+              trade={reviewed.quote.trade}
+              closeModal={dialog.close}
+              isLoading={tradeTokens.isPending}
+              onSubmit={async (trade) => {
+                await tradeTokens.mutateAsync({
+                  trade,
+                  account: account!,
+                  isTradingCredits: reviewed.isTradingCredits,
+                  psm3Leg: reviewed.quote.psm3Leg,
+                });
+              }}
+              collateral={reviewed.collateral}
+              isTradingCredits={reviewed.isTradingCredits}
+              outcomeToken={outcomeToken}
+            />
+          }
+        />
+      )}
+      {/* An amount over the balance fails validation, and is then cut down to it */}
+      <form onSubmit={handleSubmit(openReview, openReview)} className="space-y-5">
         <TradeField label="Target price" htmlFor={`${id}-limitPrice`}>
           <div className="min-w-0 flex-1">
             <Input
@@ -451,7 +440,7 @@ export function SwapTokensLimitUpto({
               <p className="mk-tview">
                 {hasNothingToSell
                   ? `You have no ${sellToken.symbol} for this order.`
-                  : "That is more than your balance, so the order uses all of it and stops short of your price."}
+                  : "That is more than your balance. Use all of it and the order stops short of your price."}
               </p>
             )
           }
@@ -466,7 +455,7 @@ export function SwapTokensLimitUpto({
             </>
           }
         >
-          <AmountInput amount={amount} round={isUseMax ? undefined : "up"}>
+          <AmountInput amount={amount} round={isUseMax ? "down" : "up"}>
             <Input
               id={`${id}-amount`}
               autoComplete="off"
@@ -566,10 +555,10 @@ export function SwapTokensLimitUpto({
             ) : (
               <div className="flex items-center gap-2">
                 {displayNumber(collateralPerShare)} {selectedCollateral.symbol}
-                {isSecondaryCollateral && (
+                {isAssetCollateral && (
                   <span className="tooltip">
                     <p className="tooltiptext">
-                      {(collateralPerShare * sharesToAssets).toFixed(3)} {primaryCollateral.symbol}
+                      {(collateralPerShare * assetsToShares).toFixed(3)} {primaryCollateral.symbol}
                     </p>
                     <QuestionIcon fill="#9747FF" />
                   </span>
@@ -580,7 +569,7 @@ export function SwapTokensLimitUpto({
           <PotentialReturn
             {...{
               swapType,
-              isSecondaryCollateral,
+              isSecondaryCollateral: isAssetCollateral,
               selectedCollateral,
               sharesToAssets,
               assetsToShares,
@@ -605,8 +594,8 @@ export function SwapTokensLimitUpto({
 
         {isPriceTooHigh && (
           <Alert type="warning">
-            Price exceeds 1 {isSecondaryCollateral ? primaryCollateral.symbol : selectedCollateral.symbol} per share.
-            Try to reduce the input price.
+            Price exceeds 1 {isAssetCollateral ? primaryCollateral.symbol : selectedCollateral.symbol} per share. Try to
+            reduce the input price.
           </Alert>
         )}
         {quoteError && (

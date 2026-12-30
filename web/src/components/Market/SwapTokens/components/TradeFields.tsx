@@ -80,6 +80,18 @@ export function AmountError({ message }: { message: string | undefined }) {
   );
 }
 
+/** In place of a form that needs something that could not be read. */
+export function LoadError({ children, onRetry }: { children: string; onRetry: () => void }) {
+  return (
+    <p className="mk-twarn" role="alert">
+      {children}{" "}
+      <button type="button" className="mk-link" onClick={onRetry}>
+        Try again
+      </button>
+    </p>
+  );
+}
+
 export function Loading({ width = 72 }: { width?: number }) {
   return <span className="shimmer-container mk-tload" style={{ width }} />;
 }

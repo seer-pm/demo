@@ -1,4 +1,4 @@
-import { useSelectedCollateral } from "@/hooks/useSelectedCollateral";
+import { useMarketCollaterals } from "@/hooks/useSelectedCollateral";
 import { getTokenActionsCopy } from "@/lib/trade-widget";
 import { type Market, MarketStatus, getMarketStatus } from "@seer-pm/sdk";
 import { useEffect, useState } from "react";
@@ -7,6 +7,7 @@ import { SwitchChainButtonWrapper } from "../Form/SwitchChainButtonWrapper";
 import { MergeForm } from "./MergeForm";
 import { RedeemForm } from "./RedeemForm";
 import { SplitForm } from "./SplitForm";
+import { LoadError } from "./SwapTokens/components/TradeFields";
 
 const ACTIONS = { mint: "Mint", merge: "Merge", redeem: "Redeem" };
 type TokenAction = keyof typeof ACTIONS;
@@ -24,14 +25,23 @@ export function TokenActions({
   liquidity: { onClick: () => void } | { href: string } | undefined;
 }) {
   const { address: account } = useAccount();
-  const collateral = useSelectedCollateral(market, false);
-  const altCollateral = useSelectedCollateral(market, true);
-  const copy = getTokenActionsCopy(market, [collateral.symbol, altCollateral.symbol]);
+  const { collaterals, isError, retry } = useMarketCollaterals(market);
+  const [useAltCollateral, setUseAltCollateral] = useState(false);
   const isClosed = getMarketStatus(market) === MarketStatus.CLOSED;
   const [action, setAction] = useState<TokenAction | undefined>(isClosed ? "redeem" : undefined);
   useEffect(() => {
     if (isClosed) setAction("redeem");
   }, [isClosed]);
+  // Each form starts on the main collateral
+  useEffect(() => setUseAltCollateral(false), [action]);
+
+  const copy =
+    collaterals &&
+    getTokenActionsCopy(
+      market,
+      collaterals.map((token) => token.symbol),
+      useAltCollateral && market.type === "Generic" ? collaterals[1].symbol : undefined,
+    );
 
   return (
     <div className="mk-tacts">
@@ -57,14 +67,27 @@ export function TokenActions({
             </button>
           ))}
       </fieldset>
-      {action && (
+      {action && !copy && (
+        <div className="mk-tacts-body">
+          {isError ? (
+            <LoadError onRetry={retry}>This market's collateral could not be read.</LoadError>
+          ) : (
+            <div className="shimmer-container w-full h-6" />
+          )}
+        </div>
+      )}
+      {action && copy && (
         <section className="mk-tacts-body" key={action} aria-label={copy[action].title}>
           <div>
             <p className="mk-tacts-t">{copy[action].title}</p>
             <p>{copy[action].text}</p>
           </div>
-          {action === "mint" && <SplitForm account={account} market={market} />}
-          {action === "merge" && <MergeForm account={account} market={market} />}
+          {action === "mint" && (
+            <SplitForm {...{ account, market, collaterals }} onCollateralChange={setUseAltCollateral} />
+          )}
+          {action === "merge" && (
+            <MergeForm {...{ account, market, collaterals }} onCollateralChange={setUseAltCollateral} />
+          )}
           {action === "redeem" &&
             (isClosed && !account ? (
               <>
@@ -72,7 +95,7 @@ export function TokenActions({
                 <SwitchChainButtonWrapper chainId={market.chainId}>{null}</SwitchChainButtonWrapper>
               </>
             ) : isClosed ? (
-              <RedeemForm account={account} market={market} />
+              <RedeemForm account={account} market={market} onCollateralChange={setUseAltCollateral} />
             ) : (
               <p className="mk-tnote">Redemptions open once the answer is final.</p>
             ))}

@@ -85,7 +85,7 @@ function SwapWidget({
   // Futarchy markets buy/sell with the associated outcome token. Child markets buy/sell with the parent
   // outcome token, or with the main collateral when the outcome has a pool against it.
   const isChildMarket = market.type === "Generic" && market.parentMarket.id !== zeroAddress;
-  const { data: pairCollateral } = useTokenInfo(
+  const pairQuery = useTokenInfo(
     market.type === "Futarchy"
       ? getLiquidityPairForToken(market, outcomeIndex)
       : isChildMarket
@@ -93,6 +93,7 @@ function SwapWidget({
         : undefined,
     market.chainId,
   );
+  const pairCollateral = pairQuery.data;
   const childSwapCollateral = useChildMarketSwapCollateral(market, outcomeIndex);
   const fixedCollateral = isChildMarket ? childSwapCollateral.collateral || pairCollateral : pairCollateral;
   if (!outcomeToken) {
@@ -108,6 +109,11 @@ function SwapWidget({
       collateralOptions={isChildMarket ? childSwapCollateral.options : undefined}
       onCollateralChange={isChildMarket ? childSwapCollateral.setCollateral : undefined}
       targetCollateral={isChildMarket ? pairCollateral : undefined}
+      missingCollateral={
+        (isChildMarket || market.type === "Futarchy") && !pairCollateral
+          ? { isError: pairQuery.isLoadingError, retry: pairQuery.refetch }
+          : undefined
+      }
       outcomeImage={images?.[outcomeIndex]}
       hasEnoughLiquidity={hasLiquidity}
       {...rest}

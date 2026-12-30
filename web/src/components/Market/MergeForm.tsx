@@ -2,12 +2,12 @@ import Button from "@/components/Form/Button";
 import Input from "@/components/Form/Input";
 import { useConvertToAssets } from "@/hooks/trade/useShareAssetRatio";
 import { useMergePositions } from "@/hooks/useMergePositions";
-import { getSplitMergeRedeemCollateral, useSelectedCollateral } from "@/hooks/useSelectedCollateral";
+import { getSplitMergeRedeemCollateral } from "@/hooks/useSelectedCollateral";
 import { NOT_ENOUGH_BALANCE_ERROR } from "@/lib/form-errors";
 import { displayBalance, parseAmount } from "@/lib/utils";
 import { useTokenBalances } from "@seer-pm/react";
 import { useTokensInfo } from "@seer-pm/react";
-import { Market } from "@seer-pm/sdk";
+import type { Market, Token } from "@seer-pm/sdk";
 import { getActivePrimaryCollateral, getRouterAddress } from "@seer-pm/sdk";
 import { useEffect, useId } from "react";
 import { useForm } from "react-hook-form";
@@ -25,6 +25,9 @@ export interface MergeFormValues {
 interface MergeFormProps {
   account?: Address;
   market: Market;
+  /** The main collateral of a set and the other one it can be made of */
+  collaterals: [Token, Token];
+  onCollateralChange: (useAltCollateral: boolean) => void;
 }
 
 function getMergePositions(market: Market, useAltCollateral: boolean): Address[] {
@@ -38,7 +41,7 @@ function getMergePositions(market: Market, useAltCollateral: boolean): Address[]
     : [market.wrappedTokens[2], market.wrappedTokens[3]];
 }
 
-export function MergeForm({ account, market }: MergeFormProps) {
+export function MergeForm({ account, market, collaterals, onCollateralChange }: MergeFormProps) {
   const id = useId();
   const router = getRouterAddress(market);
 
@@ -52,7 +55,7 @@ export function MergeForm({ account, market }: MergeFormProps) {
 
   const {
     register,
-    reset,
+    resetField,
     formState: { isValid, dirtyFields, errors },
     handleSubmit,
     watch,
@@ -63,7 +66,7 @@ export function MergeForm({ account, market }: MergeFormProps) {
 
   const [useAltCollateral, amount] = watch(["useAltCollateral", "amount"]);
 
-  const selectedCollateral = useSelectedCollateral(market, useAltCollateral);
+  const selectedCollateral = collaterals[useAltCollateral ? 1 : 0];
   const collateralToken = getSplitMergeRedeemCollateral(market, selectedCollateral, useAltCollateral);
   const parsedAmount = parseAmount(amount, selectedCollateral.decimals);
 
@@ -105,7 +108,7 @@ export function MergeForm({ account, market }: MergeFormProps) {
       chainId: market.chainId,
     },
     () => {
-      reset();
+      resetField("amount");
     },
   );
 
@@ -172,7 +175,10 @@ export function MergeForm({ account, market }: MergeFormProps) {
         <AltCollateralSelect
           market={market}
           selected={selectedCollateral}
-          onChange={(value) => setValue("useAltCollateral", value, { shouldDirty: true })}
+          onChange={(value) => {
+            setValue("useAltCollateral", value, { shouldDirty: true });
+            onCollateralChange(value);
+          }}
         />
       </TradeField>
       {account && !isLoading && balances && balances.length > 0 && (

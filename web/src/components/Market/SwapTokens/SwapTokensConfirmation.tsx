@@ -22,13 +22,11 @@ import { LeftoverTokens } from "./components/LeftoverTokens";
 
 interface SwapTokensConfirmationProps {
   closeModal: () => void;
-  reset: () => void;
   trade: AmmTrade | undefined;
   quoteData?: CompleteSetQuoteResult;
   isLoading: boolean;
   onSubmit: (trade: AmmTrade) => Promise<void>;
   collateral: Token;
-  originalAmount: string;
   isTradingCredits: boolean;
   outcomeToken: Token;
 }

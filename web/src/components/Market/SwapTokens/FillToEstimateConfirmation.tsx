@@ -1,4 +1,5 @@
 import type { FillToEstimateOrder } from "@/hooks/fill-to-estimate/useFillToEstimateTrade";
+import { useCheck7702Support } from "@/hooks/useCheck7702Support";
 import { formatFillToEstimateLegPreview } from "@/lib/fill-to-estimate-display";
 import { CheckCircleIcon, CloseCircleOutlineIcon, ExclamationCircleIcon, LoadingIcon } from "@/lib/icons";
 import { getMultiScalarTotal } from "@/lib/trade-widget";
@@ -73,7 +74,11 @@ function getLegStatusLabel(status: FillToEstimateLegExecutionStatus): string | u
 function FailedOrderAlert({
   order: { plan, collateralToken },
   statuses,
-}: { order: FillToEstimateOrder; statuses: FillToEstimateLegExecutionStatus[] | null }) {
+}: {
+  order: FillToEstimateOrder;
+  /** Null for an order sent as one batch, which leaves nothing done when it fails */
+  statuses: FillToEstimateLegExecutionStatus[] | null;
+}) {
   const isDone = (index: number) => statuses?.[index] === "complete";
   const keepsMintedSets = plan.legs.some(
     (leg, index) =>
@@ -84,7 +89,7 @@ function FailedOrderAlert({
   return (
     <Alert type="error">
       The order stopped before it finished.{" "}
-      {statuses && !statuses.includes("complete")
+      {!statuses?.includes("complete")
         ? "None of its steps was confirmed."
         : "The steps that were confirmed stay done."}
       {keepsMintedSets &&
@@ -106,6 +111,7 @@ export function FillToEstimateConfirmation({
   const format = (amount: bigint) =>
     `${displayNumber(Number(formatUnits(amount, collateral.decimals)), 4)} ${collateral.symbol}`;
   const isExecuting = legExecutionStatuses !== null;
+  const supports7702 = useCheck7702Support();
 
   return (
     <div className="space-y-5 sm:min-w-[400px]">
@@ -194,7 +200,9 @@ export function FillToEstimateConfirmation({
 
       {!isExecuting && plan.legs.length > 1 && (
         <Alert type="warning">
-          The steps run in order. If one fails, the ones before it stay done and the rest do not run.
+          {supports7702
+            ? "The steps go through together. If one fails, none of them happens."
+            : "The steps run in order. If one fails, the ones before it stay done and the rest do not run."}
         </Alert>
       )}
 

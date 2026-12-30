@@ -5,7 +5,6 @@ import {
   applyTradeDraft,
   clearTradeDraftSection,
   getTradeDraftKey,
-  isDraftForOutcome,
   readOrderType,
 } from "./trade-draft";
 
@@ -26,9 +25,9 @@ describe("applyTradeDraft", () => {
   it("merges section by section, leaving the other sections alone", () => {
     let drafts: TradeDrafts = {};
     drafts = applyTradeDraft(drafts, KEY, { orderType: "limit" });
-    drafts = applyTradeDraft(drafts, KEY, { limit: { outcomeToken: OUTCOME, limitPrice: "0.86" } });
+    drafts = applyTradeDraft(drafts, KEY, { limit: { [OUTCOME]: { limitPrice: "0.86" } } });
 
-    expect(drafts[KEY]).toEqual({ orderType: "limit", limit: { outcomeToken: OUTCOME, limitPrice: "0.86" } });
+    expect(drafts[KEY]).toEqual({ orderType: "limit", limit: { [OUTCOME]: { limitPrice: "0.86" } } });
   });
 
   it("replaces a section wholesale rather than deep merging it", () => {
@@ -71,7 +70,7 @@ describe("clearTradeDraftSection", () => {
     const drafts: TradeDrafts = {
       [KEY]: {
         orderType: "limit",
-        limit: { outcomeToken: OUTCOME, limitPrice: "0.5" },
+        limit: { [OUTCOME]: { limitPrice: "0.5" } },
         fillToEstimate: { targetEstimate: "10", maxCollateralToUse: "1" },
       },
     };
@@ -85,45 +84,24 @@ describe("clearTradeDraftSection", () => {
     const drafts: TradeDrafts = {
       [KEY]: {
         orderType: "limit-order",
-        market: {
-          outcomeToken: OUTCOME,
-          swapType: "buy",
-          tradeType: TradeType.EXACT_INPUT,
-          amount: "1",
-          amountOut: "",
-        },
-        limitOrder: { outcomeToken: OUTCOME, swapType: "sell", shares: "10", limitPrice: "0.4" },
+        market: { [OUTCOME]: { swapType: "buy", tradeType: TradeType.EXACT_INPUT, amount: "1", amountOut: "" } },
+        limitOrder: { [OUTCOME]: { swapType: "sell", shares: "10", limitPrice: "0.4" } },
       },
     };
 
     expect(clearTradeDraftSection(drafts, KEY, "limitOrder")).toEqual({
       [KEY]: {
         orderType: "limit-order",
-        market: {
-          outcomeToken: OUTCOME,
-          swapType: "buy",
-          tradeType: TradeType.EXACT_INPUT,
-          amount: "1",
-          amountOut: "",
-        },
+        market: { [OUTCOME]: { swapType: "buy", tradeType: TradeType.EXACT_INPUT, amount: "1", amountOut: "" } },
       },
     });
   });
 
-  it("drops only the traded outcome's number", () => {
-    const [mine, other] = [
-      { value: 90, budget: "5" },
-      { value: 120, budget: "10" },
-    ];
-    const drafts: TradeDrafts = { [KEY]: { target: { [OUTCOME]: mine, "0x2": other } } };
+  it("drops only what was typed for the traded outcome", () => {
+    const [mine, other] = [{ limitPrice: "0.5" }, { limitPrice: "0.8" }];
+    const drafts: TradeDrafts = { [KEY]: { limit: { [OUTCOME]: mine, "0x2": other } } };
 
-    expect(clearTradeDraftSection(drafts, KEY, "target", OUTCOME)).toEqual({ [KEY]: { target: { "0x2": other } } });
-  });
-
-  it("keeps a section that has moved on to another outcome since the trade", () => {
-    const drafts: TradeDrafts = { [KEY]: { limit: { outcomeToken: OUTCOME, limitPrice: "0.5" } } };
-
-    expect(clearTradeDraftSection(drafts, KEY, "limit", "0x2")).toBe(drafts);
+    expect(clearTradeDraftSection(drafts, KEY, "limit", OUTCOME)).toEqual({ [KEY]: { limit: { "0x2": other } } });
   });
 
   it("returns the same object when there is nothing to remove", () => {
@@ -131,17 +109,6 @@ describe("clearTradeDraftSection", () => {
 
     expect(clearTradeDraftSection(drafts, KEY, "market")).toBe(drafts);
     expect(clearTradeDraftSection(drafts, "missing", "market")).toBe(drafts);
-  });
-});
-
-describe("isDraftForOutcome", () => {
-  it("matches the outcome the draft was typed against, whatever the casing", () => {
-    expect(isDraftForOutcome({ outcomeToken: OUTCOME.toUpperCase() }, OUTCOME)).toBe(true);
-  });
-
-  it("rejects a draft from another outcome, and a missing draft", () => {
-    expect(isDraftForOutcome({ outcomeToken: OUTCOME }, "0x2222222222222222222222222222222222222222")).toBe(false);
-    expect(isDraftForOutcome(undefined, OUTCOME)).toBe(false);
   });
 });
 

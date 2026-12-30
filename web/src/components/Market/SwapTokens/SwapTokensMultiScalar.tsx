@@ -297,6 +297,9 @@ export function SwapTokensNumber({
             </SummaryRow>
           </>
         )}
+        {plan?.isTargetConstrained && (
+          <p className="mk-tnote">The pool's liquidity runs out before your number, so the order stops there.</p>
+        )}
         <p className="mk-tnote">The amount above is the most you will mint with.</p>
       </>
     );

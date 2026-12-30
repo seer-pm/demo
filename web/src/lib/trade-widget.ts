@@ -69,8 +69,11 @@ export function getShortOutcomeName(name: string): string {
   return name.replace(/\s*\([^()]*\)+\s*$/, "").trim() || name.trim();
 }
 
-/** What minting, merging and redeeming do in this market. `symbols` are the collaterals a set is made of. */
-export function getTokenActionsCopy(market: Market, symbols: string[]) {
+/**
+ * What minting, merging and redeeming do in this market. `symbols` are the collaterals a set is made of, and
+ * `convertedFrom` the token the user chose where the router converts it to the first of them and back.
+ */
+export function getTokenActionsCopy(market: Market, symbols: string[], convertedFrom?: string) {
   const collateral = symbols[0];
   if (market.type === "Futarchy") {
     return {
@@ -109,10 +112,14 @@ export function getTokenActionsCopy(market: Market, symbols: string[]) {
     [MarketTypes.MULTI_CATEGORICAL]: `the winning answers share 1 ${collateral} equally`,
     [MarketTypes.MULTI_SCALAR]: `each share pays its ${answer}'s part of the ${total?.unit || "total"}`,
   }[type];
+  const paidIn = convertedFrom ? `, paid in ${convertedFrom}` : "";
   return {
-    mint: { title: "Mint a full set", text: `1 ${collateral} becomes ${set} and one Invalid share.` },
-    merge: { title: "Merge a set", text: `One of each share turns back into 1 ${collateral}.` },
-    redeem: { title: "Redeem", text: `After the answer, ${payout}.` },
+    mint: {
+      title: "Mint a full set",
+      text: `${convertedFrom ? `Your ${convertedFrom} is turned into ${collateral} first. ` : ""}1 ${collateral} becomes ${set} and one Invalid share.`,
+    },
+    merge: { title: "Merge a set", text: `One of each share turns back into 1 ${collateral}${paidIn}.` },
+    redeem: { title: "Redeem", text: `After the answer, ${payout}${paidIn}.` },
   };
 }
 
@@ -123,6 +130,12 @@ export function getSliderStep(min: number, max: number): number {
   const magnitude = 10 ** Math.floor(Math.log10(raw));
   const lead = raw / magnitude;
   return Number(((lead < 1.5 ? 1 : lead < 3.5 ? 2 : lead < 7.5 ? 5 : 10) * magnitude).toPrecision(1));
+}
+
+/** What an order that costs `cost` to complete spends, in token units, without going over `budget`. */
+export function capSpend(cost: number, budget: bigint, decimals: number): { spend: bigint; isPartial: boolean } {
+  const full = parseUnits(cost.toFixed(decimals), decimals);
+  return budget < full ? { spend: budget, isPartial: true } : { spend: full, isPartial: false };
 }
 
 /**
@@ -162,20 +175,22 @@ export function buildSellToNumberPlan({
   const split: FillToEstimateLeg = { kind: "split", outcomeIndex, amount: minted };
   const sell: FillToEstimateLeg = { kind: "sell", outcomeIndex, amount: sold };
   const isBudgetConstrained = minted < shortfall;
+  // The liquidity can end before the target, and selling more would not move the price any further
+  const isTargetConstrained = !isBudgetConstrained && sale.numberAfter > target;
   const netSpend = minted > proceeds ? minted - proceeds : 0n;
 
   return {
     targetEstimate: target,
     currentEstimate: current,
-    achievableEstimate: isBudgetConstrained ? sale.numberAfter : target,
+    achievableEstimate: sale.numberAfter,
     idealNetSpend: netSpend,
     idealPeakCollateralUse: shortfall,
     estimatedNetSpend: netSpend,
     estimatedPeakCollateralUse: minted,
     userMaxCollateralToUse: budget,
     isBudgetConstrained,
-    isTargetConstrained: false,
-    isPartial: isBudgetConstrained,
+    isTargetConstrained,
+    isPartial: isBudgetConstrained || isTargetConstrained,
     legs: minted > 0n ? [split, sell] : [sell],
     legEstimates: [
       ...(minted > 0n ? [{ leg: split, estimatedSpend: minted }] : []),

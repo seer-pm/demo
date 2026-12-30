@@ -1,4 +1,5 @@
 import {
+  type OutcomeDraftSection,
   type SwapOrderType,
   type TradeDraft,
   type TradeDraftSection,
@@ -67,12 +68,18 @@ export function useMarketTradeDraft(market: Market) {
 
   const getDraft = useCallback(() => useTradeFormDraft.getState().drafts[key], [key]);
   const setDraft = useCallback((patch: TradeDraft) => setTradeDraft(key, patch), [key, setTradeDraft]);
+  /** Keeps what was typed for one outcome, next to what the others have. */
+  const setOutcomeDraft = useCallback(
+    <S extends OutcomeDraftSection>(section: S, outcomeToken: string, draft: NonNullable<TradeDraft[S]>[string]) =>
+      setTradeDraft(key, { [section]: { ...getDraft()?.[section], [outcomeToken]: draft } }),
+    [key, getDraft, setTradeDraft],
+  );
   const clearDraft = useCallback(
     (section: TradeDraftSection, outcomeToken?: string) => clearSection(key, section, outcomeToken),
     [key, clearSection],
   );
 
-  return { getDraft, setDraft, clearDraft };
+  return { getDraft, setDraft, setOutcomeDraft, clearDraft };
 }
 
 /**
@@ -87,13 +94,14 @@ export function useOnTradeDraftCleared(
   market: Market,
   section: TradeDraftSection,
   onCleared: () => void,
-  /** The outcome to watch, for the section that keeps one draft of each */
-  targetToken?: string,
+  /** The outcome to watch, for the sections that keep one draft of each */
+  outcomeToken?: string,
 ) {
   const key = getTradeDraftKey(market.chainId, market.id);
   const isCleared = useTradeFormDraft((state) => {
     const draft = state.drafts[key];
-    return (targetToken ? draft?.target?.[targetToken] : draft?.[section]) === undefined;
+    const typed = draft?.[section];
+    return (outcomeToken ? (typed as Record<string, unknown> | undefined)?.[outcomeToken] : typed) === undefined;
   });
 
   const onClearedRef = useRef(onCleared);
@@ -111,14 +119,14 @@ export function useOnTradeDraftCleared(
 
 /** The number and the budget of an order that trades toward the user's own number, kept in the draft. */
 export function useTargetDraft(market: Market, outcomeToken: string) {
-  const { getDraft, setDraft, clearDraft } = useMarketTradeDraft(market);
+  const { getDraft, setOutcomeDraft, clearDraft } = useMarketTradeDraft(market);
   const [draft] = useState(() => getDraft()?.target?.[outcomeToken]);
   const [value, setValue] = useState(draft?.value);
   const [budget, setBudget] = useState(draft?.budget ?? "");
 
   useEffect(() => {
-    setDraft({ target: { ...getDraft()?.target, [outcomeToken]: { value, budget } } });
-  }, [outcomeToken, value, budget, getDraft, setDraft]);
+    setOutcomeDraft("target", outcomeToken, { value, budget });
+  }, [outcomeToken, value, budget, setOutcomeDraft]);
   const onCleared = () => {
     setValue(undefined);
     setBudget("");

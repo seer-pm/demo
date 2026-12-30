@@ -28,6 +28,7 @@ import { MultiScalarOutcomes, MultiScalarSummary, SwapTokensNumber } from "./Swa
 import { SwapTokensOdds } from "./SwapTokensOdds";
 import { PicksField, SwapTokensPicksOdds } from "./SwapTokensPicks";
 import { ScalarGuess, ScalarSides, ScalarSummary, formatScalar, useScalarEstimate } from "./SwapTokensScalar";
+import { LoadError } from "./components/TradeFields";
 
 interface SwapTokensProps {
   market: Market;
@@ -44,6 +45,11 @@ interface SwapTokensProps {
    * the parent token even when the market and limit forms trade in the main collateral.
    */
   targetCollateral: Token | undefined;
+  /**
+   * Set while the token this market trades against, when that is not the main collateral, is not known. Nothing
+   * can be ordered until then: the main collateral in its place would trade another pool.
+   */
+  missingCollateral: { isError: boolean; retry: () => void } | undefined;
   onOutcomeChange: (i: number, openDrawer: boolean) => void;
   /** The outcomes gathered from the page, in markets with more than two. */
   picks: number[];
@@ -189,6 +195,7 @@ export function SwapTokens({
   collateralOptions,
   onCollateralChange,
   targetCollateral,
+  missingCollateral,
   onOutcomeChange,
   picks,
   onRemovePick,
@@ -196,7 +203,7 @@ export function SwapTokens({
 }: SwapTokensProps) {
   // The order type lives in the draft store so it survives the widget unmounting.
   const orderType = useTradeOrderType(market);
-  const { setDraft } = useMarketTradeDraft(market);
+  const { setDraft, setOutcomeDraft } = useMarketTradeDraft(market);
   const setOrderType = (next: SwapOrderType) => setDraft({ orderType: next });
   const scalar = useScalarGuess(market);
   const { Modal: LiquidityModal, openModal, closeModal } = useModal("swap-add-liquidity-modal");
@@ -335,6 +342,7 @@ export function SwapTokens({
       case "limit":
         return (
           <SwapTokensLimitUpto
+            key={outcomeToken.address}
             {...outcomeProps}
             collateralOptions={collateralOptions}
             onCollateralChange={onCollateralChange}
@@ -364,10 +372,8 @@ export function SwapTokens({
             market={market}
             picks={picks}
             onTradeGap={(i, price) => {
-              setDraft({
-                orderType: "limit",
-                limit: { outcomeToken: market.wrappedTokens[i], limitPrice: String(price) },
-              });
+              setOutcomeDraft("limit", market.wrappedTokens[i], { limitPrice: String(price) });
+              setOrderType("limit");
               pick(i);
             }}
           />
@@ -375,6 +381,7 @@ export function SwapTokens({
       default:
         return (
           <SwapTokensMarket
+            key={outcomeToken.address}
             {...outcomeProps}
             collateralOptions={collateralOptions}
             onCollateralChange={onCollateralChange}
@@ -410,7 +417,7 @@ export function SwapTokens({
     }
   };
 
-  const parent = market.type === "Generic" && market.parentMarket.id !== zeroAddress && (
+  const parent = !missingCollateral && market.type === "Generic" && market.parentMarket.id !== zeroAddress && (
     <p className="mk-tview">
       This market is paid in {collateral.symbol}, an outcome of a parent market.{" "}
       <Link to={paths.market(market.parentMarket.id, market.chainId)} className="mk-link">
@@ -441,6 +448,12 @@ export function SwapTokens({
         {parent}
         {isClosed ? (
           <p>This market has its answer, so trading has closed. Redeem what you hold below.</p>
+        ) : missingCollateral ? (
+          missingCollateral.isError ? (
+            <LoadError onRetry={missingCollateral.retry}>The token this market trades in could not be read.</LoadError>
+          ) : (
+            <div className="shimmer-container w-full h-[56px]" />
+          )
         ) : (
           <>
             {outcomePicker()}
