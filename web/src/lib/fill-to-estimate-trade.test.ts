@@ -1,3 +1,4 @@
+import { routerAbi } from "@seer-pm/contracts-ts/router";
 import {
   AmmTrade,
   type FillToEstimateLeg,
@@ -5,8 +6,10 @@ import {
   type FillToEstimatePoolData,
   type Market,
   TradeType,
+  buildFillToEstimateCalls7702,
   buildFillToEstimatePlan,
   executeFillToEstimate,
+  getActivePrimaryCollateral,
   getPriceFromVolume,
   getVolumeUntilPrice,
   quoteFillToEstimateWithin,
@@ -17,7 +20,9 @@ import {
   type Client,
   createClient,
   custom,
+  decodeFunctionData,
   encodeFunctionResult,
+  erc20Abi,
   multicall3Abi,
   zeroAddress,
 } from "viem";
@@ -215,7 +220,35 @@ describe("executeFillToEstimate", () => {
   });
 });
 
+describe("buildFillToEstimateCalls7702", () => {
+  it("mints a child market with the parent's token but calls the router with the base collateral", async () => {
+    const child = { ...market, parentMarket: { id: ACCOUNT } } as unknown as Market;
+    const legs: FillToEstimateLeg[] = [{ kind: "split", outcomeIndex: 0, amount: ONE }];
+    const [approve, split] = await buildFillToEstimateCalls7702({
+      plan: { ...plan(80, ONE), legs },
+      market: child,
+      account: ACCOUNT,
+      collateralToken: COLLATERAL,
+      legTrades: [],
+    });
+    expect(approve.to).toBe(COLLATERAL);
+    expect(decodeFunctionData({ abi: erc20Abi, data: approve.data }).args?.[1]).toBe(ONE);
+    const { functionName, args } = decodeFunctionData({ abi: routerAbi, data: split.data });
+    expect(functionName).toBe("splitPosition");
+    expect(String(args?.[0]).toLowerCase()).toBe(getActivePrimaryCollateral(100).address.toLowerCase());
+  });
+});
+
 describe("pool prices at the ends", () => {
+  it("stops at the price where the liquidity ends", () => {
+    // The outcome is token0 at about 0.5, and all the liquidity goes at tick -9163, about 0.4
+    const info = { liquidity: 100n * ONE, tickSpacing: 1, tick: -6932, token0: DOWN, token1: UP };
+    const ticks = [{ tickIdx: "-9163", liquidityNet: String(100n * ONE) }];
+    const depth = getVolumeUntilPrice(info, ticks, 0.25, DOWN, "sell");
+    expect(getPriceFromVolume(info, ticks, depth, DOWN, "sell")).toBeCloseTo(0.4, 3);
+    expect(getPriceFromVolume(info, ticks, depth / 2, DOWN, "sell")).toBeCloseTo(0.447, 2);
+  });
+
   it("plans a trade to either bound of a scalar market", () => {
     for (const bound of [0, 100]) {
       const result = plan(bound, 10_000n * ONE);

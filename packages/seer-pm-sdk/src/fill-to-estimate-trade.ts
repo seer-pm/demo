@@ -3,11 +3,12 @@
  * Uses primary ERC20 collateral only (e.g. sDAI) — splitPosition + AMM swaps.
  */
 
-import type { Address, Client } from "viem";
+import { type Address, type Client, zeroAddress } from "viem";
 import { sendTransaction, waitForTransactionReceipt } from "viem/actions";
 import type { AmmTrade } from "./amm-trade";
 import { fetchNeededApprovals, getApprovals7702 } from "./approvals";
 import type { SupportedChain } from "./chains";
+import { getActivePrimaryCollateral } from "./collateral";
 import { buildAmmTradeExecution, getTradeApprovals7702 } from "./execute-trade";
 import type { Execution } from "./execution";
 import { type FillToEstimateLeg, type FillToEstimatePlan, getCollateralDrawdown } from "./fill-to-estimate-plan";
@@ -140,6 +141,20 @@ export async function requoteWithinLimit(
   return { ...reviewed, trade };
 }
 
+/**
+ * Mints full sets. The router derives a child market's positions from the base collateral and takes the
+ * parent's token from the wallet, so the token to approve is not always the one it is called with.
+ */
+function getSplitLegExecution(market: Market, collateralToken: Address, amount: bigint): Execution {
+  const isChild = market.parentMarket.id !== zeroAddress;
+  return getSplitExecution({
+    router: getRouterAddress(market),
+    market,
+    collateralToken: isChild ? getActivePrimaryCollateral(market.chainId).address : collateralToken,
+    amount,
+  });
+}
+
 async function getSwapExecution(
   trade: AmmTrade,
   account: Address,
@@ -172,14 +187,7 @@ export async function buildFillToEstimateCalls7702(params: FillToEstimateTradePa
           chainId,
         }),
       );
-      calls.push(
-        getSplitExecution({
-          router,
-          market,
-          collateralToken,
-          amount: leg.amount,
-        }),
-      );
+      calls.push(getSplitLegExecution(market, collateralToken, leg.amount));
       continue;
     }
 
@@ -295,12 +303,7 @@ export async function executeFillToEstimate(
         lastHash = await sendAndWait(
           client,
           account,
-          getSplitExecution({
-            router,
-            market,
-            collateralToken,
-            amount: leg.amount,
-          }),
+          getSplitLegExecution(market, collateralToken, leg.amount),
           reportStatus,
         );
         onLegStatusChange?.(legIndex, "complete");

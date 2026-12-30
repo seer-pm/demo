@@ -57,6 +57,8 @@ async function tradeTokens7702(
           calls,
           chain: client.chain,
           account: client.account,
+          // Every step spends what the one before it left, so a batch has to go through whole
+          forceAtomic: true,
         }),
       {
         txSent: { title: `Executing trade${step}...` },

@@ -121,6 +121,8 @@ export function useFillToEstimateTrade(onSuccess: () => unknown) {
               calls: await buildFillToEstimateCalls7702({ ...params, legTrades }),
               chain: walletClient.chain,
               account: walletClient.account,
+              // A sale left without its mint, or a buy without its sale, is not the order reviewed
+              forceAtomic: true,
             });
           }
           return executeFillToEstimate(walletClient as Client, params, {

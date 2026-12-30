@@ -247,11 +247,10 @@ async function quoteSellExactOut(
     maxSlippage,
     v4Hook,
   );
+  // The amount asked for is known, so the quote answers how many shares it takes
   return {
     ...uniswapQuote,
-    value: collateralOut,
-    decimals: collateralToken.decimals,
-    sellAmount: uniswapQuote.sellAmount,
+    decimals: outcomeToken.decimals,
     psm3Leg,
   };
 }

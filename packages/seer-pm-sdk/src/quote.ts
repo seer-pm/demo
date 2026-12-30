@@ -5,6 +5,8 @@
 import type { Address, PublicClient } from "viem";
 import { formatUnits, parseUnits } from "viem";
 import { AmmTrade, type V4HookParams, quoteAmmTrade } from "./amm-trade";
+import { getActiveCollateralProfile } from "./collateral";
+import { isTwoStringsEqual } from "./quote-utils";
 import type { Token } from "./tokens";
 import { TradeType } from "./trade-type";
 import { getTradeAmountIn, getTradeAmountOut, getTradeTokenIn, getTradeTokenOut } from "./trade-utils";
@@ -45,8 +47,18 @@ export type AmmQuoteTradeFn = (
   v4Hook?: V4HookParams,
 ) => Promise<QuoteTradeResult>;
 
+/** Average price of a share, in the collateral the user pays or receives. */
 export function getCollateralPerShare(quoteData: QuoteTradeResult | undefined, swapType: "buy" | "sell"): number {
   if (!quoteData) return 0;
+  const { psm3Leg, trade } = quoteData;
+  if (psm3Leg) {
+    // The pool only trades the primary collateral, which the PSM3 converts from or to the user's token
+    const [asset, amount] =
+      swapType === "buy" ? [psm3Leg.assetIn, psm3Leg.amountIn] : [psm3Leg.assetOut, psm3Leg.amountOut];
+    const token = getActiveCollateralProfile(trade.chainId).swap?.find((t) => isTwoStringsEqual(t.address, asset));
+    const shares = getOutcomeTokenVolume(quoteData, swapType);
+    return token && shares > 0 ? Number(formatUnits(amount, token.decimals)) / shares : 0;
+  }
   const tokenIn = getTradeTokenIn(quoteData.trade);
   const tokenOut = getTradeTokenOut(quoteData.trade);
   const inputAmount = Number(formatUnits(getTradeAmountIn(quoteData.trade), tokenIn.decimals));

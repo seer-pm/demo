@@ -121,6 +121,10 @@ export function getVolumeUntilPrice(
   return volume;
 }
 
+/**
+ * The outcome's price after trading `targetVolume` of it: the first one that trades that much, since past the
+ * end of the liquidity every price does. Undefined when the pool does not hold that volume.
+ */
 export function getPriceFromVolume(
   pool: PoolVolumeInfo,
   ticks: PoolTick[],
@@ -128,7 +132,6 @@ export function getPriceFromVolume(
   outcome: Address,
   swapType: "buy" | "sell",
 ): number | undefined {
-  const tolerance = 1e-12;
   const isOutcomeToken0 = isTwoStringsEqual(pool.token0, outcome);
   const currentPrice = Number(tickToPrice(pool.tick, 18, true)[isOutcomeToken0 ? 0 : 1]);
 
@@ -150,6 +153,7 @@ export function getPriceFromVolume(
     return undefined;
   }
 
+  const volume = Math.min(targetVolume, depth);
   let searchLow = low;
   let searchHigh = high;
   let mid = currentPrice;
@@ -159,13 +163,11 @@ export function getPriceFromVolume(
     mid = (searchLow + searchHigh) / 2;
     const vol = getVolumeUntilPrice(pool, ticks, mid, outcome, swapType);
 
-    if (Math.abs(vol - targetVolume) <= tolerance) break;
-
     if (swapType === "buy") {
-      if (vol < targetVolume) searchLow = mid;
+      if (vol < volume) searchLow = mid;
       else searchHigh = mid;
     } else {
-      if (vol < targetVolume) searchHigh = mid;
+      if (vol < volume) searchHigh = mid;
       else searchLow = mid;
     }
   }
