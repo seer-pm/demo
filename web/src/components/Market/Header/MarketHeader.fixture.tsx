@@ -99,22 +99,18 @@ function getQuestion(marketStatus: MarketStatus, bestAnswer: `0x${string}` | "" 
   return question;
 }
 
-function getMarket(
-  marketStatus: MarketStatus | "PENDING_EXECUTION_TOO_SOON",
-  isMultiScalar: boolean,
-  chainId: SupportedChain,
-) {
+function getMarket(marketStatus: MarketStatus | "OPEN_TOO_SOON", isMultiScalar: boolean, chainId: SupportedChain) {
   const market = {
     ...structuredClone(baseMarket),
     chainId,
     questions: [
-      marketStatus === "PENDING_EXECUTION_TOO_SOON"
+      marketStatus === "OPEN_TOO_SOON"
         ? getQuestion(MarketStatus.PENDING_EXECUTION, isMultiScalar ? "" : ANSWERED_TOO_SOON)
         : getQuestion(marketStatus),
     ],
   };
 
-  if (marketStatus === MarketStatus.PENDING_EXECUTION || marketStatus === "PENDING_EXECUTION_TOO_SOON") {
+  if (marketStatus === MarketStatus.PENDING_EXECUTION || marketStatus === "OPEN_TOO_SOON") {
     // market not solved
     market.payoutReported = false;
   } else if (marketStatus === MarketStatus.CLOSED) {
@@ -138,7 +134,7 @@ function getMarket(
     } else if (marketStatus === MarketStatus.PENDING_EXECUTION) {
       market.questions.push(getQuestion(MarketStatus.PENDING_EXECUTION));
       market.questions.push(getQuestion(MarketStatus.PENDING_EXECUTION));
-    } else if (marketStatus === "PENDING_EXECUTION_TOO_SOON") {
+    } else if (marketStatus === "OPEN_TOO_SOON") {
       market.questions.push(getQuestion(MarketStatus.PENDING_EXECUTION, ANSWERED_TOO_SOON));
       market.questions.push(getQuestion(MarketStatus.PENDING_EXECUTION));
     } else if (marketStatus === MarketStatus.CLOSED) {
@@ -153,13 +149,13 @@ function getMarket(
   return market;
 }
 
-const FIXTURE: [string, MarketStatus | "PENDING_EXECUTION_TOO_SOON"][] = [
+const FIXTURE: [string, MarketStatus | "OPEN_TOO_SOON"][] = [
   ["Not Open", MarketStatus.NOT_OPEN],
   ["Open", MarketStatus.OPEN],
   ["Answer Not Final", MarketStatus.ANSWER_NOT_FINAL],
   ["In Dispute", MarketStatus.IN_DISPUTE],
   ["Pending Execution", MarketStatus.PENDING_EXECUTION],
-  ["Pending Execution + Answered Too Soon", "PENDING_EXECUTION_TOO_SOON"],
+  ["Open + Answered Too Soon", "OPEN_TOO_SOON"],
   ["Closed", MarketStatus.CLOSED],
 ];
 

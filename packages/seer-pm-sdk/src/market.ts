@@ -3,6 +3,7 @@ import { zeroAddress } from "viem";
 import type { Market } from "./market-types";
 import { MarketStatus } from "./market-types";
 import {
+  ANSWERED_TOO_SOON,
   REALITY_TEMPLATE_MULTIPLE_SELECT,
   REALITY_TEMPLATE_SINGLE_SELECT,
   REALITY_TEMPLATE_UINT,
@@ -368,6 +369,12 @@ export function getMarketStatus(market: Market): MarketStatus {
   }
 
   if (!market.payoutReported) {
+    // `resolve()` reverts while any question is settled as "answered too soon". Those questions have
+    // to be reopened and answered again, so the market is still waiting for reports.
+    if (market.questions.some((question) => question.best_answer === ANSWERED_TOO_SOON)) {
+      return MarketStatus.OPEN;
+    }
+
     return MarketStatus.PENDING_EXECUTION;
   }
 

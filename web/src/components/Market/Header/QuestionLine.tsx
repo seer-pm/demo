@@ -37,11 +37,13 @@ function AnswerColumn({
   market: Market;
   isPreview: boolean;
 }) {
+  const needsAction =
+    questionStatus === MarketStatus.CLOSED &&
+    (marketStatus === MarketStatus.PENDING_EXECUTION || question.best_answer === ANSWERED_TOO_SOON);
+
   return (
     <div className={clsx("flex items-center space-x-2", isPreview && "max-w-[50%]")}>
-      {(marketStatus === MarketStatus.PENDING_EXECUTION || questionStatus === MarketStatus.IN_DISPUTE) && (
-        <HourGlassIcon />
-      )}
+      {(needsAction || questionStatus === MarketStatus.IN_DISPUTE) && <HourGlassIcon />}
       {questionStatus === MarketStatus.ANSWER_NOT_FINAL &&
         (isFinalized(question) ? <CheckCircleIcon className="text-success-primary" /> : <HourGlassIcon />)}
       {marketType === MarketTypes.MULTI_SCALAR && (
@@ -50,7 +52,7 @@ function AnswerColumn({
           <div className="text-black-medium">|</div>
         </>
       )}
-      {questionStatus === MarketStatus.CLOSED && marketStatus !== MarketStatus.PENDING_EXECUTION && <CheckCircleIcon />}
+      {questionStatus === MarketStatus.CLOSED && !needsAction && <CheckCircleIcon />}
       {question.finalize_ts > 0 && (
         <div className="whitespace-break-spaces text-ellipsis overflow-hidden">
           Answer: {getAnswerTextFromMarket(question, market)}
@@ -111,13 +113,11 @@ function ExecuteActions({
   questionIndex,
   market,
   isMultiScalar,
-  isMultiScalarReadyToExecute,
 }: {
   question: Question;
   questionIndex: number;
   market: Market;
   isMultiScalar: boolean;
-  isMultiScalarReadyToExecute: boolean;
 }) {
   const resolveMarket = useResolveMarket();
 
@@ -149,15 +149,14 @@ function ExecuteActions({
           <RightArrow />
         </>
       )}
-      {question.best_answer !== ANSWERED_TOO_SOON &&
-        (!isMultiScalar || (isMultiScalarReadyToExecute && questionIndex === 0)) && (
-          <>
-            <button className="text-purple-primary" type="button" onClick={resolveHandler}>
-              {isMultiScalar ? "Report Answers" : "Report Answer"}
-            </button>
-            <RightArrow />
-          </>
-        )}
+      {question.best_answer !== ANSWERED_TOO_SOON && (!isMultiScalar || questionIndex === 0) && (
+        <>
+          <button className="text-purple-primary" type="button" onClick={resolveHandler}>
+            {isMultiScalar ? "Report Answers" : "Report Answer"}
+          </button>
+          <RightArrow />
+        </>
+      )}
     </>
   );
 }
@@ -264,20 +263,15 @@ export function QuestionLine({
   }
 
   // questionStatus === MarketStatus.CLOSED
-  const isMultiScalarReadyToExecute =
-    marketType === MarketTypes.MULTI_SCALAR &&
-    marketStatus === MarketStatus.PENDING_EXECUTION &&
-    market.questions.every((q) => q.best_answer !== ANSWERED_TOO_SOON);
+  const isAnsweredTooSoon = question.best_answer === ANSWERED_TOO_SOON;
+  const isPendingExecution = marketStatus === MarketStatus.PENDING_EXECUTION;
+  // A question answered too soon is waiting for a new report, like an open one.
+  const colorStatus = isAnsweredTooSoon ? MarketStatus.OPEN : isPendingExecution ? marketStatus : questionStatus;
 
   return (
-    <div
-      className={clsx(
-        "flex flex-wrap items-center space-x-[12px]",
-        COLORS[marketStatus === MarketStatus.PENDING_EXECUTION ? MarketStatus.PENDING_EXECUTION : questionStatus]?.text,
-      )}
-    >
+    <div className={clsx("flex flex-wrap items-center space-x-[12px]", COLORS[colorStatus]?.text)}>
       <AnswerColumn {...{ marketStatus, marketType, question, questionStatus, questionIndex, market, isPreview }} />
-      {marketStatus === MarketStatus.PENDING_EXECUTION && (
+      {(isPendingExecution || isAnsweredTooSoon) && (
         <>
           <div className="text-black-medium">|</div>
           <div className="flex items-center space-x-2">
@@ -287,7 +281,6 @@ export function QuestionLine({
                 questionIndex,
                 market,
                 isMultiScalar: marketType === MarketTypes.MULTI_SCALAR,
-                isMultiScalarReadyToExecute,
               }}
             />
           </div>

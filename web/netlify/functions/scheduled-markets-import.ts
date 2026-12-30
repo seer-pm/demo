@@ -24,6 +24,7 @@ import {
   verificationSince,
   writeMarketsImportCheckpoint,
 } from "./utils/marketsImportCheckpoint.ts";
+import { refreshMarketStatuses } from "./utils/refreshMarketStatuses.ts";
 import type { Database } from "./utils/supabase.ts";
 
 const supabase = createClient<Database>(process.env.SUPABASE_PROJECT_URL!, process.env.SUPABASE_API_KEY!);
@@ -340,6 +341,12 @@ export default async () => {
   const successfulChains = fulfilled.filter((r) => r.success).length;
   const failedChains = chainResults.length - successfulChains;
   console.log(`Chain processing completed: ${successfulChains} successful, ${failedChains} failed`);
+
+  try {
+    console.log(`Refreshed the status of ${await refreshMarketStatuses(supabase)} markets`);
+  } catch (error) {
+    console.error("Error refreshing market statuses:", error);
+  }
 
   // update images
   await updateImages();
