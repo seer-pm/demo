@@ -273,7 +273,9 @@ export function computeNetPrimaryCollateralSwapFlowForPeriodsFromEvents(
 
   return aggregateSwapFlowForPeriods(
     swaps,
-    startTimes,
+    // Periods can share a start (`1m` and `all`, 29 days after a wallet's first activity). They also share
+    // one total, which has to take each swap once.
+    [...new Set(startTimes)],
     endTime,
     primaryAddr,
     decimals,

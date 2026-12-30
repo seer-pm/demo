@@ -126,6 +126,49 @@ describe("computePortfolioPlAllPeriods", () => {
     world.mints = [];
   });
 
+  // `all` starts the day before the first activity, so it meets `1d` on day one, `1w` six days later and
+  // `1m` twenty-nine days later. The other rows are the days around the last of them.
+  it.each([
+    ["today", 0, "1d"],
+    ["6 days ago", 6, "1w"],
+    ["28 days ago", 28, null],
+    ["29 days ago", 29, "1m"],
+    ["30 days ago", 30, null],
+  ])("counts each trade once for a wallet that started %s", async (_label, daysAgo, sharesStartWith) => {
+    world.firstActivity = NOW - daysAgo * DAY;
+    // Within today's UTC day, so every window holds it.
+    world.swaps = [buy(flat, "10", NOW - 60)];
+    world.mints = [
+      {
+        ...buy(flat, "0", NOW - 60),
+        type: "lp",
+        token0: PRIMARY,
+        token1: flat.wrappedTokens[0],
+        amount0: parseUnits("1.5", 18).toString(),
+        amount1: "0",
+      } as TransactionData,
+    ];
+
+    const result = await compute();
+    const starts = result!.startTimeByPeriod;
+    const shared = PORTFOLIO_PL_PERIODS.filter((p) => p !== "all" && starts[p] === starts.all);
+    expect(shared).toEqual(sharesStartWith ? [sharesStartWith] : []);
+
+    for (const period of PORTFOLIO_PL_PERIODS) {
+      const snapshot = result!.byPeriod[period];
+      expect(snapshot.volume).toBe(10);
+      expect(snapshot.tradingCollateralNetOut).toBe(10);
+      expect(snapshot.lpCollateralNetOut).toBe(1.5);
+      expect(snapshot.capitalDeployed).toBe(10);
+      // 20 tokens at 0.6, minus the 10 paid and the 1.5 put into the pool.
+      expect(snapshot.pnl).toBeCloseTo(0.5, 10);
+
+      const [bucket] = result!.byMarketPeriod![period].filter((b) => b.marketId === flat.id);
+      expect(bucket).toMatchObject({ volume: 10, tradingCollateralNetOut: 10, lpCollateralNetOut: 1.5 });
+      expect(bucket.pnl).toBeCloseTo(0.5, 10);
+    }
+  });
+
   it("values a trade two levels down through both parents, though the wallet holds neither", async () => {
     world.firstActivity = NOW - 90 * DAY;
     world.swaps = [buy(leaf, "40", NOW - 60), buy(flat, "10", NOW - 60)];

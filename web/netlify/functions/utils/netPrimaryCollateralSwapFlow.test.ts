@@ -152,4 +152,49 @@ describe("computeNetPrimaryCollateralSwapFlowForPeriodsFromEvents", () => {
     expect(flow.volumeByStartTime.get(0)).toBe(2);
     expect(flow.buysByStartTime.get(0)).toBe(2);
   });
+
+  // The four periods arrive as one list, and some of them can start at the same moment.
+  it.each([
+    ["none", [100, 200, 300, 400]],
+    ["two", [100, 200, 300, 300]],
+    ["two, apart in the list", [300, 100, 200, 300]],
+    ["two pairs", [300, 100, 300, 100]],
+    ["three", [300, 300, 100, 300]],
+    ["all four", [300, 300, 300, 300]],
+  ])("counts a swap once per window when equal starts are: %s", (_label, starts) => {
+    const prices: CollateralPriceByMarketId = new Map([[MARKET_CHILD, 1 / 15]]);
+    const swaps = [150, 250, 350, 450].flatMap((timestamp) => [
+      swap({
+        marketId: MARKET_ROOT,
+        collateral: PRIMARY as `0x${string}`,
+        tokenIn: PRIMARY,
+        tokenOut: PARENT_OUTCOME,
+        amountIn: parseUnits("10", 6).toString(),
+        amountOut: parseUnits("5", 18).toString(),
+        timestamp,
+      }),
+      swap({
+        marketId: MARKET_CHILD,
+        collateral: PARENT_OUTCOME as `0x${string}`,
+        tokenIn: PARENT_OUTCOME,
+        tokenOut: CHILD_OUTCOME,
+        amountIn: parseUnits("30", 18).toString(),
+        amountOut: parseUnits("1", 18).toString(),
+        timestamp,
+      }),
+    ]);
+
+    const flow = computeNetPrimaryCollateralSwapFlowForPeriodsFromEvents(swaps, starts, endTime, primary, prices);
+
+    for (const start of starts) {
+      const inWindow = [150, 250, 350, 450].filter((timestamp) => timestamp > start).length;
+      expect(flow.volumeByStartTime.get(start)).toBeCloseTo(inWindow * 12, 10);
+      expect(flow.netOutByStartTime.get(start)).toBe(inWindow * 10);
+      expect(flow.buysByStartTime.get(start)).toBe(inWindow * 10);
+      expect(flow.rowsByStartTime.get(start)).toHaveLength(inWindow * 2);
+      const buckets = flow.byStartTimeAndMarket.get(start);
+      expect(buckets?.get(MARKET_ROOT)?.volumePrimaryWei).toBe(BigInt(inWindow) * parseUnits("10", 6));
+      expect(buckets?.get(MARKET_CHILD)?.volumePriced).toBeCloseTo(inWindow * 2, 10);
+    }
+  });
 });
