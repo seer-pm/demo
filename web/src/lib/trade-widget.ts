@@ -5,7 +5,9 @@ import {
   type FillToEstimatePlan,
   type Market,
   MarketTypes,
+  displayScalarBound,
   getMarketType,
+  getMarketUnit,
   getMultiScalarEstimate,
 } from "@seer-pm/sdk";
 import { parseUnits } from "viem";
@@ -65,6 +67,53 @@ export function getOrderTypes(market: Market): SwapOrderType[] {
 /** Outcomes read "Left (NFP)" on chain; the widget's tabs and buttons drop the note in parentheses. */
 export function getShortOutcomeName(name: string): string {
   return name.replace(/\s*\([^()]*\)+\s*$/, "").trim() || name.trim();
+}
+
+/** What minting, merging and redeeming do in this market. `symbols` are the collaterals a set is made of. */
+export function getTokenActionsCopy(market: Market, symbols: string[]) {
+  const collateral = symbols[0];
+  if (market.type === "Futarchy") {
+    return {
+      mint: {
+        title: "Split into worlds",
+        text: `1 ${symbols.join(" or ")} becomes 1 of the same in each world, to trade as you like.`,
+      },
+      merge: { title: "Merge back", text: `One share from each world turns back into 1 ${symbols.join(" or ")}.` },
+      redeem: {
+        title: "Redeem",
+        text: `After the answer, the winning world's shares turn back into real ${symbols.join(" and ")}.`,
+      },
+    };
+  }
+
+  const type = getMarketType(market);
+  const answers = market.outcomes.slice(0, market.wrappedTokens.length - 1).map(getShortOutcomeName);
+  const total = getMultiScalarTotal(market);
+  const answer = total?.unit === "seats" ? "bloc" : "answer";
+  const unit = getMarketUnit(market);
+  const bound = (value: bigint) =>
+    `${displayScalarBound(value).toLocaleString("en-US", { maximumFractionDigits: 6 })}${unit && ` ${unit}`}`;
+
+  const set = {
+    [MarketTypes.CATEGORICAL]:
+      answers.length <= 3
+        ? answers.map((name) => `one ${name}`).join(", ")
+        : `one share of each of the ${answers.length} answers`,
+    [MarketTypes.SCALAR]: "one Higher, one Lower",
+    [MarketTypes.MULTI_CATEGORICAL]: `one share of each of the ${answers.length} answers`,
+    [MarketTypes.MULTI_SCALAR]: `one share of each ${answer}`,
+  }[type];
+  const payout = {
+    [MarketTypes.CATEGORICAL]: `each winning share redeems for 1 ${collateral}`,
+    [MarketTypes.SCALAR]: `Higher and Lower shares split 1 ${collateral} by where the answer lands between ${bound(market.lowerBound)} and ${bound(market.upperBound)}`,
+    [MarketTypes.MULTI_CATEGORICAL]: `the winning answers share 1 ${collateral} equally`,
+    [MarketTypes.MULTI_SCALAR]: `each share pays its ${answer}'s part of the ${total?.unit || "total"}`,
+  }[type];
+  return {
+    mint: { title: "Mint a full set", text: `1 ${collateral} becomes ${set} and one Invalid share.` },
+    merge: { title: "Merge a set", text: `One of each share turns back into 1 ${collateral}.` },
+    redeem: { title: "Redeem", text: `After the answer, ${payout}.` },
+  };
 }
 
 /** A round slider step, with about a hundred stops between the bounds. */

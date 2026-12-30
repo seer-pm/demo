@@ -103,7 +103,8 @@ const DropdownWrapper = React.forwardRef<HTMLDivElement, DropdownWrapperProps>((
               (contentRef as React.MutableRefObject<HTMLDivElement | null>).current = node;
             }}
             style={{
-              visibility: isPositioned ? "visible" : "hidden",
+              // Not visibility, which would keep the content from taking focus
+              opacity: isPositioned ? 1 : 0,
               top: `${dropdownPosition.top + (offset?.top ?? 0)}px`,
               ...(actualDirection === "left"
                 ? { left: `${dropdownPosition.left + (offset?.left ?? 0)}px` }

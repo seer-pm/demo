@@ -1,6 +1,9 @@
+import { useSelectedCollateral } from "@/hooks/useSelectedCollateral";
+import { getTokenActionsCopy } from "@/lib/trade-widget";
 import { type Market, MarketStatus, getMarketStatus } from "@seer-pm/sdk";
 import { useEffect, useState } from "react";
 import { useAccount } from "wagmi";
+import { SwitchChainButtonWrapper } from "../Form/SwitchChainButtonWrapper";
 import { MergeForm } from "./MergeForm";
 import { RedeemForm } from "./RedeemForm";
 import { SplitForm } from "./SplitForm";
@@ -21,6 +24,9 @@ export function TokenActions({
   liquidity: { onClick: () => void } | { href: string } | undefined;
 }) {
   const { address: account } = useAccount();
+  const collateral = useSelectedCollateral(market, false);
+  const altCollateral = useSelectedCollateral(market, true);
+  const copy = getTokenActionsCopy(market, [collateral.symbol, altCollateral.symbol]);
   const isClosed = getMarketStatus(market) === MarketStatus.CLOSED;
   const [action, setAction] = useState<TokenAction | undefined>(isClosed ? "redeem" : undefined);
   useEffect(() => {
@@ -52,16 +58,23 @@ export function TokenActions({
           ))}
       </fieldset>
       {action && (
-        <section className="mk-tacts-body" aria-label={ACTIONS[action]}>
+        <section className="mk-tacts-body" key={action} aria-label={copy[action].title}>
+          <div>
+            <p className="mk-tacts-t">{copy[action].title}</p>
+            <p>{copy[action].text}</p>
+          </div>
           {action === "mint" && <SplitForm account={account} market={market} />}
           {action === "merge" && <MergeForm account={account} market={market} />}
           {action === "redeem" &&
             (isClosed && !account ? (
-              <p className="mk-tnote">Connect your wallet to see what you can redeem.</p>
+              <>
+                <p className="mk-tnote">Connect your wallet to see what you can redeem.</p>
+                <SwitchChainButtonWrapper chainId={market.chainId}>{null}</SwitchChainButtonWrapper>
+              </>
             ) : isClosed ? (
               <RedeemForm account={account} market={market} />
             ) : (
-              <p className="mk-tnote">Redemptions open once the market resolves.</p>
+              <p className="mk-tnote">Redemptions open once the answer is final.</p>
             ))}
         </section>
       )}

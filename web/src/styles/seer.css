@@ -203,15 +203,8 @@
 .mk-twarn { padding: 10px var(--space-3); border-radius: var(--radius-row); background: var(--warn-soft); color: var(--warn); }
 .mk-tcalc { justify-self: start; font-size: var(--fs-xs); text-align: left; cursor: pointer; }
 .mk-tcalcbox { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--border); }
-/* The amount boxes of the orders that fill one field from another, and of minting, merging and redeeming.
-   The one being typed in drops its fill for the input's border */
-.mk-tbox { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--surface-2); box-shadow: inset 0 0 0 1px transparent; transition: background-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out); }
-.mk-tbox.is-clickable { cursor: text; }
-@media (hover: hover) { .mk-tbox.is-clickable:hover { background: var(--surface-3); } }
-.mk-tbox.is-focus { background: var(--surface); box-shadow: inset 0 0 0 1px var(--input-border); }
-.mk-tlabel { font-size: var(--fs-sm); color: var(--text-2); }
 /* The form's Input adds the utilities bg-base-100 and focus:outline-purple-primary, which outrank this layer */
-:is(.mk-tbox, .mk-tfield-box) .mk-tamount { width: 100%; min-width: 50px; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent !important; outline: none !important; font: var(--fw-medium) var(--fs-xl, 24px)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); appearance: textfield; }
+.mk-tfield-box .mk-tamount { width: 100%; min-width: 50px; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent !important; outline: none !important; font: var(--fw-medium) var(--fs-xl, 24px)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); appearance: textfield; }
 /* A rounded amount over its input, until the input takes focus */
 .mk-tround { position: relative; }
 .mk-tround:not(:focus-within) .mk-tamount.mk-tamount { color: transparent; -webkit-text-fill-color: transparent; }
@@ -219,8 +212,6 @@
 .mk-tround:focus-within .mk-tround-v { display: none; }
 .mk-tamount::-webkit-outer-spin-button, .mk-tamount::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .mk-tamount::placeholder { color: var(--text-3); }
-.mk-tbal { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-2); }
-.mk-tmax { height: 28px; font-size: var(--fs-xs); }
 .mk-tflip-row { display: grid; place-items: center; height: 44px; }
 .mk-tflip { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); color: var(--text-2); cursor: pointer; }
 @media (hover: hover) { .mk-tflip:hover { box-shadow: inset 0 0 0 1px var(--violet); color: var(--violet); } }
@@ -233,23 +224,33 @@
 .mk-trow > :last-child { font-family: var(--font-mono); color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
 /* The foot. An action opens its form under the row */
 .mk-tacts { border-top: 1px solid var(--border); }
-.mk-tacts-row { display: flex; min-width: 0; margin: 0; padding: 0; border: 0; }
+.mk-tacts-row { background: var(--surface-2); border-radius: 0 0 var(--radius-panel) var(--radius-panel); display: flex; min-width: 0; margin: 0; padding: 0; border: 0; }
 .mk-tacts-row > * { flex: 1 1 0; display: grid; place-items: center; min-height: 48px; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-2); text-decoration: none; cursor: pointer; }
 .mk-tacts-row > * + * { border-left: 1px solid var(--border); }
 .mk-tacts-row > [aria-expanded="true"] { color: var(--violet); }
-@media (hover: hover) { .mk-tacts-row > :hover { color: var(--text); background: var(--surface-2); } }
+@media (hover: hover) { .mk-tacts-row > :hover { color: var(--text); background: var(--surface-3); } }
 .mk-tacts-row > :focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; border-radius: var(--radius-row); }
 .mk-tacts-row > :first-child { border-bottom-left-radius: var(--radius-panel); }
 .mk-tacts-row > :last-child { border-bottom-right-radius: var(--radius-panel); }
-.mk-tacts:has(.mk-tacts-body) .mk-tacts-row > * { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.mk-tacts-body { padding: 18px 20px 20px; border-top: 1px solid var(--border); }
+.mk-tacts:has(.mk-tacts-body) :is(.mk-tacts-row, .mk-tacts-row > *) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.mk-tacts-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 18px 20px 20px; border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-2); }
+.mk-tacts-t { margin-bottom: 4px; font-weight: var(--fw-semibold); color: var(--text); }
+@media (prefers-reduced-motion: no-preference) {
+  .mk-tacts-body { animation: mk-tacts-in 300ms var(--ease-out); }
+  @keyframes mk-tacts-in { from { opacity: 0; transform: translateY(-4px); } }
+}
 .mk-tform { display: grid; gap: var(--space-3); }
 .mk-tnote { font-size: var(--fs-xs); color: var(--text-2); }
 .mk-terr { font-size: var(--fs-xs); color: var(--neg); }
 .mk-terr > div { margin: 0; color: inherit; }
 .mk-tbals { max-height: 168px; overflow-y: auto; overscroll-behavior: contain; }
-.mk-tswitch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--text); }
-.mk-tswitch .mk-tlabel { margin-right: auto; }
+.mk-tdetails { font-size: var(--fs-xs); color: var(--text-2); }
+.mk-tdetails summary { cursor: pointer; }
+.mk-tdetails .mk-tbals { display: grid; gap: 4px; margin-top: 6px; }
+.mk-trow.is-center { align-items: center; }
+.mk-trow.is-center > :last-child { font-family: inherit; }
+.mk-tcheck { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--text-2); cursor: pointer; }
+.mk-tcheck input { flex: none; width: 16px; height: 16px; accent-color: var(--violet); }
 /* Outcomes table: names wrap (some are whole sentences), each with its image, rank and the user's balance.
    The outcome the trade panel holds is marked by a violet edge and a pressed Trade */
 .mk-otable th[scope="row"] { white-space: normal; min-width: 200px; padding-block: 6px; }

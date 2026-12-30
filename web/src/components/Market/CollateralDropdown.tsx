@@ -8,7 +8,7 @@ import { Market } from "@seer-pm/sdk";
 import type { Token } from "@seer-pm/sdk";
 import { getActiveCollateralProfile, getActiveCreditsTokenAddress } from "@seer-pm/sdk";
 import clsx from "clsx";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Address, zeroAddress } from "viem";
 import DropdownWrapper from "../Form/DropdownWrapper";
 
@@ -70,6 +70,18 @@ export function CollateralDropdown(props: CollateralDropdownProps) {
   } = props;
 
   const [isOpen, setIsOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  // The list opens at the end of the page, so the keyboard is taken there and back
+  useEffect(() => {
+    if (!isOpen) return;
+    const frame = requestAnimationFrame(() => listRef.current?.querySelector("button")?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen]);
+  const close = () => {
+    setIsOpen(false);
+    triggerRef.current?.focus();
+  };
 
   if (!collateralTokens || collateralTokens.length === 0) {
     return null;
@@ -89,37 +101,46 @@ export function CollateralDropdown(props: CollateralDropdownProps) {
       isOpen={isOpen}
       setIsOpen={setIsOpen}
       content={
-        <ul className="p-2">
+        <ul ref={listRef} className="p-2" onKeyDown={(e) => e.key === "Escape" && close()}>
           {collateralTokens.map((collateralToken) => (
-            <li
-              key={collateralToken.address}
-              onClick={() => {
-                setSelectedCollateral(collateralToken);
-                setIsOpen(false);
-              }}
-              className={clsx(
-                "px-[15px] py-[10px] border-l-[3px] border-transparent hover:bg-purple-medium dark:hover:bg-neutral hover:border-l-purple-primary flex items-center gap-2 cursor-pointer",
-                isTwoStringsEqual(collateralToken.address, selectedCollateral.address) &&
-                  "active border-l-[3px] border-l-purple-primary bg-purple-medium dark:bg-neutral",
-              )}
-            >
-              <div className="w-6 h-6 overflow-hidden flex-shrink-0 relative">
-                {tokenImage(collateralToken)}
-                {showChainLogo && (
-                  <img
-                    className="absolute w-[10px] h-[10px] bottom-0 right-0 bg-base-100 rounded-full"
-                    alt={String(collateralToken.chainId)}
-                    src={paths.chainImage(collateralToken.chainId)}
-                  />
+            <li key={collateralToken.address}>
+              <button
+                type="button"
+                aria-pressed={isTwoStringsEqual(collateralToken.address, selectedCollateral.address)}
+                onClick={() => {
+                  setSelectedCollateral(collateralToken);
+                  close();
+                }}
+                className={clsx(
+                  "w-full px-[15px] py-[10px] border-l-[3px] border-transparent hover:bg-purple-medium dark:hover:bg-neutral hover:border-l-purple-primary flex items-center gap-2 cursor-pointer",
+                  isTwoStringsEqual(collateralToken.address, selectedCollateral.address) &&
+                    "active border-l-[3px] border-l-purple-primary bg-purple-medium dark:bg-neutral",
                 )}
-              </div>
-              <p className="font-semibold text-[16px] whitespace-nowrap">{collateralToken.symbol}</p>
+              >
+                <div className="w-6 h-6 overflow-hidden flex-shrink-0 relative">
+                  {tokenImage(collateralToken)}
+                  {showChainLogo && (
+                    <img
+                      className="absolute w-[10px] h-[10px] bottom-0 right-0 bg-base-100 rounded-full"
+                      alt={String(collateralToken.chainId)}
+                      src={paths.chainImage(collateralToken.chainId)}
+                    />
+                  )}
+                </div>
+                <span className="font-semibold text-[16px] whitespace-nowrap">{collateralToken.symbol}</span>
+              </button>
             </li>
           ))}
         </ul>
       }
     >
-      <div className="mk-ttoken cursor-pointer hover:bg-base-300/60 dark:hover:bg-base-200">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-expanded={isOpen}
+        aria-label={`${selectedCollateral.symbol}, change token`}
+        className="mk-ttoken cursor-pointer hover:bg-base-300/60 dark:hover:bg-base-200"
+      >
         <div className="w-6 h-6 overflow-hidden flex-shrink-0 relative">
           {tokenImage(selectedCollateral)}
           {showChainLogo && (
@@ -130,9 +151,9 @@ export function CollateralDropdown(props: CollateralDropdownProps) {
             />
           )}
         </div>
-        <p className="mk-ttoken-sym">{selectedCollateral.symbol}</p>
+        <span className="mk-ttoken-sym">{selectedCollateral.symbol}</span>
         <ArrowDropDown />
-      </div>
+      </button>
     </DropdownWrapper>
   );
 }

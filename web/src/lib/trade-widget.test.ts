@@ -1,6 +1,12 @@
 import type { Market } from "@seer-pm/sdk";
 import { describe, expect, it } from "vitest";
-import { buildSellToNumberPlan, getOrderTypes, getTradeWidgetKind, getYesNoIndexes } from "./trade-widget";
+import {
+  buildSellToNumberPlan,
+  getOrderTypes,
+  getTokenActionsCopy,
+  getTradeWidgetKind,
+  getYesNoIndexes,
+} from "./trade-widget";
 
 function market(templateId: bigint, outcomes: string[], extra: Partial<Market> = {}): Market {
   return {
@@ -44,6 +50,27 @@ describe("getOrderTypes", () => {
     const withTotal = { questions, upperBound: 577n * 10n ** 18n, marketName: "How many? [seats]" };
     expect(getOrderTypes(market(1n, ["Left", "Right"], withTotal))).toContain("number");
     expect(getOrderTypes(market(1n, ["Left", "Right"], { questions }))).not.toContain("number");
+  });
+});
+
+describe("getTokenActionsCopy", () => {
+  const ONE = 10n ** 18n;
+  const mint = (m: Market) => getTokenActionsCopy(m, ["sDAI"]).mint.text;
+  const redeem = (m: Market) => getTokenActionsCopy(m, ["sDAI"]).redeem.text;
+
+  it("names a short set and counts a long one", () => {
+    expect(mint(market(2n, ["Yes", "No"]))).toBe("1 sDAI becomes one Yes, one No and one Invalid share.");
+    expect(mint(market(2n, ["A", "B", "C", "D"]))).toBe(
+      "1 sDAI becomes one share of each of the 4 answers and one Invalid share.",
+    );
+  });
+
+  it("tells how each type pays", () => {
+    const range = { lowerBound: 10n * ONE, upperBound: 50n * ONE, marketName: "How many? [notes]" };
+    expect(redeem(market(1n, ["DOWN", "UP"], range))).toContain("lands between 10 notes and 50 notes");
+    expect(redeem(market(3n, ["A", "B"]))).toContain("winning answers share 1 sDAI equally");
+    const seats = { questions: [{}, {}] as never, upperBound: 577n * ONE, marketName: "How many? [seats]" };
+    expect(redeem(market(1n, ["Left", "Right"], seats))).toContain("its bloc's part of the seats");
   });
 });
 

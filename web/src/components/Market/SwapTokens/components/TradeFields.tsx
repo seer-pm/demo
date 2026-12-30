@@ -70,6 +70,16 @@ export function BalanceText({ token, balance, isLoading }: { token: Token; balan
   );
 }
 
+/** Under a form's fields. An amount not typed yet is no error: the button already asks for it. */
+export function AmountError({ message }: { message: string | undefined }) {
+  if (!message || message === "This field is required.") return null;
+  return (
+    <p className="mk-terr" role="alert">
+      {message}
+    </p>
+  );
+}
+
 export function Loading({ width = 72 }: { width?: number }) {
   return <span className="shimmer-container mk-tload" style={{ width }} />;
 }
@@ -90,6 +100,8 @@ export function QuickAmounts({
   token,
   balance,
   usdPerToken,
+  unit,
+  note,
 }: {
   amount: string;
   onChange: (amount: string) => void;
@@ -97,6 +109,10 @@ export function QuickAmounts({
   balance: bigint;
   /** Undefined for a token with no known dollar value, such as an outcome share */
   usdPerToken: number | undefined;
+  /** What the amount counts, when that is not the token */
+  unit?: string;
+  /** Shown in place of the dollar value */
+  note?: ReactNode;
 }) {
   const { address } = useAccount();
   const typed = parseAmount(amount, token.decimals);
@@ -107,7 +123,9 @@ export function QuickAmounts({
 
   return (
     <div className="mk-tquick">
-      <span className="mk-tquick-usd">{usdPerToken !== undefined && formatUsd(Number(amount || 0) * usdPerToken)}</span>
+      <span className="mk-tquick-usd">
+        {note ?? (usdPerToken !== undefined && formatUsd(Number(amount || 0) * usdPerToken))}
+      </span>
       <span className="mk-tquick-g">
         <button type="button" data-tone="full" disabled={!address} title={needsWallet} onClick={() => set(share(50n))}>
           Half
@@ -128,7 +146,7 @@ export function QuickAmounts({
             key={n}
             type="button"
             data-tone="add"
-            aria-label={usdPerToken ? `Add $${n}` : `Add ${n} ${token.symbol}`}
+            aria-label={usdPerToken ? `Add $${n}` : `Add ${n} ${unit ?? token.symbol}`}
             onClick={() => set(typed + parseUnits((n / (usdPerToken || 1)).toFixed(6), token.decimals))}
           >
             +{usdPerToken ? "$" : ""}
@@ -144,7 +162,7 @@ export function QuickAmounts({
             data-tone="share"
             disabled={!address}
             title={needsWallet}
-            aria-label={`Add ${n}% of your balance`}
+            aria-label={`Add ${n}% of your ${unit ?? "balance"}`}
             onClick={() => set(typed + share(n))}
           >
             +{String(n)}%

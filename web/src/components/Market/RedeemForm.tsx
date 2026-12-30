@@ -1,19 +1,17 @@
 import Button from "@/components/Form/Button";
 import { useRedeemPositions } from "@/hooks/useRedeemPositions";
 import { getSplitMergeRedeemCollateral, useSelectedCollateral } from "@/hooks/useSelectedCollateral";
-import { DEFAULT_CHAIN } from "@/lib/chains";
-import { useWinningPositions } from "@seer-pm/react";
+import { displayBalance } from "@/lib/utils";
+import { useMarketPositions, useTokensInfo, useWinningPositions } from "@seer-pm/react";
 import { getActivePrimaryCollateral } from "@seer-pm/sdk";
 import { Market } from "@seer-pm/sdk";
 import { getRedeemRouter } from "@seer-pm/sdk";
 import { useForm } from "react-hook-form";
 import { Address, zeroAddress } from "viem";
-import { useAccount } from "wagmi";
-import { Alert } from "../Alert";
 import { ApproveButton } from "../Form/ApproveButton";
 import { SwitchChainButtonWrapper } from "../Form/SwitchChainButtonWrapper";
-import Toggle from "../Form/Toggle";
-import AltCollateralSwitch from "./AltCollateralSwitch";
+import { AltCollateralSelect } from "./AltCollateralSelect";
+import { SummaryRow } from "./SwapTokens/components/TradeFields";
 
 export interface RedeemFormValues {
   useAltCollateral: boolean;
@@ -27,8 +25,7 @@ interface RedeemFormProps {
 }
 
 export function RedeemForm({ account, market, successCallback }: RedeemFormProps) {
-  const { chainId = DEFAULT_CHAIN } = useAccount();
-  const { register, handleSubmit, watch } = useForm<RedeemFormValues>({
+  const { register, handleSubmit, watch, setValue } = useForm<RedeemFormValues>({
     mode: "all",
     defaultValues: {
       useAltCollateral: false,
@@ -36,6 +33,7 @@ export function RedeemForm({ account, market, successCallback }: RedeemFormProps
     },
   });
   const [isRedeemToParentCollateral, useAltCollateral] = watch(["isRedeemToParentCollateral", "useAltCollateral"]);
+  const isChild = market.parentMarket.id !== zeroAddress;
   const isParentPayoutReported =
     market.parentMarket.payoutReported && market.parentMarket.payoutNumerators[Number(market.parentOutcome)] > 0n;
 
@@ -43,8 +41,15 @@ export function RedeemForm({ account, market, successCallback }: RedeemFormProps
 
   const router = getRedeemRouter(isRedeemToParentCollateral && isParentPayoutReported, market);
 
+  // The winning positions wait for the account's, and never load when it holds none
+  const { data: positions = [], isPending: isPositionsPending } = useMarketPositions(account, market);
   const { data: winningPositionsData, isPending } = useWinningPositions(account, market);
   const { winningPositions = [], winningOutcomeIndexes = [] } = winningPositionsData || {};
+
+  const { data: tokensInfo = [] } = useTokensInfo(
+    winningPositions.map((wp) => wp.tokenId),
+    market.chainId,
+  );
 
   const redeemAmounts = winningPositions.map((wp) => wp.balance);
 
@@ -72,33 +77,41 @@ export function RedeemForm({ account, market, successCallback }: RedeemFormProps
       collateralToken: getSplitMergeRedeemCollateral(market, selectedCollateral, useAltCollateral),
     });
   };
-  if (isPending) {
-    if (chainId !== market.chainId) {
-      return (
-        <SwitchChainButtonWrapper chainId={market.chainId}>
-          <div></div>
-        </SwitchChainButtonWrapper>
-      );
-    }
+  if (isPositionsPending || (positions.length > 0 && isPending)) {
     return <div className="shimmer-container w-full h-6"></div>;
   }
 
-  if (!winningPositions || winningOutcomeIndexes.length === 0) {
-    return <Alert type="warning">There's nothing to redeem.</Alert>;
+  if (winningOutcomeIndexes.length === 0) {
+    return <p className="mk-tnote">There is nothing to redeem.</p>;
   }
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="mk-tform">
-      {market.type === "Generic" && <AltCollateralSwitch {...register("useAltCollateral")} market={market} />}
-      {market.parentMarket.id !== zeroAddress && isParentPayoutReported && (
-        <div className="mk-tswitch">
-          <span className="mk-tlabel">Receive</span>
-          <span>Parent token</span>
-          <Toggle
-            {...register("isRedeemToParentCollateral")}
-            aria-label={`Redeem to ${getActivePrimaryCollateral(market.chainId).symbol}`}
-          />
-          <span>{getActivePrimaryCollateral(market.chainId).symbol}</span>
-        </div>
+      <div className="mk-tquote">
+        {winningPositions.map((position, index) => (
+          <SummaryRow
+            key={position.tokenId}
+            label={tokensInfo[index]?.symbol ?? market.outcomes[Number(winningOutcomeIndexes[index])]}
+          >
+            {displayBalance(position.balance, 18)}
+          </SummaryRow>
+        ))}
+        {market.type === "Generic" && !isChild && (
+          <div className="mk-trow is-center">
+            <span>Receive in</span>
+            <AltCollateralSelect
+              market={market}
+              selected={selectedCollateral}
+              onChange={(value) => setValue("useAltCollateral", value)}
+            />
+          </div>
+        )}
+      </div>
+      {isChild && isParentPayoutReported && (
+        <label className="mk-tcheck">
+          <input type="checkbox" {...register("isRedeemToParentCollateral")} />
+          Redeem all the way to {getActivePrimaryCollateral(market.chainId).symbol} (off: keep the parent market's
+          token)
+        </label>
       )}
 
       {missingApprovals && (
