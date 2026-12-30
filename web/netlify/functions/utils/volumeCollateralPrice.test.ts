@@ -17,20 +17,24 @@ function numerators(count: number): bigint[] {
 }
 
 describe("volumePriceForParentOutcome", () => {
-  it("returns 1/N for an unresolved parent", () => {
-    expect(volumePriceForParentOutcome(numerators(15))).toBeCloseTo(1 / 15, 10);
+  it("returns 1/N for an unresolved parent, Invalid not counted", () => {
+    expect(volumePriceForParentOutcome(numerators(15))).toBeCloseTo(1 / 14, 10);
+  });
+
+  it("values a yes/no parent's outcome at one half", () => {
+    expect(volumePriceForParentOutcome(numerators(3))).toBe(0.5);
   });
 
   it("returns 1/N for a resolved winning outcome", () => {
     const payoutNumerators = [...numerators(14), 0n];
     payoutNumerators[3] = 1n;
-    expect(volumePriceForParentOutcome(payoutNumerators)).toBeCloseTo(1 / 15, 10);
+    expect(volumePriceForParentOutcome(payoutNumerators)).toBeCloseTo(1 / 14, 10);
   });
 
   it("returns 1/N for a resolved losing outcome", () => {
     const payoutNumerators = [...numerators(14), 0n];
     payoutNumerators[3] = 1n;
-    expect(volumePriceForParentOutcome(payoutNumerators)).toBeCloseTo(1 / 15, 10);
+    expect(volumePriceForParentOutcome(payoutNumerators)).toBeCloseTo(1 / 14, 10);
   });
 
   it("returns 0 when there are no payout numerators", () => {

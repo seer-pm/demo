@@ -3,9 +3,15 @@ import type { Market } from "@seer-pm/sdk/market-types";
 import { isRootMarket } from "./marketParentChain";
 import type { CollateralPriceByMarketId } from "./netPrimaryCollateralSwapFlow";
 
-/** Primary-collateral price of one parent outcome token for volume (not P/L). Always 1/N. */
+/**
+ * Primary-collateral price of one parent outcome token for volume (not P/L). Always 1/N, where N counts
+ * the parent's outcomes without Invalid.
+ *
+ * A full set is worth 1. Invalid, the last token of every Generic market, pays only when the question
+ * cannot be answered, so it is normally worth little and the other outcomes share the unit.
+ */
 export function volumePriceForParentOutcome(payoutNumerators: readonly bigint[]): number {
-  const n = payoutNumerators.length;
+  const n = payoutNumerators.length - 1;
   return n > 0 ? 1 / n : 0;
 }
 
