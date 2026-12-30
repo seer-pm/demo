@@ -3,7 +3,6 @@ import { isTwoStringsEqual, isUndefined } from "@/lib/utils";
 import { FUTARCHY_LP_PAIRS_MAPPING, Market } from "@seer-pm/sdk";
 import type { Token } from "@seer-pm/sdk";
 import { CollateralDropdown, MarketCollateralDropdown } from "../CollateralDropdown";
-import { OutcomeDropdown } from "../OutcomeDropdown";
 import { OutcomeImage } from "../OutcomeImage";
 
 interface TokenSelectorProps {
@@ -22,7 +21,6 @@ interface TokenSelectorProps {
   outcomeImage?: string;
   isInvalidOutcome: boolean;
   outcomeText: string;
-  onOutcomeChange?: (i: number, isClick: boolean) => void;
 }
 
 export const TokenSelector = ({
@@ -40,15 +38,11 @@ export const TokenSelector = ({
   outcomeImage,
   isInvalidOutcome,
   outcomeText,
-  onOutcomeChange,
 }: TokenSelectorProps) => {
   const isTokenCollateral = isTwoStringsEqual(
     type === "sell" ? sellToken.address : buyToken.address,
     selectedCollateral.address,
   );
-  if (!isTokenCollateral && onOutcomeChange && market.type !== "Futarchy") {
-    return <OutcomeDropdown market={market} outcomeIndex={outcomeIndex} onOutcomeChange={onOutcomeChange} />;
-  }
   if (isTokenCollateral && isUndefined(fixedCollateral)) {
     return (
       <MarketCollateralDropdown

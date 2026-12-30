@@ -1,14 +1,13 @@
 import { Alert } from "@/components/Alert";
 import { Drawer } from "@/components/Drawer";
 import { ConditionalMarketAlert } from "@/components/Market/ConditionalMarketAlert";
-import { ConditionalTokenActions } from "@/components/Market/ConditionalTokenActions";
 import { MarketAnswerCard } from "@/components/Market/Header/MarketAnswerCard";
 import MarketFavorite from "@/components/Market/Header/MarketFavorite";
 import MarketChart from "@/components/Market/MarketChart/MarketChart";
 import { MarketLife } from "@/components/Market/MarketLife";
 import MarketTabs from "@/components/Market/MarketTabs/MarketTabs";
-import { MobileMarketActions } from "@/components/Market/MobileMarketActions";
 import { SeatsChart } from "@/components/Market/SeatsChart";
+import { getOutcomeTokenForIndex } from "@/hooks/fill-to-estimate/useFillToEstimatePlan";
 import { useChildMarketSwapCollateral } from "@/hooks/trade/useChildMarketSwapCollateral";
 import { useIsSmallScreen } from "@/hooks/useIsSmallScreen";
 import { SUPPORTED_CHAINS } from "@/lib/chains";
@@ -46,12 +45,8 @@ const SwapTokens = clientOnly(async () => {
 /** Same container as SwapTokens so the page keeps its shape while the trade chunk loads. */
 function SwapTokensFallback() {
   return (
-    <output className="block space-y-5 bg-base-100 p-[24px] shadow-md" aria-busy="true" aria-label="Loading trade form">
-      <div className="flex items-center space-x-[12px]">
-        <div className="shimmer-container w-[40px] h-[40px] rounded-full" />
-        <div className="shimmer-container w-[120px] h-[20px]" />
-      </div>
-      <div className="shimmer-container w-[140px] h-[32px]" />
+    <output className="if-trade mk-trade" aria-busy="true" aria-label="Loading trade form">
+      <div className="shimmer-container w-full h-[32px]" />
       <div className="shimmer-container w-full h-[56px]" />
       <div className="shimmer-container w-full h-[56px]" />
       <div className="shimmer-container w-full h-[40px]" />
@@ -61,24 +56,34 @@ function SwapTokensFallback() {
 
 function SwapWidget({
   market,
-  outcomeIndex,
+  outcomeIndex: selectedIndex,
   images,
-  onOutcomeChange,
+  ...rest
 }: {
   market: Market;
   outcomeIndex: number;
   images?: string[];
   onOutcomeChange: (i: number, openDrawer: boolean) => void;
+  picks: number[];
+  onRemovePick: (i: number) => void;
+  onShowList?: () => void;
 }) {
+  // A proposal's answer has a company token and a currency token, and trades as the first against the second
+  const outcomeIndex = market.type === "Futarchy" ? selectedIndex % 2 : selectedIndex;
   // Preload all outcome tokens to populate cache and avoid flicker while loading
   useTokensInfo(market.wrappedTokens, market.chainId);
-  const { data: outcomeToken } = useTokenInfo(market.wrappedTokens[outcomeIndex], market.chainId);
+  const { data: tokenInfo, isError } = useTokenInfo(market.wrappedTokens[outcomeIndex], market.chainId);
+  // Every outcome token has the same shape, and a closed market must offer Redeem even if this lookup fails
+  const outcomeToken =
+    tokenInfo ??
+    (isError || getMarketStatus(market) === MarketStatus.CLOSED
+      ? getOutcomeTokenForIndex(market, outcomeIndex)
+      : undefined);
 
   const hasLiquidity = useMarketHasLiquidity(market, outcomeIndex);
 
   // Futarchy markets buy/sell with the associated outcome token. Child markets buy/sell with the parent
-  // outcome token, or with the main collateral when the outcome has a pool against it; fill-to-estimate
-  // stays on the parent token because its plan reads the parent pair.
+  // outcome token, or with the main collateral when the outcome has a pool against it.
   const isChildMarket = market.type === "Generic" && market.parentMarket.id !== zeroAddress;
   const { data: pairCollateral } = useTokenInfo(
     market.type === "Futarchy"
@@ -90,17 +95,6 @@ function SwapWidget({
   );
   const childSwapCollateral = useChildMarketSwapCollateral(market, outcomeIndex);
   const fixedCollateral = isChildMarket ? childSwapCollateral.collateral || pairCollateral : pairCollateral;
-  const marketStatus = getMarketStatus(market);
-
-  if (marketStatus === MarketStatus.CLOSED) {
-    return (
-      <Alert type="info">
-        The trade widget is hidden for closed markets. But you can still interact with your ERC20 outcome tokens onchain
-        as well as mint, merge, redeem.
-      </Alert>
-    );
-  }
-
   if (!outcomeToken) {
     return null;
   }
@@ -113,10 +107,10 @@ function SwapWidget({
       fixedCollateral={fixedCollateral}
       collateralOptions={isChildMarket ? childSwapCollateral.options : undefined}
       onCollateralChange={isChildMarket ? childSwapCollateral.setCollateral : undefined}
-      fillToEstimateCollateral={isChildMarket ? pairCollateral : undefined}
+      targetCollateral={isChildMarket ? pairCollateral : undefined}
       outcomeImage={images?.[outcomeIndex]}
       hasEnoughLiquidity={hasLiquidity}
-      onOutcomeChange={onOutcomeChange}
+      {...rest}
       fallback={<SwapTokensFallback />}
     />
   );
@@ -141,17 +135,18 @@ function TradeColumn({ children }: { children: React.ReactNode }) {
 
 function MarketPage() {
   const { routeParams } = usePageContext();
-  const { address: account, chainId: connectedChainId } = useAccount();
+  const { chainId: connectedChainId } = useAccount();
   const { isPending: isSwitchPending } = useSwitchChain();
   // Guard: only one auto-switch attempt per market (per chainId). Never reset when on correct chain
   // so that if the wallet flips back to the wrong chain we don't re-enter a loop.
   const lastAutoSwitchChainIdRef = useRef<number | null>(null);
   const [outcomeIndex, setOutcomeIndex] = useState(0);
+  // The outcomes the trade panel gathers in markets with more than two, in the order they were chosen
+  const [picks, setPicks] = useState<number[]>([]);
   const idOrSlug = routeParams.id as Address;
   const chainId = Number(routeParams.chainId) as SupportedChain;
   const isMobile = useIsSmallScreen(1200);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerTabs, setDrawerTabs] = useState<React.ReactNode>(null);
 
   // Auto-switch to the market's chain when the wallet is connected but on a different chain.
   // Only once per market view: if we already requested switch to this chainId, do not request again.
@@ -188,12 +183,19 @@ function MarketPage() {
   const onOutcomeChange = useCallback(
     (i: number, openDrawer: boolean) => {
       setOutcomeIndex(i);
+      setPicks((current) => (current.includes(i) ? current : [...current, i]));
       if (openDrawer && isMobile) {
         setDrawerOpen(true);
       }
     },
     [isMobile],
   );
+
+  const onRemovePick = (i: number) => {
+    const rest = picks.filter((pick) => pick !== i);
+    setPicks(rest);
+    if (i === outcomeIndex && rest.length > 0) setOutcomeIndex(rest[rest.length - 1]);
+  };
 
   if (isMarketError) {
     return (
@@ -231,6 +233,17 @@ function MarketPage() {
 
   const marketStatus = getMarketStatus(market);
   const reliableMarket = isMarketReliable(market);
+  const swapWidget = (
+    <SwapWidget
+      market={market}
+      outcomeIndex={outcomeIndex}
+      images={market.images?.outcomes}
+      onOutcomeChange={onOutcomeChange}
+      picks={picks}
+      onRemovePick={onRemovePick}
+      onShowList={isMobile ? () => setDrawerOpen(false) : undefined}
+    />
+  );
 
   return (
     <div className="if-main mk-main">
@@ -285,7 +298,10 @@ function MarketPage() {
         <div className="mk-col">
           <MarketAnswerCard market={market} />
 
-          <SeatsChart market={market} />
+          <SeatsChart
+            market={market}
+            onSelect={marketStatus === MarketStatus.CLOSED ? undefined : (i) => onOutcomeChange(i, true)}
+          />
 
           <section className="mk-sec" aria-labelledby="mk-price-h">
             <div className="mk-sec-head">
@@ -305,37 +321,14 @@ function MarketPage() {
 
         <TradeColumn>
           {/* Below 1200px the trade panel lives in the drawer */}
-          {!isMobile && (
-            <>
-              <SwapWidget
-                market={market}
-                outcomeIndex={outcomeIndex}
-                images={market?.images?.outcomes}
-                onOutcomeChange={onOutcomeChange}
-              />
-              <ConditionalTokenActions market={market} account={account} outcomeIndex={outcomeIndex} />
-            </>
-          )}
+          {!isMobile && swapWidget}
         </TradeColumn>
       </div>
 
       {isMobile && (
         <>
-          <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} tabs={drawerTabs}>
-            <MobileMarketActions
-              account={account}
-              market={market}
-              swapWidget={
-                <SwapWidget
-                  market={market}
-                  outcomeIndex={outcomeIndex}
-                  images={market?.images?.outcomes}
-                  onOutcomeChange={onOutcomeChange}
-                />
-              }
-              onTabsChange={setDrawerTabs}
-              drawerOpen={drawerOpen}
-            />
+          <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title="Trade">
+            {swapWidget}
           </Drawer>
           {!drawerOpen && (
             <button

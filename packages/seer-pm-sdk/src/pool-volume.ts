@@ -17,6 +17,17 @@ export type PoolTick = {
   tickIdx: string;
 };
 
+/** An outcome's price never gets to 0 or 1 in a pool, and the volume up to either has no value. */
+export const MIN_OUTCOME_POOL_PRICE = 0.001;
+export const MAX_OUTCOME_POOL_PRICE = 1 - MIN_OUTCOME_POOL_PRICE;
+
+/** Holds a target price to what a pool can reach, without turning back from a price already past that. */
+export function clampOutcomePoolPrice(targetPrice: number, currentPrice: number): number {
+  if (targetPrice < MIN_OUTCOME_POOL_PRICE) return Math.min(MIN_OUTCOME_POOL_PRICE, currentPrice);
+  if (targetPrice > MAX_OUTCOME_POOL_PRICE) return Math.max(MAX_OUTCOME_POOL_PRICE, currentPrice);
+  return targetPrice;
+}
+
 function getVolumeWithinRange(
   currentSqrtPriceX96: bigint,
   targetSqrtPriceX96: bigint,
@@ -126,17 +137,25 @@ export function getPriceFromVolume(
   }
 
   // Search only on the side of the book the trade moves price toward.
-  const low = swapType === "buy" ? currentPrice : 0.001;
+  const low = swapType === "buy" ? currentPrice : MIN_OUTCOME_POOL_PRICE;
   const high = swapType === "buy" ? 1 : currentPrice;
   if (low >= high) {
     return currentPrice;
+  }
+
+  // Insufficient depth: hide rather than report the hard cap (e.g. 1.000). The volume at the solution cannot tell,
+  // because prices round to a fraction and miss a small target by more than its own size.
+  const depth = getVolumeUntilPrice(pool, ticks, swapType === "buy" ? high : low, outcome, swapType);
+  if (depth * (1 + 1e-6) < targetVolume) {
+    return undefined;
   }
 
   let searchLow = low;
   let searchHigh = high;
   let mid = currentPrice;
 
-  for (let i = 0; i < 60; i++) {
+  // Each step halves the range, and past 40 it is finer than any price shown
+  for (let i = 0; i < 40; i++) {
     mid = (searchLow + searchHigh) / 2;
     const vol = getVolumeUntilPrice(pool, ticks, mid, outcome, swapType);
 
@@ -149,12 +168,6 @@ export function getPriceFromVolume(
       if (vol < targetVolume) searchHigh = mid;
       else searchLow = mid;
     }
-  }
-
-  // Insufficient simulated depth: hide rather than report the hard cap (e.g. 1.000).
-  const volAtMid = getVolumeUntilPrice(pool, ticks, mid, outcome, swapType);
-  if (volAtMid + tolerance < targetVolume) {
-    return undefined;
   }
 
   return mid;

@@ -11,14 +11,21 @@ import {
 import { MarketTypes, getMarketType } from "./market";
 import { getMarketEstimate, normalizeOdds } from "./market-odds";
 import type { Market } from "./market-types";
-import { type PoolTick, type PoolVolumeInfo, getPriceFromVolume, getVolumeUntilPrice } from "./pool-volume";
+import {
+  type PoolTick,
+  type PoolVolumeInfo,
+  clampOutcomePoolPrice,
+  getPriceFromVolume,
+  getVolumeUntilPrice,
+} from "./pool-volume";
+import { isTwoStringsEqual } from "./quote-utils";
 import type { Token } from "./tokens";
 
 export type FillToEstimateLegKind = "split" | "sell" | "buy";
 
 export interface FillToEstimateLeg {
   kind: FillToEstimateLegKind;
-  outcomeIndex: 0 | 1;
+  outcomeIndex: number;
   amount: bigint;
 }
 
@@ -34,9 +41,9 @@ export interface FillToEstimatePlan {
   targetEstimate: number;
   currentEstimate: number;
   achievableEstimate: number;
-  /** Net collateral for the full target before scaling. */
+  /** Net collateral for the full target, whatever the budget. */
   idealNetSpend: bigint;
-  /** Peak wallet use for the full target before scaling (e.g. split lock). */
+  /** Peak wallet use for the full target, whatever the budget (e.g. split lock). */
   idealPeakCollateralUse: bigint;
   /** Net collateral after scaling — what the user actually spends. */
   estimatedNetSpend: bigint;
@@ -51,7 +58,7 @@ export interface FillToEstimatePlan {
   isPartial: boolean;
   legs: FillToEstimateLeg[];
   legEstimates: FillToEstimateLegEstimate[];
-  poolsTouched: (0 | 1)[];
+  poolsTouched: number[];
   missingCollateralForInventory?: bigint;
   error?: string;
 }
@@ -73,10 +80,12 @@ export interface BuildFillToEstimatePlanParams {
   targetEstimate: number;
   currentOdds: number[];
   balances: FillToEstimateBalances;
-  /** Max collateral the user is willing to use from wallet (peak utilization). */
+  /** Max collateral the user is willing to use from wallet (peak utilization). The balance caps it. */
   maxCollateralToUse?: bigint;
   pools: [FillToEstimatePoolData | undefined, FillToEstimatePoolData | undefined];
 }
+
+type FillToEstimatePools = BuildFillToEstimatePlanParams["pools"];
 
 type DraftSwapLeg = {
   kind: "sell" | "buy";
@@ -98,7 +107,7 @@ function parseVolume(volume: number): bigint {
   return parseUnits(volume.toFixed(18), 18);
 }
 
-function getOutcomePrice(odds: number[], outcomeIndex: 0 | 1): number {
+function getOutcomePrice(odds: number[], outcomeIndex: number): number {
   return odds[outcomeIndex] / 100;
 }
 
@@ -110,7 +119,7 @@ function buildDraftSwapLegs(
   market: Market,
   targetEstimate: number,
   currentOdds: number[],
-  pools: [FillToEstimatePoolData | undefined, FillToEstimatePoolData | undefined],
+  pools: FillToEstimatePools,
 ): { legs: DraftSwapLeg[]; targetPrices: [number, number]; error?: string } {
   const targetOddsResult = targetOddsFromEstimate(targetEstimate, market);
   if (!targetOddsResult.ok) {
@@ -127,7 +136,7 @@ function buildDraftSwapLegs(
     }
 
     const currentPrice = getOutcomePrice(currentOdds, outcomeIndex);
-    const targetPrice = targetOddsResult.targetPrices[outcomeIndex];
+    const targetPrice = clampOutcomePoolPrice(targetOddsResult.targetPrices[outcomeIndex], currentPrice);
     const direction = getPoolLegDirection(currentPrice, targetPrice);
     if (direction === "skip") {
       continue;
@@ -158,155 +167,89 @@ function getInventoryCollateralCap(balances: FillToEstimateBalances, maxCollater
 
 function appendInventoryLegs(
   draftLegs: DraftSwapLeg[],
+  scale: number,
   balances: FillToEstimateBalances,
-  inventoryCollateralCap: bigint,
-): { legs: FillToEstimateLeg[]; missingCollateralForInventory: bigint } {
+): FillToEstimateLeg[] {
   const legs: FillToEstimateLeg[] = [];
-  let missingCollateralForInventory = 0n;
-  let remainingCollateral = inventoryCollateralCap;
-
-  for (const draft of draftLegs) {
-    if (draft.kind === "buy") {
-      legs.push({
-        kind: "buy",
-        outcomeIndex: draft.outcomeIndex,
-        amount: parseVolume(draft.volume),
-      });
-      continue;
+  for (const { kind, outcomeIndex, volume } of draftLegs) {
+    const amount = parseVolume(volume * scale);
+    if (amount <= 0n) continue;
+    const held = outcomeIndex === 0 ? balances.outcome0 : balances.outcome1;
+    if (kind === "sell" && amount > held) {
+      legs.push({ kind: "split", outcomeIndex, amount: amount - held });
     }
-
-    const sellAmount = parseVolume(draft.volume);
-    const existingBalance = draft.outcomeIndex === 0 ? balances.outcome0 : balances.outcome1;
-
-    if (existingBalance >= sellAmount) {
-      legs.push({
-        kind: "sell",
-        outcomeIndex: draft.outcomeIndex,
-        amount: sellAmount,
-      });
-      continue;
-    }
-
-    const deficit = sellAmount - existingBalance;
-    const splitAmount = deficit <= remainingCollateral ? deficit : remainingCollateral;
-
-    if (splitAmount > 0n) {
-      legs.push({
-        kind: "split",
-        outcomeIndex: draft.outcomeIndex,
-        amount: splitAmount,
-      });
-      remainingCollateral -= splitAmount;
-    }
-
-    if (deficit > splitAmount) {
-      missingCollateralForInventory += deficit - splitAmount;
-    }
-
-    const achievableSell = existingBalance + splitAmount;
-    if (achievableSell > 0n) {
-      legs.push({
-        kind: "sell",
-        outcomeIndex: draft.outcomeIndex,
-        amount: achievableSell > sellAmount ? sellAmount : achievableSell,
-      });
-    }
+    legs.push({ kind, outcomeIndex, amount });
   }
-
-  return { legs: orderLegs(legs), missingCollateralForInventory };
+  return orderLegs(legs);
 }
 
-function estimateSequentialNetSpend(legs: FillToEstimateLeg[], currentOdds: number[]): bigint {
+/**
+ * What steps that run in order take from the wallet, from the collateral each one spends (negative when it
+ * brings some back): the net of all of them, and the most that is out at any point.
+ */
+export function getCollateralDrawdown(spends: bigint[]): { net: bigint; peak: bigint } {
   let net = 0n;
-
-  for (const leg of orderLegs(legs)) {
-    const volume = Number(leg.amount) / 1e18;
-    const price = getOutcomePrice(currentOdds, leg.outcomeIndex);
-
-    if (leg.kind === "split") {
-      net += leg.amount;
-      continue;
-    }
-
-    const collateralDelta = parseVolume(volume * price);
-    if (leg.kind === "sell") {
-      net -= collateralDelta;
-    } else {
-      net += collateralDelta;
-    }
+  let peak = 0n;
+  for (const spend of spends) {
+    net += spend;
+    if (net > peak) peak = net;
   }
-
-  return net > 0n ? net : 0n;
+  return { net, peak };
 }
 
-/** Peak wallet drawdown during split → sell → buy execution. */
-export function estimatePeakCollateralUse(
-  legs: FillToEstimateLeg[],
+/** Collateral a swap moves along the pool's curve, before its fee. Without a pool, the volume at the current price. */
+function estimateLegCollateral(
+  leg: FillToEstimateLeg,
   currentOdds: number[],
-  startingBalance: bigint,
+  data: FillToEstimatePoolData | undefined,
 ): bigint {
-  let available = startingBalance;
-  let minAvailable = startingBalance;
-
-  for (const leg of orderLegs(legs)) {
-    if (leg.kind === "split") {
-      available -= leg.amount;
-    } else {
-      const volume = Number(leg.amount) / 1e18;
-      const price = getOutcomePrice(currentOdds, leg.outcomeIndex);
-      const collateralDelta = parseVolume(volume * price);
-      if (leg.kind === "sell") {
-        available += collateralDelta;
-      } else {
-        available -= collateralDelta;
-      }
-    }
-
-    if (available < minAvailable) {
-      minAvailable = available;
+  const volume = Number(leg.amount) / 1e18;
+  if (data && leg.kind !== "split") {
+    const { pool, ticks, outcomeAddress } = data;
+    const priceAfter = getPriceFromVolume(pool, ticks, volume, outcomeAddress, leg.kind);
+    if (priceAfter !== undefined) {
+      const collateral = isTwoStringsEqual(pool.token0, outcomeAddress) ? pool.token1 : pool.token0;
+      // Seen from the collateral, selling the outcome buys collateral until its own price rises to 1 / priceAfter
+      const side = leg.kind === "sell" ? "buy" : "sell";
+      return parseVolume(getVolumeUntilPrice(pool, ticks, 1 / priceAfter, collateral, side));
     }
   }
-
-  const peakUse = startingBalance - minAvailable;
-  return peakUse > 0n ? peakUse : 0n;
+  return parseVolume(volume * getOutcomePrice(currentOdds, leg.outcomeIndex));
 }
 
 export function buildFillToEstimateLegEstimates(
   legs: FillToEstimateLeg[],
   currentOdds: number[],
+  pools: FillToEstimatePools = [undefined, undefined],
 ): FillToEstimateLegEstimate[] {
   return orderLegs(legs).map((leg) => {
     if (leg.kind === "split") {
       return { leg, estimatedSpend: leg.amount };
     }
-
-    const volume = Number(leg.amount) / 1e18;
-    const price = getOutcomePrice(currentOdds, leg.outcomeIndex);
-    const collateralAmount = parseVolume(volume * price);
-
-    if (leg.kind === "sell") {
-      return { leg, estimatedProceeds: collateralAmount };
-    }
-
-    return { leg, estimatedSpend: collateralAmount };
+    const collateralAmount = estimateLegCollateral(leg, currentOdds, pools[leg.outcomeIndex]);
+    return leg.kind === "sell"
+      ? { leg, estimatedProceeds: collateralAmount }
+      : { leg, estimatedSpend: collateralAmount };
   });
 }
 
-function scaleLegs(legs: FillToEstimateLeg[], scale: number): FillToEstimateLeg[] {
-  if (scale >= 1) {
-    return legs;
-  }
-  return orderLegs(
-    legs
-      .map((leg) => ({
-        ...leg,
-        amount: parseUnits(((Number(leg.amount) / 1e18) * scale).toFixed(18), 18),
-      }))
-      .filter((leg) => leg.amount > 0n),
+function estimateDrawdown(legEstimates: FillToEstimateLegEstimate[]): { net: bigint; peak: bigint } {
+  const { net, peak } = getCollateralDrawdown(
+    legEstimates.map(({ estimatedSpend = 0n, estimatedProceeds = 0n }) => estimatedSpend - estimatedProceeds),
   );
+  return { net: net > 0n ? net : 0n, peak };
 }
 
-function getPoolsTouchedFromLegs(legs: FillToEstimateLeg[]): (0 | 1)[] {
+/** Peak wallet drawdown during split → sell → buy execution. The starting balance does not change it. */
+export function estimatePeakCollateralUse(
+  legs: FillToEstimateLeg[],
+  currentOdds: number[],
+  _startingBalance?: bigint,
+): bigint {
+  return estimateDrawdown(buildFillToEstimateLegEstimates(legs, currentOdds)).peak;
+}
+
+function getPoolsTouchedFromLegs(legs: FillToEstimateLeg[]): number[] {
   return [...new Set(legs.filter((leg) => leg.kind !== "split").map((leg) => leg.outcomeIndex))];
 }
 
@@ -314,7 +257,7 @@ function simulateAchievableEstimate(
   market: Market,
   currentOdds: number[],
   legs: FillToEstimateLeg[],
-  pools: [FillToEstimatePoolData | undefined, FillToEstimatePoolData | undefined],
+  pools: FillToEstimatePools,
 ): number {
   const simulatedPrices: [number, number] = [getOutcomePrice(currentOdds, 0), getOutcomePrice(currentOdds, 1)];
 
@@ -404,72 +347,55 @@ export function buildFillToEstimatePlan(params: BuildFillToEstimatePlanParams): 
     return emptyPlan(error);
   }
 
-  const inventoryCap = getInventoryCollateralCap(balances, maxCollateralToUse);
-  const { legs: idealLegs, missingCollateralForInventory } = appendInventoryLegs(draftLegs, balances, inventoryCap);
-  const idealNetSpend = estimateSequentialNetSpend(idealLegs, currentOdds);
-  const idealPeakCollateralUse = estimatePeakCollateralUse(idealLegs, currentOdds, balances.collateral);
-
-  let finalLegs = idealLegs;
-  const isBudgetConstrained = false;
-  let scaledForBudget = false;
-
-  if (maxCollateralToUse !== undefined) {
-    let estimatedPeakCollateralUse = estimatePeakCollateralUse(finalLegs, currentOdds, balances.collateral);
-    let estimatedNetSpend = estimateSequentialNetSpend(finalLegs, currentOdds);
-
-    if (estimatedPeakCollateralUse > maxCollateralToUse && estimatedPeakCollateralUse > 0n) {
-      const scale = Number(maxCollateralToUse) / Number(estimatedPeakCollateralUse);
-      finalLegs = scaleLegs(finalLegs, scale);
-      estimatedPeakCollateralUse = estimatePeakCollateralUse(finalLegs, currentOdds, balances.collateral);
-      estimatedNetSpend = estimateSequentialNetSpend(finalLegs, currentOdds);
-      scaledForBudget = true;
+  /** The same share of every swap, minting only for what the wallet does not hold. */
+  const buildScaled = (scale: number) => {
+    const legs = appendInventoryLegs(draftLegs, scale, balances);
+    const legEstimates = buildFillToEstimateLegEstimates(legs, currentOdds, pools);
+    return { legs, legEstimates, ...estimateDrawdown(legEstimates) };
+  };
+  const budget = getInventoryCollateralCap(balances, maxCollateralToUse);
+  const ideal = buildScaled(1);
+  const isScaled = ideal.peak > budget;
+  let sized = ideal;
+  if (isScaled) {
+    // Along the curve a smaller sale gets a better price and a smaller buy pays one, so scaling the swaps in
+    // proportion always fits the budget but leaves part of it unused. The largest scale that fits is above that.
+    // The margin is for the rounding of prices.
+    let low = (Number(budget) / Number(ideal.peak)) * (1 - 1e-6);
+    sized = buildScaled(low);
+    let high = sized.peak > 0n ? Math.min(1, (low * Number(budget)) / Number(sized.peak)) : 1;
+    // What the sales bring back can pay for a scale many times the proportional one, so the search is geometric
+    for (let i = 0; i < 14 && low > 0 && high / low > 1.01; i++) {
+      const middle = Math.sqrt(low * high);
+      const candidate = buildScaled(middle);
+      if (candidate.peak <= budget) [low, sized] = [middle, candidate];
+      else high = middle;
     }
-
-    const achievableEstimate = simulateAchievableEstimate(market, currentOdds, finalLegs, pools);
-    const targetReached = isEstimateReached(achievableEstimate, targetEstimate);
-    const isTargetConstrained = !targetReached || missingCollateralForInventory > 0n;
-    const isBudgetConstrained = scaledForBudget && !targetReached && missingCollateralForInventory === 0n;
-
-    return {
-      targetEstimate,
-      currentEstimate,
-      achievableEstimate,
-      idealNetSpend,
-      idealPeakCollateralUse,
-      estimatedNetSpend,
-      estimatedPeakCollateralUse,
-      userMaxCollateralToUse: maxCollateralToUse,
-      isBudgetConstrained,
-      isTargetConstrained,
-      isPartial: isBudgetConstrained || isTargetConstrained,
-      legs: finalLegs,
-      legEstimates: buildFillToEstimateLegEstimates(finalLegs, currentOdds),
-      poolsTouched: getPoolsTouchedFromLegs(finalLegs),
-      missingCollateralForInventory: missingCollateralForInventory > 0n ? missingCollateralForInventory : undefined,
-    };
   }
+  const { legs, legEstimates } = sized;
+  const minted = ideal.legs.reduce((total, leg) => (leg.kind === "split" ? total + leg.amount : total), 0n);
+  const missingCollateralForInventory = minted > budget ? minted - budget : 0n;
 
-  const estimatedNetSpend = estimateSequentialNetSpend(finalLegs, currentOdds);
-  const estimatedPeakCollateralUse = estimatePeakCollateralUse(finalLegs, currentOdds, balances.collateral);
-  const achievableEstimate = simulateAchievableEstimate(market, currentOdds, finalLegs, pools);
-  const isTargetConstrained =
-    !isEstimateReached(achievableEstimate, targetEstimate) || missingCollateralForInventory > 0n;
+  const achievableEstimate = simulateAchievableEstimate(market, currentOdds, legs, pools);
+  const targetReached = isEstimateReached(achievableEstimate, targetEstimate);
+  const isTargetConstrained = !targetReached || missingCollateralForInventory > 0n;
+  const isBudgetConstrained = isScaled && !targetReached;
 
   return {
     targetEstimate,
     currentEstimate,
     achievableEstimate,
-    idealNetSpend,
-    idealPeakCollateralUse,
-    estimatedNetSpend,
-    estimatedPeakCollateralUse,
-    userMaxCollateralToUse: maxCollateralToUse ?? idealPeakCollateralUse,
+    idealNetSpend: ideal.net,
+    idealPeakCollateralUse: ideal.peak,
+    estimatedNetSpend: sized.net,
+    estimatedPeakCollateralUse: sized.peak,
+    userMaxCollateralToUse: maxCollateralToUse ?? ideal.peak,
     isBudgetConstrained,
     isTargetConstrained,
     isPartial: isBudgetConstrained || isTargetConstrained,
-    legs: finalLegs,
-    legEstimates: buildFillToEstimateLegEstimates(finalLegs, currentOdds),
-    poolsTouched: getPoolsTouchedFromLegs(finalLegs),
+    legs,
+    legEstimates,
+    poolsTouched: getPoolsTouchedFromLegs(legs),
     missingCollateralForInventory: missingCollateralForInventory > 0n ? missingCollateralForInventory : undefined,
   };
 }

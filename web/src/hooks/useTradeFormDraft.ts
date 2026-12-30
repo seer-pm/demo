@@ -8,9 +8,9 @@ import {
   getTradeDraftKey,
   readOrderType,
 } from "@/lib/trade-draft";
-import { marketSupportsOrderBook } from "@seer-pm/order-book";
-import { type Market, isFillToEstimateEnabled } from "@seer-pm/sdk";
-import { useCallback, useEffect, useRef } from "react";
+import { getOrderTypes } from "@/lib/trade-widget";
+import type { Market } from "@seer-pm/sdk";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -20,13 +20,13 @@ type State = {
 
 type Action = {
   setTradeDraft: (key: string, patch: TradeDraft) => void;
-  clearTradeDraftSection: (key: string, section: TradeDraftSection) => void;
+  clearTradeDraftSection: (key: string, section: TradeDraftSection, outcomeToken?: string) => void;
 };
 
 /**
  * What the user typed in a market's trade widget, kept outside React so it survives
- * the widget unmounting: switching order type, opening the max slippage screen, the
- * mobile drawer tabs, or the outcome token reloading while the wallet is busy between
+ * the widget unmounting: switching order type, closing the
+ * mobile drawer, or the outcome token reloading while the wallet is busy between
  * an approval and the swap itself.
  *
  * Session storage (not local storage like `useGlobalState`): the draft should outlive
@@ -40,9 +40,9 @@ const useTradeFormDraft = create<State & Action>()(
         set((state) => ({
           drafts: applyTradeDraft(state.drafts, key, patch),
         })),
-      clearTradeDraftSection: (key: string, section: TradeDraftSection) =>
+      clearTradeDraftSection: (key: string, section: TradeDraftSection, outcomeToken?: string) =>
         set((state) => ({
-          drafts: clearTradeDraftSection(state.drafts, key, section),
+          drafts: clearTradeDraftSection(state.drafts, key, section, outcomeToken),
         })),
     }),
     {
@@ -67,7 +67,10 @@ export function useMarketTradeDraft(market: Market) {
 
   const getDraft = useCallback(() => useTradeFormDraft.getState().drafts[key], [key]);
   const setDraft = useCallback((patch: TradeDraft) => setTradeDraft(key, patch), [key, setTradeDraft]);
-  const clearDraft = useCallback((section: TradeDraftSection) => clearSection(key, section), [key, clearSection]);
+  const clearDraft = useCallback(
+    (section: TradeDraftSection, outcomeToken?: string) => clearSection(key, section, outcomeToken),
+    [key, clearSection],
+  );
 
   return { getDraft, setDraft, clearDraft };
 }
@@ -80,9 +83,18 @@ export function useMarketTradeDraft(market: Market) {
  * trade callback fires. Calling reset() from that callback reaches the old, dead
  * instance; reacting to the store empties the form of whichever instance is mounted.
  */
-export function useOnTradeDraftCleared(market: Market, section: TradeDraftSection, onCleared: () => void) {
+export function useOnTradeDraftCleared(
+  market: Market,
+  section: TradeDraftSection,
+  onCleared: () => void,
+  /** The outcome to watch, for the section that keeps one draft of each */
+  targetToken?: string,
+) {
   const key = getTradeDraftKey(market.chainId, market.id);
-  const isCleared = useTradeFormDraft((state) => state.drafts[key]?.[section] === undefined);
+  const isCleared = useTradeFormDraft((state) => {
+    const draft = state.drafts[key];
+    return (targetToken ? draft?.target?.[targetToken] : draft?.[section]) === undefined;
+  });
 
   const onClearedRef = useRef(onCleared);
   onClearedRef.current = onCleared;
@@ -97,17 +109,30 @@ export function useOnTradeDraftCleared(market: Market, section: TradeDraftSectio
   }, [isCleared]);
 }
 
+/** The number and the budget of an order that trades toward the user's own number, kept in the draft. */
+export function useTargetDraft(market: Market, outcomeToken: string) {
+  const { getDraft, setDraft, clearDraft } = useMarketTradeDraft(market);
+  const [draft] = useState(() => getDraft()?.target?.[outcomeToken]);
+  const [value, setValue] = useState(draft?.value);
+  const [budget, setBudget] = useState(draft?.budget ?? "");
+
+  useEffect(() => {
+    setDraft({ target: { ...getDraft()?.target, [outcomeToken]: { value, budget } } });
+  }, [outcomeToken, value, budget, getDraft, setDraft]);
+  const onCleared = () => {
+    setValue(undefined);
+    setBudget("");
+  };
+  useOnTradeDraftCleared(market, "target", onCleared, outcomeToken);
+
+  return { value, setValue, budget, setBudget, clearDraft: () => clearDraft("target", outcomeToken) };
+}
+
 /** The stored order type for this market, sanitized against what the market offers. */
 export function useTradeOrderType(market: Market): SwapOrderType {
   const key = getTradeDraftKey(market.chainId, market.id);
 
-  return useTradeFormDraft((state) =>
-    readOrderType(state.drafts[key]?.orderType, {
-      isGeneric: market.type === "Generic",
-      allowFillToEstimate: isFillToEstimateEnabled(market),
-      allowLimitOrder: marketSupportsOrderBook(market),
-    }),
-  );
+  return useTradeFormDraft((state) => readOrderType(state.drafts[key]?.orderType, getOrderTypes(market)));
 }
 
 export { useTradeFormDraft };

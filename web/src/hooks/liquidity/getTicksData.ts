@@ -4,8 +4,8 @@ import { swaprGraphQLClient, uniswapGraphQLClient, uniswapV4GraphQLClient } from
 import { GetTicksQuery, OrderDirection, Tick_OrderBy, getSdk as getSwaprSdk } from "@seer-pm/sdk/subgraph/swapr";
 import { getSdk as getUniswapSdk } from "@seer-pm/sdk/subgraph/uniswap";
 import { getSdk as getUniswapV4Sdk } from "@seer-pm/sdk/subgraph/uniswap-v4";
-import type { Config } from "@wagmi/core";
-import { Address } from "viem";
+import { type Config, readContracts } from "@wagmi/core";
+import { Address, parseAbi } from "viem";
 import { gnosis } from "viem/chains";
 
 async function getTicks(chainId: SupportedChain, poolId: string) {
@@ -75,9 +75,36 @@ export async function getV4Ticks(chainId: SupportedChain, poolId: string) {
   return total;
 }
 
+const POOL_STATE_ABI = parseAbi([
+  "function globalState() view returns (uint160 price, int24 tick, uint16, uint16, uint8, uint8, bool)",
+  "function slot0() view returns (uint160 sqrtPriceX96, int24 tick, uint16, uint16, uint16, uint8, bool)",
+  "function liquidity() view returns (uint128)",
+]);
+
+/**
+ * The pools with their price and liquidity read on chain. Orders are sized to stop at a price, and a subgraph that
+ * runs behind would make them overshoot it. V4 pools already come from the chain. A failed read keeps the subgraph's.
+ */
+async function withOnChainState(chainId: SupportedChain, pools: PoolInfo[], config: Config): Promise<PoolInfo[]> {
+  return Promise.all(
+    pools.map(async (pool) => {
+      if (pool.version === "v4") return pool;
+      const contract = { address: pool.id, abi: POOL_STATE_ABI, chainId } as const;
+      const [state, liquidity] = await readContracts(config, {
+        contracts: [
+          { ...contract, functionName: chainId === gnosis.id ? "globalState" : "slot0" },
+          { ...contract, functionName: "liquidity" },
+        ],
+      });
+      if (state.status === "failure" || liquidity.status === "failure") return pool;
+      return { ...pool, tick: state.result[1], liquidity: liquidity.result };
+    }),
+  );
+}
+
 export async function getPoolAndTicksData(chainId: SupportedChain, token0: Address, token1: Address, config: Config) {
   try {
-    const pools = await getPools(chainId, config).fetch({ token0, token1 });
+    const pools = await withOnChainState(chainId, await getPools(chainId, config).fetch({ token0, token1 }), config);
 
     const ticksByPool = await Promise.all(
       pools.map((pool) => (pool.version === "v4" ? getV4Ticks(chainId, pool.id) : getTicks(chainId, pool.id))),

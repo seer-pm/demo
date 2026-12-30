@@ -1,7 +1,7 @@
 import type { TradeType } from "@seer-pm/sdk";
 
-/** Order types offered by the trade widget's order-type dropdown. */
-export type SwapOrderType = "market" | "limit" | "fill-to-estimate" | "limit-order";
+/** How the trade widget trades. `getOrderTypes` lists the ones each market offers. */
+export type SwapOrderType = "market" | "limit" | "fill-to-estimate" | "limit-order" | "odds" | "number";
 
 export interface MarketDraft {
   /** Outcome the amounts belong to; a draft is dropped when the selected outcome moved on. */
@@ -24,6 +24,12 @@ export interface FillToEstimateDraft {
   maxCollateralToUse: string;
 }
 
+export interface TargetDraft {
+  /** Undefined while the user has not moved it off the market's own number. */
+  value: number | undefined;
+  budget: string;
+}
+
 export interface LimitOrderDraft {
   /** Outcome the shares and limit price belong to; a draft is dropped when the selected outcome moved on. */
   outcomeToken: string;
@@ -41,12 +47,16 @@ export interface TradeDraft {
   limit?: LimitDraft;
   fillToEstimate?: FillToEstimateDraft;
   limitOrder?: LimitOrderDraft;
+  /** Set the odds and Set my number, by the outcome the number belongs to */
+  target?: Record<string, TargetDraft>;
+  /** The user's chance of each pick, in percent as typed, by outcome index */
+  odds?: Record<number, string>;
 }
 
 export type TradeDrafts = Record<string, TradeDraft>;
 
-/** The panel-owned parts of a draft; the order type is not one of them. */
-export type TradeDraftSection = "market" | "limit" | "fillToEstimate" | "limitOrder";
+/** The parts of a draft that a trade empties. */
+export type TradeDraftSection = "market" | "limit" | "fillToEstimate" | "limitOrder" | "target";
 
 /** Drafts are per market; keep only the last few so session storage cannot grow without bound. */
 export const MAX_TRADE_DRAFTS = 5;
@@ -89,12 +99,25 @@ export function applyTradeDraft(
 
 /**
  * Drop one panel's section of the draft for `key`, keeping the order type and the
- * other panels' sections. Returns the same object when there is nothing to remove.
+ * other panels' sections. With an `outcomeToken`, what was typed for other outcomes stays too.
+ * Returns the same object when there is nothing to remove.
  */
-export function clearTradeDraftSection(drafts: TradeDrafts, key: string, section: TradeDraftSection): TradeDrafts {
+export function clearTradeDraftSection(
+  drafts: TradeDrafts,
+  key: string,
+  section: TradeDraftSection,
+  outcomeToken?: string,
+): TradeDrafts {
   const draft = drafts[key];
-  if (!draft || !(section in draft)) {
+  if (!draft?.[section]) {
     return drafts;
+  }
+  if (outcomeToken && section === "target") {
+    const { [outcomeToken]: _traded, ...others } = draft.target!;
+    return { ...drafts, [key]: { ...draft, target: others } };
+  }
+  if (outcomeToken && section !== "target" && section !== "fillToEstimate") {
+    if (!isDraftForOutcome(draft[section], outcomeToken)) return drafts;
   }
   const { [section]: _removed, ...rest } = draft;
   return { ...drafts, [key]: rest };
@@ -105,27 +128,7 @@ export function isDraftForOutcome(draft: { outcomeToken: string } | undefined, o
   return draft?.outcomeToken.toLowerCase() === outcomeTokenAddress.toLowerCase();
 }
 
-/**
- * A stored order type is only valid while the market still offers it: non-Generic
- * markets are market-order only, fill-to-estimate is limited to scalar markets, and
- * limit orders need an order-book pool.
- */
-export function readOrderType(
-  orderType: SwapOrderType | undefined,
-  {
-    isGeneric,
-    allowFillToEstimate,
-    allowLimitOrder = false,
-  }: { isGeneric: boolean; allowFillToEstimate: boolean; allowLimitOrder?: boolean },
-): SwapOrderType {
-  if (!orderType || !isGeneric) {
-    return "market";
-  }
-  if (orderType === "fill-to-estimate" && !allowFillToEstimate) {
-    return "market";
-  }
-  if (orderType === "limit-order" && !allowLimitOrder) {
-    return "market";
-  }
-  return orderType;
+/** A stored order type is only valid while the market still offers it. */
+export function readOrderType(orderType: SwapOrderType | undefined, offered: SwapOrderType[]): SwapOrderType {
+  return orderType && offered.includes(orderType) ? orderType : "market";
 }

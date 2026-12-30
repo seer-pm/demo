@@ -1,12 +1,6 @@
 import type { FillToEstimateLegEstimate, Market, Token } from "@seer-pm/sdk";
-import { getMarketEstimate } from "@seer-pm/sdk";
 import { formatUnits } from "viem";
 import { displayNumber } from "./utils";
-
-export function formatCurrentEstimate(odds: (number | null)[], market: Market): string {
-  const estimate = getMarketEstimate(odds, market, true);
-  return typeof estimate === "string" ? estimate : String(estimate);
-}
 
 function formatCollateralAmount(amount: bigint, collateral: Token): string {
   return `${displayNumber(Number(formatUnits(amount, collateral.decimals)), 2)} ${collateral.symbol}`;

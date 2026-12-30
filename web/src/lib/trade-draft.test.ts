@@ -110,6 +110,22 @@ describe("clearTradeDraftSection", () => {
     });
   });
 
+  it("drops only the traded outcome's number", () => {
+    const [mine, other] = [
+      { value: 90, budget: "5" },
+      { value: 120, budget: "10" },
+    ];
+    const drafts: TradeDrafts = { [KEY]: { target: { [OUTCOME]: mine, "0x2": other } } };
+
+    expect(clearTradeDraftSection(drafts, KEY, "target", OUTCOME)).toEqual({ [KEY]: { target: { "0x2": other } } });
+  });
+
+  it("keeps a section that has moved on to another outcome since the trade", () => {
+    const drafts: TradeDrafts = { [KEY]: { limit: { outcomeToken: OUTCOME, limitPrice: "0.5" } } };
+
+    expect(clearTradeDraftSection(drafts, KEY, "limit", "0x2")).toBe(drafts);
+  });
+
   it("returns the same object when there is nothing to remove", () => {
     const drafts: TradeDrafts = { [KEY]: { orderType: "limit" } };
 
@@ -130,27 +146,9 @@ describe("isDraftForOutcome", () => {
 });
 
 describe("readOrderType", () => {
-  it("defaults to market without a stored draft", () => {
-    expect(readOrderType(undefined, { isGeneric: true, allowFillToEstimate: true })).toBe("market");
-  });
-
-  it("returns the stored order type when the market still offers it", () => {
-    expect(readOrderType("limit", { isGeneric: true, allowFillToEstimate: false })).toBe("limit");
-    expect(readOrderType("fill-to-estimate", { isGeneric: true, allowFillToEstimate: true })).toBe("fill-to-estimate");
-  });
-
-  it("falls back to market on non-Generic markets, which are market-order only", () => {
-    expect(readOrderType("limit", { isGeneric: false, allowFillToEstimate: true })).toBe("market");
-  });
-
-  it("falls back to market when fill-to-estimate is not available here", () => {
-    expect(readOrderType("fill-to-estimate", { isGeneric: true, allowFillToEstimate: false })).toBe("market");
-  });
-
-  it("falls back to market when the market has no order-book pool", () => {
-    expect(readOrderType("limit-order", { isGeneric: true, allowFillToEstimate: true })).toBe("market");
-    expect(readOrderType("limit-order", { isGeneric: true, allowFillToEstimate: true, allowLimitOrder: true })).toBe(
-      "limit-order",
-    );
+  it("returns the stored order type while the market offers it, and market otherwise", () => {
+    expect(readOrderType(undefined, ["market", "limit"])).toBe("market");
+    expect(readOrderType("limit", ["market", "limit"])).toBe("limit");
+    expect(readOrderType("fill-to-estimate", ["market", "limit"])).toBe("market");
   });
 });

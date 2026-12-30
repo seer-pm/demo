@@ -1,29 +1,26 @@
+import type { FillToEstimateOrder } from "@/hooks/fill-to-estimate/useFillToEstimateTrade";
 import { formatFillToEstimateLegPreview } from "@/lib/fill-to-estimate-display";
 import { CheckCircleIcon, CloseCircleOutlineIcon, ExclamationCircleIcon, LoadingIcon } from "@/lib/icons";
+import { getMultiScalarTotal } from "@/lib/trade-widget";
 import { displayNumber } from "@/lib/utils";
-import {
-  FILL_TO_ESTIMATE_EPSILON,
-  type FillToEstimateLegExecutionStatus,
-  type FillToEstimatePlan,
-  getMarketUnit,
-} from "@seer-pm/sdk";
-import type { Market, Token } from "@seer-pm/sdk";
+import { type FillToEstimateLegExecutionStatus, getMarketUnit } from "@seer-pm/sdk";
+import type { Market } from "@seer-pm/sdk";
 import { formatUnits } from "viem";
 import { Alert } from "../../Alert";
 import Button from "../../Form/Button";
 
 interface FillToEstimateConfirmationProps {
   closeModal: () => void;
-  market: Market;
-  plan: FillToEstimatePlan;
-  collateral: Token;
+  order: FillToEstimateOrder;
   isLoading: boolean;
-  legExecutionStatuses?: FillToEstimateLegExecutionStatus[] | null;
-  onSubmit: () => Promise<void>;
+  /** The order was sent and stopped before its last step. It cannot be sent again: part of it may be done. */
+  isFailed: boolean;
+  legExecutionStatuses: FillToEstimateLegExecutionStatus[] | null;
+  onSubmit: () => void;
 }
 
 function formatEstimate(value: number, market: Market): string {
-  const unit = getMarketUnit(market);
+  const unit = getMultiScalarTotal(market)?.unit ?? getMarketUnit(market);
   const formatted = Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
   return unit ? `${formatted} ${unit}` : formatted;
 }
@@ -72,23 +69,47 @@ function getLegStatusLabel(status: FillToEstimateLegExecutionStatus): string | u
   }
 }
 
+/** What a stopped order leaves behind, and how to go on from there. */
+function FailedOrderAlert({
+  order: { plan, collateralToken },
+  statuses,
+}: { order: FillToEstimateOrder; statuses: FillToEstimateLegExecutionStatus[] | null }) {
+  const isDone = (index: number) => statuses?.[index] === "complete";
+  const keepsMintedSets = plan.legs.some(
+    (leg, index) =>
+      leg.kind === "split" &&
+      isDone(index) &&
+      !plan.legs.some((other, i) => other.kind === "sell" && other.outcomeIndex === leg.outcomeIndex && isDone(i)),
+  );
+  return (
+    <Alert type="error">
+      The order stopped before it finished.{" "}
+      {statuses && !statuses.includes("complete")
+        ? "None of its steps was confirmed."
+        : "The steps that were confirmed stay done."}
+      {keepsMintedSets &&
+        ` The full sets it minted are in your wallet: Merge turns them back into ${collateralToken.symbol}, and a new order sells from them before it mints more.`}{" "}
+      Close this and review a new order to go on from your current balance.
+    </Alert>
+  );
+}
+
 export function FillToEstimateConfirmation({
   closeModal,
-  market,
-  plan,
-  collateral,
+  order,
   isLoading,
+  isFailed,
   legExecutionStatuses,
   onSubmit,
 }: FillToEstimateConfirmationProps) {
-  const estimatedNetSpend = formatUnits(plan.estimatedNetSpend, collateral.decimals);
-  const maxCollateralToUse = formatUnits(plan.userMaxCollateralToUse, collateral.decimals);
-  const isExecuting = legExecutionStatuses !== null && legExecutionStatuses !== undefined;
+  const { market, plan, collateralToken: collateral, maxNetSpend, maxPeakCollateralUse } = order;
+  const format = (amount: bigint) =>
+    `${displayNumber(Number(formatUnits(amount, collateral.decimals)), 4)} ${collateral.symbol}`;
+  const isExecuting = legExecutionStatuses !== null;
 
   return (
-    <div className="space-y-5 min-w-[400px]">
+    <div className="space-y-5 sm:min-w-[400px]">
       <div className="space-y-2">
-        <h3 className="text-2xl font-semibold">Fill-to-estimate</h3>
         <div className="flex items-center justify-between gap-2 text-[14px]">
           <span>Current estimate</span>
           <span>{formatEstimate(plan.currentEstimate, market)}</span>
@@ -103,34 +124,35 @@ export function FillToEstimateConfirmation({
         </div>
         <div className="flex items-center justify-between gap-2 text-[14px] font-semibold">
           <span>Estimated net spend</span>
-          <span>
-            {displayNumber(Number(estimatedNetSpend), 2)} {collateral.symbol}
-          </span>
+          <span>{format(plan.estimatedNetSpend)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-2 text-[14px]">
+          <span>{maxNetSpend < 0n ? "Net received, at least" : "Net spend, at most"}</span>
+          <span>{format(maxNetSpend < 0n ? -maxNetSpend : maxNetSpend)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-2 text-[14px]">
+          <span>Out of your wallet at once, at most</span>
+          <span>{format(maxPeakCollateralUse)}</span>
         </div>
         <div className="flex items-center justify-between gap-2 text-[14px] text-black-secondary">
-          <span>Max collateral to use</span>
-          <span>
-            {displayNumber(Number(maxCollateralToUse), 2)} {collateral.symbol}
-          </span>
+          <span>Your limit</span>
+          <span>{format(plan.userMaxCollateralToUse)}</span>
         </div>
       </div>
 
       {plan.isBudgetConstrained && (
         <Alert type="warning">
-          Plan scaled to fit your max collateral limit. Increase it to reach your target estimate exactly.
+          Sized to stay within your limit at the worst prices it accepts. Raise the limit to reach your number.
         </Alert>
       )}
 
       {plan.isTargetConstrained && !plan.isBudgetConstrained && (
-        <Alert type="info">
-          Your max collateral limit is sufficient, but this plan may not reach the exact target estimate due to pool
-          liquidity and price impact.
-        </Alert>
+        <Alert type="info">The pools may not reach your exact number: their liquidity runs out first.</Alert>
       )}
 
       {plan.legEstimates.length > 0 && (
         <div className="space-y-2 text-[14px]">
-          {isExecuting && (
+          {isLoading && isExecuting && (
             <p className="text-[13px] text-black-secondary">
               Each step runs one at a time. Wait for confirmation before approving the next transaction in your wallet.
             </p>
@@ -170,14 +192,20 @@ export function FillToEstimateConfirmation({
         </div>
       )}
 
-      {Math.abs(plan.achievableEstimate - plan.targetEstimate) > FILL_TO_ESTIMATE_EPSILON &&
-        plan.isBudgetConstrained && (
-          <Alert type="info">
-            The market estimate may not reach the exact target after execution due to pool curvature and slippage.
-          </Alert>
-        )}
+      {!isExecuting && plan.legs.length > 1 && (
+        <Alert type="warning">
+          The steps run in order. If one fails, the ones before it stay done and the rest do not run.
+        </Alert>
+      )}
 
-      {!isExecuting && (
+      {isFailed ? (
+        <>
+          <FailedOrderAlert order={order} statuses={legExecutionStatuses} />
+          <div className="flex justify-end">
+            <Button type="button" variant="secondary" text="Close" onClick={closeModal} />
+          </div>
+        </>
+      ) : (
         <div className="flex gap-3 justify-end">
           <Button type="button" variant="secondary" text="Cancel" onClick={closeModal} disabled={isLoading} />
           <Button
@@ -185,7 +213,7 @@ export function FillToEstimateConfirmation({
             text={isLoading ? "Confirming..." : "Confirm"}
             disabled={isLoading || plan.legs.length === 0}
             isLoading={isLoading}
-            onClick={() => onSubmit()}
+            onClick={onSubmit}
           />
         </div>
       )}

@@ -36,7 +36,7 @@ export type Seats = {
 };
 
 /** "[party bloc]" reads "bloc", and "[party name]" reads "party" */
-function getOutcomeNoun(market: Market): string {
+export function getOutcomeNoun(market: Market): string {
   const type = getQuestionParts(market.marketName, MarketTypes.MULTI_SCALAR)?.outcomeType ?? "";
   const words = type
     .toLowerCase()

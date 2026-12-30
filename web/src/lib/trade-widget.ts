@@ -1,0 +1,137 @@
+import type { SwapOrderType } from "@/lib/trade-draft";
+import { marketSupportsOrderBook } from "@seer-pm/order-book";
+import {
+  type FillToEstimateLeg,
+  type FillToEstimatePlan,
+  type Market,
+  MarketTypes,
+  getMarketType,
+  getMultiScalarEstimate,
+} from "@seer-pm/sdk";
+import { parseUnits } from "viem";
+
+/** Each kind has its own way to choose what to trade: tabs, sides, a list, or picks from the page's outcomes. */
+export type TradeWidgetKind = "futarchy" | "yesno" | "pair" | "scalar" | "multiscalar" | "picks";
+
+/** Where Yes and No sit in a market whose only answers are those two. */
+export function getYesNoIndexes(market: Market): { yes: number; no: number } | undefined {
+  if (market.type !== "Generic" || getMarketType(market) !== MarketTypes.CATEGORICAL) return undefined;
+  const names = market.outcomes.slice(0, market.wrappedTokens.length - 1).map((name) => name.trim().toLowerCase());
+  const [yes, no] = [names.indexOf("yes"), names.indexOf("no")];
+  return names.length === 2 && yes >= 0 && no >= 0 ? { yes, no } : undefined;
+}
+
+export function getTradeWidgetKind(market: Market): TradeWidgetKind {
+  if (market.type === "Futarchy") return "futarchy";
+  const type = getMarketType(market);
+  if (type === MarketTypes.SCALAR) return "scalar";
+  if (type === MarketTypes.MULTI_SCALAR) return "multiscalar";
+  if (getYesNoIndexes(market)) return "yesno";
+  // The last token is Invalid
+  return type === MarketTypes.CATEGORICAL && market.wrappedTokens.length === 3 ? "pair" : "picks";
+}
+
+/** What a multi scalar market shares out among its outcomes, such as 577 seats. */
+export function getMultiScalarTotal(market: Market): { value: number; unit: string } | undefined {
+  if (getTradeWidgetKind(market) !== "multiscalar") return undefined;
+  return getMultiScalarEstimate(market, 100) ?? undefined;
+}
+
+/** The order type that trades toward the user's own number, where the market has one. */
+export function getTargetOrderType(market: Market): SwapOrderType | undefined {
+  switch (getTradeWidgetKind(market)) {
+    case "yesno":
+    case "picks":
+      return "odds";
+    case "scalar":
+      return "fill-to-estimate";
+    case "multiscalar":
+      return getMultiScalarTotal(market) ? "number" : undefined;
+  }
+}
+
+/** Every order type the market offers. Futarchy markets are market-order only. */
+export function getOrderTypes(market: Market): SwapOrderType[] {
+  if (market.type !== "Generic") return ["market"];
+  const target = getTargetOrderType(market);
+  return [
+    "market",
+    ...(marketSupportsOrderBook(market) ? ["limit-order" as const] : []),
+    "limit",
+    ...(target ? [target] : []),
+  ];
+}
+
+/** Outcomes read "Left (NFP)" on chain; the widget's tabs and buttons drop the note in parentheses. */
+export function getShortOutcomeName(name: string): string {
+  return name.replace(/\s*\([^()]*\)+\s*$/, "").trim() || name.trim();
+}
+
+/** A round slider step, with about a hundred stops between the bounds. */
+export function getSliderStep(min: number, max: number): number {
+  const raw = Math.abs(max - min) / 100;
+  if (!(raw > 0)) return 1;
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  const lead = raw / magnitude;
+  return Number(((lead < 1.5 ? 1 : lead < 3.5 ? 2 : lead < 7.5 ? 5 : 10) * magnitude).toPrecision(1));
+}
+
+/**
+ * Lowers a multi scalar outcome to the user's number: sells the shares held, and mints full sets for the rest
+ * up to `budget`. The plan runs through the fill-to-estimate execution, which splits before it sells.
+ */
+export function buildSellToNumberPlan({
+  outcomeIndex,
+  target,
+  current,
+  sharesToTarget,
+  held,
+  budget,
+  quoteSale,
+}: {
+  outcomeIndex: number;
+  target: number;
+  current: number;
+  /** Shares to sell for the price to reach the target. */
+  sharesToTarget: number;
+  held: bigint;
+  /** The most collateral to mint sets with. */
+  budget: bigint;
+  /** What selling that many shares brings back, and the number the market reads after it. Undefined past the depth. */
+  quoteSale: (shares: number) => { proceeds: number; numberAfter: number } | undefined;
+}): FillToEstimatePlan | undefined {
+  const needed = parseUnits(sharesToTarget.toFixed(18), 18);
+  const fromWallet = held < needed ? held : needed;
+  const shortfall = needed - fromWallet;
+  const minted = shortfall < budget ? shortfall : budget;
+  const sold = fromWallet + minted;
+  if (sold <= 0n) return undefined;
+
+  const sale = quoteSale(Number(sold) / 1e18);
+  if (!sale) return undefined;
+  const proceeds = parseUnits(sale.proceeds.toFixed(18), 18);
+  const split: FillToEstimateLeg = { kind: "split", outcomeIndex, amount: minted };
+  const sell: FillToEstimateLeg = { kind: "sell", outcomeIndex, amount: sold };
+  const isBudgetConstrained = minted < shortfall;
+  const netSpend = minted > proceeds ? minted - proceeds : 0n;
+
+  return {
+    targetEstimate: target,
+    currentEstimate: current,
+    achievableEstimate: isBudgetConstrained ? sale.numberAfter : target,
+    idealNetSpend: netSpend,
+    idealPeakCollateralUse: shortfall,
+    estimatedNetSpend: netSpend,
+    estimatedPeakCollateralUse: minted,
+    userMaxCollateralToUse: budget,
+    isBudgetConstrained,
+    isTargetConstrained: false,
+    isPartial: isBudgetConstrained,
+    legs: minted > 0n ? [split, sell] : [sell],
+    legEstimates: [
+      ...(minted > 0n ? [{ leg: split, estimatedSpend: minted }] : []),
+      { leg: sell, estimatedProceeds: proceeds },
+    ],
+    poolsTouched: [outcomeIndex],
+  };
+}

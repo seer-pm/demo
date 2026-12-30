@@ -1,4 +1,4 @@
-import { formatUnits, getAddress } from "viem";
+import { formatUnits, getAddress, parseUnits } from "viem";
 import SEER_ENV from "./env";
 
 export function shortenAddress(address: string): string {
@@ -65,6 +65,15 @@ export function formatBigNumbers(amount: number): string {
   const significantDecimalPart = decimalPart.slice(leadingZeroCount, leadingZeroCount + zerosCount);
   return `${integerPart}.${decimalPart.slice(0, 1)}(${leadingZeroCount})${significantDecimalPart}`;
 } */
+
+/** Units of a typed amount. Text a number field accepts but viem does not, such as "1e-7", counts as zero. */
+export function parseAmount(amount: string, decimals: number): bigint {
+  try {
+    return parseUnits(amount || "0", decimals);
+  } catch {
+    return 0n;
+  }
+}
 
 export function displayBalance(amount: bigint, decimals: number, formatAmount = false) {
   const number = Number(formatUnits(amount, decimals));

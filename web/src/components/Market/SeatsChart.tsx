@@ -1,24 +1,10 @@
+import { useOutcomeColors } from "@/hooks/useOutcomeColors";
 import { HEMICYCLE, type Seats, getSeats, layoutSeats, splitSeats } from "@/lib/seats";
 import { useMarketOdds } from "@seer-pm/react";
 import type { Market } from "@seer-pm/sdk";
 import { useMemo, useState } from "react";
-import { CHART_COLORS, useOutcomeColorOrder } from "./MarketChart/MarketChart";
 
 const VIEW = { x: -20, width: 780, height: 360 };
-
-/** The colour the price chart gives each outcome. Outcomes without price history follow in order of seats. */
-function useSeatColors(market: Market, seats: Seats | null) {
-  const colorOrder = useOutcomeColorOrder(market);
-  return useMemo(() => {
-    const charted = colorOrder.map((name) => market.outcomes.indexOf(name));
-    const bySeats = [...(seats?.groups ?? [])].sort((a, b) => a.rank - b.rank).map((g) => g.index);
-    const order = [...new Set([...charted, ...bySeats])];
-    return (index: number) => {
-      const i = order.indexOf(index);
-      return i < 6 ? `var(--chart-${i + 1})` : CHART_COLORS[i % CHART_COLORS.length];
-    };
-  }, [market, seats, colorOrder]);
-}
 
 function layoutChart({ groups, total }: Seats) {
   const { dots, radius } = layoutSeats(total);
@@ -56,12 +42,19 @@ function layoutChart({ groups, total }: Seats) {
   return { blocs, crowded, unpriced: toPath(ranges[ranges.length - 1][1], total) };
 }
 
-/** A multi scalar market measured in seats, drawn as its chamber: a dot per seat, coloured by outcome */
-export function SeatsChart({ market }: { market: Market }) {
+/**
+ * A multi scalar market measured in seats, drawn as its chamber: a dot per seat, coloured by outcome. While the
+ * market trades, a click on a bloc opens it in the trade panel, whose list does the same for the keyboard.
+ */
+export function SeatsChart({ market, onSelect }: { market: Market; onSelect?: (outcomeIndex: number) => void }) {
   const { data: odds = [] } = useMarketOdds(market, true);
   const seats = useMemo(() => getSeats(market, odds), [market, odds]);
   const chart = useMemo(() => seats && layoutChart(seats), [seats]);
-  const seatColor = useSeatColors(market, seats);
+  const bySeats = useMemo(
+    () => [...(seats?.groups ?? [])].sort((a, b) => a.rank - b.rank).map((g) => g.index),
+    [seats],
+  );
+  const seatColor = useOutcomeColors(market, bySeats);
   const [hovered, setHovered] = useState<number | null>(null);
   if (!seats || !chart) return null;
 
@@ -99,8 +92,10 @@ export function SeatsChart({ market }: { market: Market }) {
             d={path}
             fill={seatColor(group.index)}
             opacity={dim(group.index)}
+            data-selectable={!!onSelect}
             onMouseEnter={() => setHovered(group.index)}
             onMouseLeave={() => setHovered(null)}
+            onClick={() => onSelect?.(group.index)}
           />
         ))}
         {chart.blocs.map(({ group, label }) => (
