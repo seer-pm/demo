@@ -75,6 +75,22 @@ export function parseAmount(amount: string, decimals: number): bigint {
   }
 }
 
+/**
+ * A computed amount short enough for its field: 4 decimals, 2 from 10,000 up, 4 significant digits below 1.
+ * What is received rounds down and what is paid rounds up, so neither looks better than it is.
+ */
+export function roundAmount(amount: string, direction: "up" | "down"): string {
+  const number = Number(amount);
+  if (!number) return amount;
+  const decimals = number >= 10_000 ? 2 : number >= 1 ? 4 : 3 - Math.floor(Math.log10(number));
+  const PRECISION = 36;
+  // Small numbers print as "1e-7", which has no digits to cut
+  const units = parseAmount(amount.includes("e") ? number.toFixed(decimals + 6) : amount, PRECISION);
+  const step = 10n ** BigInt(PRECISION - decimals);
+  const steps = direction === "up" ? (units + step - 1n) / step : units / step;
+  return formatUnits(steps * step, PRECISION);
+}
+
 export function displayBalance(amount: bigint, decimals: number, formatAmount = false) {
   const number = Number(formatUnits(amount, decimals));
 

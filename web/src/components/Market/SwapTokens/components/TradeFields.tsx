@@ -1,7 +1,7 @@
 import { useGlobalState } from "@/hooks/useGlobalState";
 import { formatUsd } from "@/lib/formatUsd";
 import { Parameter } from "@/lib/icons";
-import { displayBalance, parseAmount } from "@/lib/utils";
+import { displayBalance, parseAmount, roundAmount } from "@/lib/utils";
 import type { Token } from "@seer-pm/sdk";
 import clsx from "clsx";
 import { type ReactNode, useId, useState } from "react";
@@ -35,6 +35,26 @@ export function TradeField({
         {children}
       </div>
       {footer}
+    </div>
+  );
+}
+
+/**
+ * Holds an amount's input. With `round`, for an amount the widget worked out, it shows the amount rounded over
+ * the input, which keeps the exact value: that one sizes the order, and shows on focus and on hover.
+ */
+export function AmountInput({
+  amount,
+  round,
+  children,
+}: { amount: string; round: "up" | "down" | undefined; children: ReactNode }) {
+  if (!round || !amount) return <div className="min-w-0 flex-1">{children}</div>;
+  return (
+    <div className="mk-tround min-w-0 flex-1" title={amount}>
+      {children}
+      <span className="mk-tround-v" aria-hidden="true">
+        {roundAmount(amount, round)}
+      </span>
     </div>
   );
 }

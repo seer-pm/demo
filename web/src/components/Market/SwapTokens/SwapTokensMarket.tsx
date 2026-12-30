@@ -31,7 +31,7 @@ import { TokenSelector } from "./TokenSelector";
 import { MintToCoverNotice } from "./components/MintToCoverNotice";
 import { PotentialReturn } from "./components/PotentialReturn";
 import SwapButtons from "./components/SwapButtons";
-import { BalanceText, QuickAmounts, SlippageRow, TradeField } from "./components/TradeFields";
+import { AmountInput, BalanceText, QuickAmounts, SlippageRow, TradeField } from "./components/TradeFields";
 
 interface SwapFormValues {
   type: "buy" | "sell";
@@ -447,7 +447,7 @@ export function SwapTokensMarket({
               />
             }
           >
-            <div className="min-w-0 flex-1">
+            <AmountInput amount={amount} round={tradeType === TradeType.EXACT_OUTPUT ? "up" : undefined}>
               <Input
                 id={`${id}-amount`}
                 autoComplete="off"
@@ -489,7 +489,7 @@ export function SwapTokensMarket({
                 useFormReturn={useFormReturn}
                 errorClassName="hidden"
               />
-            </div>
+            </AmountInput>
             <TokenSelector
               type="sell"
               {...{
@@ -537,7 +537,7 @@ export function SwapTokensMarket({
               )
             }
           >
-            <div className="min-w-0 flex-1">
+            <AmountInput amount={amountOut} round={tradeType === TradeType.EXACT_INPUT ? "down" : undefined}>
               <Input
                 id={`${id}-amountOut`}
                 autoComplete="off"
@@ -563,7 +563,7 @@ export function SwapTokensMarket({
                 placeholder="0"
                 useFormReturn={useFormReturn}
               />
-            </div>
+            </AmountInput>
             <TokenSelector
               type="buy"
               {...{

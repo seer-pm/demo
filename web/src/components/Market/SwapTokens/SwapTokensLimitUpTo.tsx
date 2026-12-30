@@ -32,7 +32,7 @@ import { SwapTokensConfirmation } from "./SwapTokensConfirmation";
 import { TokenImage, TokenSelector } from "./TokenSelector";
 import { PotentialReturn } from "./components/PotentialReturn";
 import SwapButtons from "./components/SwapButtons";
-import { BalanceText, SlippageRow, TradeField } from "./components/TradeFields";
+import { AmountInput, BalanceText, SlippageRow, TradeField } from "./components/TradeFields";
 
 interface SwapFormValues {
   type: "buy" | "sell";
@@ -466,7 +466,7 @@ export function SwapTokensLimitUpto({
             </>
           }
         >
-          <div className="min-w-0 flex-1">
+          <AmountInput amount={amount} round={isUseMax ? undefined : "up"}>
             <Input
               id={`${id}-amount`}
               autoComplete="off"
@@ -499,7 +499,7 @@ export function SwapTokensLimitUpto({
               useFormReturn={useFormReturn}
               errorClassName="hidden"
             />
-          </div>
+          </AmountInput>
           <TokenSelector
             type="sell"
             {...{
@@ -520,7 +520,7 @@ export function SwapTokensLimitUpto({
           />
         </TradeField>
         <TradeField label="To receive" htmlFor={`${id}-amountOut`}>
-          <div className="min-w-0 flex-1">
+          <AmountInput amount={amountOut} round={"down"}>
             <Input
               id={`${id}-amountOut`}
               autoComplete="off"
@@ -537,7 +537,7 @@ export function SwapTokensLimitUpto({
               disabled
               useFormReturn={useFormReturn}
             />
-          </div>
+          </AmountInput>
           <TokenSelector
             type="buy"
             {...{

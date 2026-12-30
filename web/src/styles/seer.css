@@ -212,6 +212,11 @@
 .mk-tlabel { font-size: var(--fs-sm); color: var(--text-2); }
 /* The form's Input adds the utilities bg-base-100 and focus:outline-purple-primary, which outrank this layer */
 :is(.mk-tbox, .mk-tfield-box) .mk-tamount { width: 100%; min-width: 50px; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent !important; outline: none !important; font: var(--fw-medium) var(--fs-xl, 24px)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); appearance: textfield; }
+/* A rounded amount over its input, until the input takes focus */
+.mk-tround { position: relative; }
+.mk-tround:not(:focus-within) .mk-tamount.mk-tamount { color: transparent; -webkit-text-fill-color: transparent; }
+.mk-tround-v { position: absolute; inset: 0; overflow: hidden; pointer-events: none; font: var(--fw-medium) var(--fs-xl, 24px)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+.mk-tround:focus-within .mk-tround-v { display: none; }
 .mk-tamount::-webkit-outer-spin-button, .mk-tamount::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .mk-tamount::placeholder { color: var(--text-3); }
 .mk-tbal { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-2); }
