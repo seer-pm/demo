@@ -1,4 +1,5 @@
 import { useSearchParams } from "@/hooks/useSearchParams";
+import { SUPPORTED_CHAINS } from "@/lib/chains";
 import { FetchMarketParams, MarketStatus, VerificationStatus } from "@seer-pm/sdk";
 
 type MarketsOrderBy = NonNullable<FetchMarketParams["orderBy"]>;
@@ -6,20 +7,26 @@ type MarketsOrderBy = NonNullable<FetchMarketParams["orderBy"]>;
 export const MARKETS_VIEWS = ["grid", "list"] as const;
 export type MarketsView = (typeof MARKETS_VIEWS)[number];
 
+const MARKET_STATUSES = Object.values(MarketStatus);
+const VERIFICATION_STATUSES: VerificationStatus[] = ["verified", "verifying", "challenged", "not_verified"];
+const CHAINS = Object.values(SUPPORTED_CHAINS).map((chain) => String(chain.id));
+const ORDERS: MarketsOrderBy[] = ["liquidityUSD", "volumeUSD", "outcomesSupply", "openingTs", "creationDate"];
+
+/** A link can carry anything: only the values the list can filter by count, and none of them is no filter. */
+function readList<T extends string>(params: URLSearchParams, key: string, allowed: T[]): T[] | undefined {
+  const values = allowed.filter((value) => params.getAll(key).includes(value));
+  return values.length > 0 ? values : undefined;
+}
+
 function useMarketsSearchParams() {
   const [searchParams, setSearchParams] = useSearchParams();
   const marketName = searchParams.get("marketName") ?? undefined;
-  const marketStatusList =
-    searchParams.getAll("marketStatus").length === 0
-      ? undefined
-      : (searchParams.getAll("marketStatus") as MarketStatus[]);
-  const verificationStatusList =
-    searchParams.getAll("verificationStatus").length === 0
-      ? undefined
-      : (searchParams.getAll("verificationStatus") as VerificationStatus[]);
-  const chainsList = searchParams.getAll("chains").length === 0 ? undefined : searchParams.getAll("chains");
-  const orderBy = (searchParams.get("orderBy") || undefined) as FetchMarketParams["orderBy"];
-  const page = Number(searchParams.get("page") ?? 1);
+  const marketStatusList = readList(searchParams, "marketStatus", MARKET_STATUSES);
+  const verificationStatusList = readList(searchParams, "verificationStatus", VERIFICATION_STATUSES);
+  const chainsList = readList(searchParams, "chains", CHAINS);
+  const orderByParam = searchParams.get("orderBy");
+  const orderBy = ORDERS.find((order) => order === orderByParam);
+  const page = Math.max(1, Math.floor(Number(searchParams.get("page"))) || 1);
   const showMyMarkets = searchParams.get("myMarkets") === "true";
   const showConditionalMarkets = searchParams.get("conditionalMarkets") === "true";
   const showMarketsWithRewards = searchParams.get("rewardsMarkets") === "true";

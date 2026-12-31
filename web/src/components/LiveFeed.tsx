@@ -3,8 +3,9 @@ import { useIsConnectedAndSignedIn } from "@/hooks/useIsConnectedAndSignedIn";
 import { useLiveFeed } from "@/hooks/useLiveFeed";
 import { type LiveEvent, buildFeed, feedDay } from "@/lib/live-feed";
 import { paths } from "@/lib/paths";
-import { useMarkets } from "@seer-pm/react";
+import { type Market, fetchMarkets } from "@seer-pm/sdk";
 import { CHAINS, EfIcon } from "@seer-pm/ui-kit";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import MarketFavorite from "./Market/Header/MarketFavorite";
 
@@ -36,18 +37,39 @@ function FeedItem({ e }: { e: LiveEvent }) {
   );
 }
 
+/** `markets-search` answers with 100 markets at most, and the same id can be a market on more than one chain */
+const IDS_PER_SEARCH = 50;
+
+async function fetchFollowedMarkets(ids: string[]): Promise<Market[]> {
+  const chunks = Array.from({ length: Math.ceil(ids.length / IDS_PER_SEARCH) }, (_, i) =>
+    ids.slice(i * IDS_PER_SEARCH, (i + 1) * IDS_PER_SEARCH),
+  );
+  const results = await Promise.all(chunks.map((marketIds) => fetchMarkets({ marketIds, type: "" })));
+  return results.flatMap((result) => result.markets);
+}
+
 /** The markets the reader follows (their collections), as feed items: their events, then their states now */
 function useFollowingItems(enabled: boolean) {
   const signedIn = useIsConnectedAndSignedIn();
-  const { data: followed = [] } = useAllCollectionsMarkets();
-  const ids = useMemo(() => [...new Set(followed.map((x) => x.marketId))], [followed]);
-  const { data, isPending } = useMarkets({ marketIds: ids, type: "", disabled: !enabled || ids.length === 0 });
+  const followed = useAllCollectionsMarkets();
+  const ids = useMemo(() => [...new Set((followed.data ?? []).map((x) => x.marketId))].sort(), [followed.data]);
+  const markets = useQuery({
+    queryKey: ["useFollowedMarkets", ids],
+    enabled: enabled && ids.length > 0,
+    queryFn: () => fetchFollowedMarkets(ids),
+  });
   const items = useMemo(() => {
-    if (!data) return [];
-    const { events, latest } = buildFeed(data.markets, Date.now());
+    if (!markets.data) return [];
+    const { events, latest } = buildFeed(markets.data, Date.now());
     return [...events, ...latest];
-  }, [data]);
-  return { signedIn, items, loading: enabled && ids.length > 0 && isPending };
+  }, [markets.data]);
+  const failed = [followed, markets].find((query) => query.isError && !query.data);
+  return {
+    signedIn,
+    items,
+    loading: followed.isLoading || markets.isLoading,
+    retry: failed && (() => failed.refetch()),
+  };
 }
 
 /**
@@ -70,7 +92,8 @@ export function LiveFeed() {
   const [shown, setShown] = useState(PAGE);
   const [seen, setSeen] = useState<number | null>(null);
 
-  const { data: feed } = useLiveFeed();
+  const feedQuery = useLiveFeed();
+  const feed = feedQuery.data;
   const following = useFollowingItems(open && tab === "following");
   const items = tab === "all" ? (feed ? [...feed.events, ...feed.latest] : []) : following.items;
   const fresh = feed && seen !== null ? feed.events.filter((e) => (e.at ?? 0) > seen).length : 0;
@@ -187,7 +210,8 @@ export function LiveFeed() {
   // Swipe right to close (touch and pen)
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
-  const loading = tab === "all" ? !feed : following.loading;
+  const loading = tab === "all" ? feedQuery.isLoading : following.loading;
+  const retry = tab === "all" ? feedQuery.isError && !feed && (() => feedQuery.refetch()) : following.retry;
   const empty =
     tab === "following"
       ? following.signedIn
@@ -285,6 +309,13 @@ export function LiveFeed() {
           <ol className="if-feed-list">
             {loading ? (
               [0, 1, 2].map((n) => <li key={n} className="shimmer-container h-[104px] rounded-card" aria-hidden />)
+            ) : retry ? (
+              <li className="if-feed-empty" role="alert">
+                {tab === "following" ? "The markets you follow" : "The latest events"} could not be loaded.{" "}
+                <button type="button" className="mk-link" onClick={retry}>
+                  Try again
+                </button>
+              </li>
             ) : visible.length === 0 ? (
               <li className="if-feed-empty">{empty}</li>
             ) : (

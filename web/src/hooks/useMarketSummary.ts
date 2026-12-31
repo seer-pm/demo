@@ -18,11 +18,19 @@ import {
 
 type Row = { i: number; name: string; odd: number | null };
 
-/** What a reader learns from a market: its lead answer, the outcomes behind it and how to read them */
-export function useMarketSummary(market: Market) {
+/**
+ * What a reader learns from a market: its lead answer, the outcomes behind it and how to read them. The prices are
+ * the ones the market was indexed with, unless the caller has newer ones.
+ */
+export function useMarketSummary(market: Market, outcomePrices: (number | null)[] = market.odds) {
   const status = getMarketStatus(market);
   const type = getMarketType(market);
-  const odds = type === MarketTypes.MULTI_CATEGORICAL ? market.odds : rescaleOdds(market.odds);
+  const priceSum = outcomePrices.reduce<number>((sum, price) => sum + (isOdd(price) ? price : 0), 0);
+  /** Whether the numbers are the prices scaled down to add up to 100% */
+  const isScaled = type !== MarketTypes.MULTI_CATEGORICAL && priceSum > 100;
+  const scaled = isScaled ? rescaleOdds(outcomePrices) : outcomePrices;
+  // `rescaleOdds` reads a missing price as 0, which would say the outcome cannot happen
+  const odds = outcomePrices.map((price, i) => (isOdd(price) ? Number(scaled[i]) : Number.NaN));
   const { data: winning } = useWinningOutcomes(market, status);
   const { data: sorted } = useSortedOutcomes(odds, market, status);
   const closed = status === MarketStatus.CLOSED;
@@ -36,7 +44,6 @@ export function useMarketSummary(market: Market) {
   /** The Invalid outcome, kept out of `rows`; its price is null without a pool */
   const invalid =
     invalidIndex === -1 ? null : { i: invalidIndex, odd: isOdd(odds[invalidIndex]) ? odds[invalidIndex] : null };
-  const loading = market.odds.length === 0;
 
   const unit = getMarketUnit(market);
   const lower = displayScalarBound(market.lowerBound);
@@ -75,5 +82,5 @@ export function useMarketSummary(market: Market) {
     useIt = hasEstimate ? "= market estimate" : "";
   }
 
-  return { status, type, rows, invalid, outcomesCount, loading, prices, leadName, leadNum, leadUnit, useIt, closed };
+  return { status, type, rows, invalid, outcomesCount, isScaled, prices, leadName, leadNum, leadUnit, useIt, closed };
 }

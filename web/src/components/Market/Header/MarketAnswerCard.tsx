@@ -1,17 +1,18 @@
 import { useMarketSummary } from "@/hooks/useMarketSummary";
 import { usePoolTokensInfo } from "@/hooks/usePoolTokensInfo";
+import { SUPPORTED_CHAINS } from "@/lib/chains";
 import { isVerificationEnabled } from "@/lib/config";
 import { getChallengeRemainingTime } from "@/lib/date";
 import { formatUsd } from "@/lib/market-status";
 import { statusBadge } from "@/lib/market-status";
 import { paths } from "@/lib/paths";
-import { formatBigNumbers, shortenAddress } from "@/lib/utils";
-import { useTokenInfo } from "@seer-pm/react";
+import { displayBalance, formatBigNumbers, shortenAddress } from "@/lib/utils";
+import { useMarketOdds, useTokenInfo } from "@seer-pm/react";
 import { type Market, type MarketStatus, MarketTypes } from "@seer-pm/sdk";
 import { CHAINS, EfIcon } from "@seer-pm/ui-kit";
 import clsx from "clsx";
 import { type CSSProperties, type MouseEvent, useId, useState } from "react";
-import { zeroAddress } from "viem";
+import { formatUnits, zeroAddress } from "viem";
 import { useAccount } from "wagmi";
 import { AnswerSplit } from "./AnswerSplit";
 import { MarketPnL } from "./MarketHeader";
@@ -73,7 +74,14 @@ function showOutcomes(e: MouseEvent<HTMLAnchorElement>) {
 
 /** The market page's answer card (the design's if-card): what the market says, how to read it and how it resolves */
 export function MarketAnswerCard({ market }: { market: Market }) {
-  const s = useMarketSummary(market);
+  const { data: prices, isPending: isLoadingPrices } = useMarketOdds(market, true);
+  const s = useMarketSummary(market, prices);
+  const showsScale = s.isScaled && !s.closed && s.type !== MarketTypes.SCALAR && market.type !== "Futarchy";
+  const hasUnknownLiquidity =
+    market.liquidityUSD <= 0 &&
+    (Number(formatUnits(market.outcomesSupply, 18)) > 0.01 ||
+      market.poolBalance.some((pool) => (pool?.token0.balance ?? 0) > 0.01 || (pool?.token1.balance ?? 0) > 0.01));
+  const explorer = SUPPORTED_CHAINS[market.chainId]?.blockExplorers?.default;
   const badge = statusBadge(s.status, market.hasLiquidity);
   const { address } = useAccount();
   const isConditional = market.parentMarket.id !== zeroAddress;
@@ -81,15 +89,9 @@ export function MarketAnswerCard({ market }: { market: Market }) {
   const [open, setOpen] = useState(false);
   const drawerId = useId();
 
-  const lead = s.rows[0];
   const others = s.rows.slice(1, 4);
   const more = s.rows.length - 1 - others.length;
   const pctNum = s.leadNum.endsWith("%") ? s.leadNum.slice(0, -1) : "";
-  const showsChance =
-    !s.closed &&
-    lead?.odd != null &&
-    market.type !== "Futarchy" &&
-    (s.type === MarketTypes.CATEGORICAL || s.type === MarketTypes.MULTI_CATEGORICAL);
   const verification = market.verification && isVerificationEnabled(market.chainId) ? market.verification : undefined;
   const v = verification ? VERIFICATION[verification.status as keyof typeof VERIFICATION] : undefined;
 
@@ -156,7 +158,7 @@ export function MarketAnswerCard({ market }: { market: Market }) {
         )}
       </dl>
 
-      {s.loading ? (
+      {isLoadingPrices && !s.closed ? (
         <div className="shimmer-container h-[120px] rounded-card" aria-hidden />
       ) : (
         <div className="if-answer">
@@ -218,15 +220,18 @@ export function MarketAnswerCard({ market }: { market: Market }) {
         </div>
       )}
 
-      {showsChance && lead?.odd != null && (
+      {showsScale && (
         <p className="if-means">
-          {lead.odd.toFixed(1)}% means traders pay {(lead.odd / 100).toFixed(2)} {collateral?.symbol ?? "collateral"}{" "}
-          for a token that pays 1 {collateral?.symbol ?? "collateral"} if the answer is {lead.name}.
+          These are the outcome prices, scaled to add up to 100%. The outcomes list has the price each one trades at.
         </p>
       )}
 
       <p className="if-quiet">
-        <span>{formatUsd(market.liquidityUSD)} in pools</span>
+        {hasUnknownLiquidity ? (
+          <span title="The pools hold tokens whose value in USD is not known">? in pools</span>
+        ) : (
+          <span>{formatUsd(market.liquidityUSD)} in pools</span>
+        )}
         <span>{formatUsd(market.volumeUSD)} traded</span>
         <span>
           {s.outcomesCount} {s.outcomesCount === 1 ? "outcome" : "outcomes"}
@@ -263,6 +268,34 @@ export function MarketAnswerCard({ market }: { market: Market }) {
                 <b>Pools</b>
                 <PoolsTable market={market} status={s.status} />
               </div>
+              <div className="if-drawer-row">
+                <b>Open interest</b>
+                <p>
+                  {displayBalance(market.outcomesSupply, 18, true)} {collateral?.symbol} (
+                  {formatUsd(market.openInterestUSD)})
+                </p>
+              </div>
+              <div className="if-drawer-row">
+                <b>Volume</b>
+                <p>
+                  {formatUsd(market.volumeUSD)} traded, {formatUsd(market.volumeNotionalUSD)} notional
+                </p>
+              </div>
+              {explorer && (
+                <div className="if-drawer-row">
+                  <b>Contract</b>
+                  <p>
+                    <a
+                      className="mk-link"
+                      href={`${explorer.url}/address/${market.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {shortenAddress(market.id)} on {explorer.name} ↗
+                    </a>
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </div>

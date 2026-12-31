@@ -447,7 +447,6 @@ export function Outcomes({ market, images, activeOutcomes, onOutcomeChange, onTr
   const rows = (isFutarchy ? [0, 1] : market.wrappedTokens.map((_, j) => j)).map((j) =>
     indexesOrderedByOdds && !isFutarchy ? indexesOrderedByOdds[j] : j,
   );
-  const isPercent = marketType !== MarketTypes.SCALAR && marketType !== MarketTypes.MULTI_CATEGORICAL;
 
   const name = (i: number) => (
     <>
@@ -481,9 +480,8 @@ export function Outcomes({ market, images, activeOutcomes, onOutcomeChange, onTr
     <div ref={panelRef} className="relative">
       {!isFutarchy && (
         <p className="mk-panel-lead">
-          {isPercent
-            ? "The price of each outcome token. Each pool sets its own, so they need not add up to 100%."
-            : "The price of each outcome token, in the market's collateral."}
+          The price of each outcome token, in cents of its collateral. Each pool sets its own, so they need not add up
+          to 100¢.
         </p>
       )}
       <div className="ef-table-wrap mk-otable">
@@ -551,7 +549,7 @@ export function Outcomes({ market, images, activeOutcomes, onOutcomeChange, onTr
                         <Spinner />
                       ) : (
                         <span className="mk-oprice">
-                          <DisplayOdds odd={odd} marketType={marketType} />
+                          <DisplayOdds odd={odd} />
                           {!invalid && <MultiScalarEstimate market={market} odds={odd} />}
                         </span>
                       )}

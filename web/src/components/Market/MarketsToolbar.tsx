@@ -7,7 +7,7 @@ import { type FetchMarketParams, MarketStatus, type VerificationStatus } from "@
 import { EfIcon, Sheet } from "@seer-pm/ui-kit";
 import clsx from "clsx";
 import debounce from "lodash.debounce";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 type Option = { value: string; label: string };
 
@@ -268,9 +268,13 @@ export function MarketsToolbar({
   const p = useMarketsSearchParams();
   const [name, setName] = useState(p.marketName ?? "");
   useEffect(() => setName(p.marketName ?? ""), [p.marketName]);
-  // The setter reads the URL each time it runs, so one debounced instance serves the whole mount
   const asc = !!p.orderBy && p.orderDirection === "asc";
-  const pushName = useMemo(() => debounce((v: string) => p.setMarketName(v), 300), []);
+  // One debounced instance serves the whole mount, and calls the setter of the last render: each setter writes on
+  // top of the query it was made with, so an older one would drop the filters added since
+  const setMarketNameRef = useRef(p.setMarketName);
+  setMarketNameRef.current = p.setMarketName;
+  const pushName = useMemo(() => debounce((v: string) => setMarketNameRef.current(v), 300), []);
+  useEffect(() => () => pushName.cancel(), [pushName]);
 
   /** Every applied filter as a removable chip, with the setter value that drops just that one */
   const without = <T,>(list: T[] | undefined, x: T) => {

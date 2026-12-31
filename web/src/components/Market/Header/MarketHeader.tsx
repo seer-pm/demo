@@ -145,7 +145,7 @@ function OutcomesInfo({
               {market.type === "Generic" && market.id !== "0x000" && (
                 <div className="flex space-x-10 items-center">
                   <div className="text-[24px] font-semibold">
-                    {odds.length === 0 ? <Spinner /> : <DisplayOdds odd={odds[i]} marketType={getMarketType(market)} />}
+                    {odds.length === 0 ? <Spinner /> : <DisplayOdds odd={odds[i]} />}
                   </div>
                 </div>
               )}

@@ -17,6 +17,7 @@ import type { FetchMarketParams, Market, PoolHourDatasSets } from "@seer-pm/sdk"
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Address } from "viem";
+import { navigate } from "vike/client/router";
 
 async function fetchCharts(markets: Market[]): Promise<Record<Address, PoolHourDatasSets>> {
   const response = await fetch(
@@ -171,6 +172,10 @@ function Markets() {
   useEffect(() => {
     const v = localStorage.getItem(VIEW_KEY);
     if (v === "grid" || v === "list") setStored(v);
+  }, []);
+  // Links from when the app routed by hash, as /#/markets/100/0x...
+  useEffect(() => {
+    if (/^#\/markets\/\d+\/0x[0-9a-fA-F]{40}/.test(window.location.hash)) navigate(window.location.hash.slice(1));
   }, []);
   const view = params.view ?? stored ?? "grid";
   const onViewChange = (v: MarketsView) => {

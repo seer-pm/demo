@@ -42,6 +42,9 @@
 .mk-dtable td.num { white-space: nowrap; }
 .mk-dtable tbody tr:last-child th { border-bottom: 0; }
 .mk-dtable .mk-link { font-size: inherit; }
+/* What a conditional market depends on, under its question */
+.mk-cond { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; white-space: normal; font-size: var(--fs-sm); font-weight: var(--fw-regular, 400); color: var(--text-2); }
+.mk-cond b { font-weight: var(--fw-medium); color: var(--text); }
 .mk-rnext { display: inline-flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .mk-alerts { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
 .mk-alerts:empty { display: none; }

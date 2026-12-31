@@ -4,7 +4,9 @@ import { paths } from "@/lib/paths";
 import { shortenAddress } from "@/lib/utils";
 import type { Market } from "@seer-pm/sdk";
 import { CHAINS } from "@seer-pm/ui-kit";
+import { zeroAddress } from "viem";
 import MarketFavorite from "./Header/MarketFavorite";
+import { MarketCondition } from "./MarketCondition";
 
 function MarketRow({ market }: { market: Market }) {
   const s = useMarketSummary(market);
@@ -15,6 +17,7 @@ function MarketRow({ market }: { market: Market }) {
         <a href={paths.market(market)} title={market.marketName}>
           {market.marketName}
         </a>
+        {market.parentMarket.id !== zeroAddress && <MarketCondition market={market} />}
       </th>
       <td className="mk-asked">
         {market.creator ? (
@@ -26,12 +29,10 @@ function MarketRow({ market }: { market: Market }) {
         )}
       </td>
       <td className="mk-cut" title={s.prices}>
-        {s.loading ? "…" : s.prices || "–"}
+        {s.prices || "–"}
       </td>
       <td className="mk-cut" title={use}>
-        {s.loading ? (
-          "…"
-        ) : s.useIt ? (
+        {s.useIt ? (
           <>
             {s.leadNum && !s.closed && <b className="if-key-num">{s.leadNum}</b>} {s.useIt}
           </>
