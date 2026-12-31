@@ -6519,7 +6519,7 @@ __metadata:
   peerDependencies:
     "@seer-pm/contracts-ts": "*"
     "@seer-pm/order-book": "*"
-    "@seer-pm/sdk": ~0.0.20
+    "@seer-pm/sdk": ~0.0.24
     "@tanstack/react-query": ">=5.0.0"
     "@wagmi/core": ">=2.0.0"
     react: ">=18.0.0"
