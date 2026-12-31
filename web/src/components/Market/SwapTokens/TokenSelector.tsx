@@ -21,6 +21,8 @@ interface TokenSelectorProps {
   outcomeImage?: string;
   isInvalidOutcome: boolean;
   outcomeText: string;
+  /** How the trade panel names the outcome */
+  sideName: string;
 }
 
 export const TokenSelector = ({
@@ -38,6 +40,7 @@ export const TokenSelector = ({
   outcomeImage,
   isInvalidOutcome,
   outcomeText,
+  sideName,
 }: TokenSelectorProps) => {
   const isTokenCollateral = isTwoStringsEqual(
     type === "sell" ? sellToken.address : buyToken.address,
@@ -121,7 +124,6 @@ export const TokenSelector = ({
   })();
 
   // Determine if current token is from parent market
-  const currentToken = type === "sell" ? sellToken : buyToken;
   const hasSameSymbol = sellToken.symbol === buyToken.symbol;
   const isParentToken =
     isTokenCollateral && parentMarket && !isUndefined(fixedCollateral) && market.type !== "Futarchy" && hasSameSymbol;
@@ -129,8 +131,8 @@ export const TokenSelector = ({
   return (
     <div className="mk-ttoken">
       <div className="rounded-full w-6 h-6 overflow-hidden flex-shrink-0">{imageElement}</div>
-      <p className="mk-ttoken-sym">
-        {currentToken.symbol}
+      <p className="mk-ttoken-sym" title={isTokenCollateral ? undefined : outcomeText}>
+        {isTokenCollateral ? selectedCollateral.symbol : sideName}
         {isParentToken && <span className="text-[12px] italic text-base-content/70 font-normal ml-1">(parent)</span>}
       </p>
     </div>

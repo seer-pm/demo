@@ -50,6 +50,8 @@ interface SwapTokensLimitUptoProps {
   onCollateralChange?: (collateral: Token) => void;
   outcomeImage?: string;
   isInvalidOutcome: boolean;
+  /** How the token names what is traded */
+  sideName: string;
 }
 
 export function SwapTokensLimitUpto({
@@ -61,6 +63,7 @@ export function SwapTokensLimitUpto({
   onCollateralChange,
   outcomeImage,
   isInvalidOutcome,
+  sideName,
 }: SwapTokensLimitUptoProps) {
   const id = useId();
   const limitPriceRef = useRef<HTMLInputElement | null>(null);
@@ -440,14 +443,18 @@ export function SwapTokensLimitUpto({
             !isFetchingBalance && (
               <p className="mk-tview">
                 {hasNothingToSell
-                  ? `You have no ${sellToken.symbol} for this order.`
+                  ? `You have no ${swapType === "sell" ? `${sideName} shares` : sellToken.symbol} for this order.`
                   : "That is more than your balance. Use all of it and the order stops short of your price."}
               </p>
             )
           }
           aside={
             <>
-              <BalanceText token={sellToken} balance={balance} isLoading={isFetchingBalance} />
+              <BalanceText
+                token={swapType === "sell" ? { ...sellToken, symbol: "shares" } : sellToken}
+                balance={balance}
+                isLoading={isFetchingBalance}
+              />
               {balance > 0n && (
                 <button type="button" className="mk-link ml-2" onClick={swapMax}>
                   Max
@@ -506,6 +513,7 @@ export function SwapTokensLimitUpto({
               outcomeImage,
               isInvalidOutcome,
               outcomeText,
+              sideName,
             }}
           />
         </TradeField>
@@ -544,6 +552,7 @@ export function SwapTokensLimitUpto({
               outcomeImage,
               isInvalidOutcome,
               outcomeText,
+              sideName,
             }}
           />
         </TradeField>

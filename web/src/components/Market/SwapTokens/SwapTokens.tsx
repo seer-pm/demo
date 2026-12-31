@@ -332,6 +332,7 @@ export function SwapTokens({
             {...outcomeProps}
             collateralOptions={collateralOptions}
             onCollateralChange={onCollateralChange}
+            sideName={sideName}
           />
         );
       case "limit-order":

@@ -217,6 +217,8 @@
 .mk-tflip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .mk-tflip svg { width: 16px; height: 16px; fill: currentColor; transform: rotate(90deg); }
 .mk-ttoken { display: inline-flex; flex: none; align-items: center; gap: 6px; max-width: 180px; height: 36px; padding: 0 12px 0 6px; border-radius: 999px; background: var(--surface); box-shadow: var(--elev-1); color: var(--text); }
+/* An outcome's name can be long, and the amount beside it has to fit on a phone */
+.mk-tfield-box > .mk-ttoken { max-width: min(180px, 45%); }
 .mk-ttoken-sym { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 .mk-tquote { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding: 14px; border-radius: var(--radius-card); background: var(--surface-2); font-size: var(--fs-sm); }
 .mk-trow { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); color: var(--text-2); }

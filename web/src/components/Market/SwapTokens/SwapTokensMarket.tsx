@@ -50,7 +50,7 @@ interface SwapTokensMarketProps {
   onCollateralChange?: (collateral: Token) => void;
   outcomeImage?: string;
   isInvalidOutcome: boolean;
-  /** How the review button names what is traded */
+  /** How the token and the review button name what is traded */
   sideName: string;
   /** What to trade, above the amounts */
   renderTop?: (side: { swapType: "buy" | "sell"; setSwapType: (swapType: "buy" | "sell") => void }) => ReactNode;
@@ -447,7 +447,13 @@ export function SwapTokensMarket({
           <TradeField
             label="You pay"
             htmlFor={`${id}-amount`}
-            aside={<BalanceText token={sellToken} balance={balance} isLoading={isFetchingBalance} />}
+            aside={
+              <BalanceText
+                token={swapType === "sell" ? { ...sellToken, symbol: "shares" } : sellToken}
+                balance={balance}
+                isLoading={isFetchingBalance}
+              />
+            }
             onBoxClick={() => setFocus("amount")}
             footer={
               <QuickAmounts
@@ -526,6 +532,7 @@ export function SwapTokensMarket({
                 outcomeImage,
                 isInvalidOutcome,
                 outcomeText,
+                sideName,
               }}
             />
           </TradeField>
@@ -600,6 +607,7 @@ export function SwapTokensMarket({
                 outcomeImage,
                 isInvalidOutcome,
                 outcomeText,
+                sideName,
               }}
             />
           </TradeField>
