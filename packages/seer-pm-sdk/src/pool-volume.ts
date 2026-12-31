@@ -1,12 +1,14 @@
 import type { Address } from "viem";
 import { formatUnits } from "viem";
-import { decimalToFraction, encodeSqrtRatioX96 } from "./liquidity-utils";
+import { decimalToFraction, encodeSqrtRatioX96, sqrtPriceX96ToPrice } from "./liquidity-utils";
 import { isTwoStringsEqual } from "./quote-utils";
-import { getSqrtRatioAtTick, tickToPrice } from "./tick-math";
+import { getSqrtRatioAtTick } from "./tick-math";
 
 export type PoolVolumeInfo = {
   liquidity: bigint;
   tickSpacing: number;
+  /** The pool's exact price. Without it, the price is the one at `tick`, up to 0.01% lower. */
+  sqrtPriceX96?: bigint;
   tick: number;
   token0: Address;
   token1: Address;
@@ -63,7 +65,7 @@ export function getVolumeUntilPrice(
   swapType: "buy" | "sell",
 ): number {
   const isOutcomeToken0 = isTwoStringsEqual(pool.token0, outcome);
-  let currentSqrtPriceX96 = getSqrtRatioAtTick(pool.tick);
+  let currentSqrtPriceX96 = pool.sqrtPriceX96 ?? getSqrtRatioAtTick(pool.tick);
   const [num, den] = decimalToFraction(isOutcomeToken0 ? targetPrice : 1 / targetPrice);
   const targetSqrtPriceX96 = encodeSqrtRatioX96(num, den);
 
@@ -77,8 +79,9 @@ export function getVolumeUntilPrice(
       .filter((tick) => Number(tick.tickIdx) > pool.tick)
       .sort((a, b) => Number(a.tickIdx) - Number(b.tickIdx));
   } else {
+    // The pool's liquidity already counts the tick it is on, so going down crosses that one too
     relevantTicks = ticks
-      .filter((tick) => Number(tick.tickIdx) < pool.tick)
+      .filter((tick) => Number(tick.tickIdx) <= pool.tick)
       .sort((a, b) => Number(b.tickIdx) - Number(a.tickIdx));
   }
 
@@ -133,7 +136,8 @@ export function getPriceFromVolume(
   swapType: "buy" | "sell",
 ): number | undefined {
   const isOutcomeToken0 = isTwoStringsEqual(pool.token0, outcome);
-  const currentPrice = Number(tickToPrice(pool.tick, 18, true)[isOutcomeToken0 ? 0 : 1]);
+  const sqrtPriceX96 = pool.sqrtPriceX96 ?? getSqrtRatioAtTick(pool.tick);
+  const currentPrice = Number(sqrtPriceX96ToPrice(sqrtPriceX96, 18, true)[isOutcomeToken0 ? 0 : 1]);
 
   if (targetVolume <= 0) {
     return currentPrice;

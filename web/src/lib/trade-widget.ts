@@ -1,4 +1,4 @@
-import type { PoolTicksEntry } from "@/hooks/liquidity/pickPoolForVolume";
+import { type PoolTicksEntry, hasTicks } from "@/hooks/liquidity/pickPoolForVolume";
 import type { SwapOrderType } from "@/lib/trade-draft";
 import { isTwoStringsEqual } from "@/lib/utils";
 import { marketSupportsOrderBook } from "@seer-pm/order-book";
@@ -136,22 +136,41 @@ export function getSliderStep(min: number, max: number): number {
   return Number(((lead < 1.5 ? 1 : lead < 3.5 ? 2 : lead < 7.5 ? 5 : 10) * magnitude).toPrecision(1));
 }
 
+/** What to show of a quote's error. viem puts the request and its calldata in `message`, and one sentence apart. */
+export function getQuoteErrorText(error: Error): string {
+  return (error as Error & { shortMessage?: string }).shortMessage || error.message || "Error when quoting price";
+}
+
 /** The quoter's error for a swap that does not fit in a block, as when it runs past the end of a pool's liquidity. */
 export function isSwapTooLarge(error: Error): boolean {
   return (error as Error & { code?: unknown }).code === "INSUFFICIENT_LIQUIDITY";
 }
 
 /**
+ * Whether a quote may have failed because the pool cannot trade that much. Each quoter says so its own way, and none
+ * of them tells it apart from other reverts, so the amount still has to be compared with the pool's limit.
+ */
+export function isPoolLimitError(error: Error): boolean {
+  return (
+    isSwapTooLarge(error) ||
+    (error as Error & { code?: unknown }).code === "SWAP_REVERTS" ||
+    error.message === "No route found"
+  );
+}
+
+/**
  * The most a pool can trade, up to an outcome price of 0 or 1 or the end of its liquidity: what it takes of the
  * token paid in, or for an exact output what it gives. The first leaves out the pool's fee, so a swap of that size
- * stays short of the end.
+ * stays short of the end. Undefined when the pool's ticks are missing, since its liquidity would seem endless.
  */
 export function getMaxPoolAmount(
-  { poolInfo, ticks }: PoolTicksEntry,
+  pool: PoolTicksEntry,
   outcome: Address,
   swapType: "buy" | "sell",
   tradeType: TradeType,
-): number {
+): number | undefined {
+  if (!hasTicks(pool)) return undefined;
+  const { poolInfo, ticks } = pool;
   const collateral = isTwoStringsEqual(poolInfo.token0, outcome) ? poolInfo.token1 : poolInfo.token0;
   const [tokenIn, tokenOut] = swapType === "buy" ? [collateral, outcome] : [outcome, collateral];
   // The price of the token received, in the token paid, where the trade has nowhere left to go

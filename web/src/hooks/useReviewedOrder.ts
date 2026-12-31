@@ -9,13 +9,14 @@ import { useAccount } from "wagmi";
  * dialog closes, unless this one is already executing.
  *
  * Quotes expire in minutes, so `refresh` can return the same order at a newer quote for the dialog to show and
- * submit, or undefined to keep the one it has. Nothing is refreshed while the order executes.
+ * submit, undefined to keep the one it has while a quote is on its way, or null when the order can no longer be
+ * placed as reviewed, which closes the dialog. Nothing is refreshed while the order executes.
  */
 export function useReviewedOrder<T>(
   modalId: string,
   inputs: (string | number | undefined)[],
   isExecuting: boolean,
-  refresh?: (order: T) => T | undefined,
+  refresh?: (order: T) => T | undefined | null,
 ) {
   const { address, chainId } = useAccount();
   const maxSlippage = useGlobalState((state) => state.maxSlippage);
@@ -31,19 +32,19 @@ export function useReviewedOrder<T>(
     closeModal();
     setReviewedKey(undefined);
   };
-  const isOutdated = reviewedKey !== undefined && reviewedKey !== key && !isExecuting;
+  const canChange = reviewedKey !== undefined && !isExecuting;
+  const refreshed =
+    canChange && reviewedKey === key && orderRef.current !== undefined ? refresh?.(orderRef.current) : undefined;
+  if (refreshed) orderRef.current = refreshed;
+
+  const isOutdated = canChange && (reviewedKey !== key || refreshed === null);
   useEffect(() => {
     if (isOutdated) close();
   }, [isOutdated]);
 
-  const isOpen = reviewedKey !== undefined && !isOutdated;
-  if (isOpen && !isExecuting && orderRef.current) {
-    orderRef.current = refresh?.(orderRef.current) ?? orderRef.current;
-  }
-
   return {
     Modal,
-    order: isOpen ? orderRef.current : undefined,
+    order: reviewedKey !== undefined && !isOutdated ? orderRef.current : undefined,
     key,
     /** `quotedKey` is the `key` an order was quoted under; one whose inputs changed in the meantime does not open. */
     open: (order: T, quotedKey = key) => {

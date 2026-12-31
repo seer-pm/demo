@@ -10,14 +10,14 @@ import { useReviewedOrder } from "@/hooks/useReviewedOrder";
 import { useMarketTradeDraft, useOnTradeDraftCleared } from "@/hooks/useTradeFormDraft";
 import { NOT_ENOUGH_BALANCE_ERROR } from "@/lib/form-errors";
 import { QuestionIcon } from "@/lib/icons";
-import { isSwapTooLarge } from "@/lib/trade-widget";
+import { getQuoteErrorText, isSwapTooLarge } from "@/lib/trade-widget";
 import { displayNumber, isTwoStringsEqual } from "@/lib/utils";
 import { toDecimalPrice } from "@seer-pm/order-book/v4";
 import { useQuoteTrade } from "@seer-pm/react";
 import { isTradingCredits } from "@seer-pm/sdk";
 import { Market } from "@seer-pm/sdk";
 import { decimalToFraction, encodeSqrtRatioX96 } from "@seer-pm/sdk";
-import { type Token, getCollateralPerShare } from "@seer-pm/sdk";
+import { type Token, getCollateralPerShare, getOutcomeTokenVolume } from "@seer-pm/sdk";
 import { getActivePrimaryCollateral } from "@seer-pm/sdk";
 import { type CompleteSetQuoteResult, TradeType } from "@seer-pm/sdk";
 import { getSqrtRatioAtTick } from "@seer-pm/sdk/tick-math";
@@ -82,7 +82,7 @@ export function SwapTokensLimitUpto({
     fixedCollateral?.address,
   );
   const poolInfo = ticksByPool && pickPoolForVolume(ticksByPool)?.poolInfo;
-  const currentSqrtPriceX96 = poolInfo ? getSqrtRatioAtTick(poolInfo.tick) : 0n;
+  const currentSqrtPriceX96 = poolInfo ? (poolInfo.sqrtPriceX96 ?? getSqrtRatioAtTick(poolInfo.tick)) : 0n;
   const useFormReturn = useForm<SwapFormValues>({
     mode: "all",
     defaultValues: {
@@ -143,16 +143,10 @@ export function SwapTokensLimitUpto({
     debounceLimitPrice ? Number(debounceLimitPrice) : undefined,
     selectedCollateral.address,
   );
-  const limitPriceFromVolume = usePriceFromVolume(
-    market,
-    outcomeToken.address,
-    swapType,
-    tradeType === TradeType.EXACT_INPUT ? Number(amountOut) : Number(amount),
-    selectedCollateral.address,
-  );
 
   const isTradingCreditsCollateral = isTradingCredits(market.chainId, selectedCollateral.address);
 
+  // The market without its outcome index quotes the direct swap only: a complete-set route moves other pools
   const {
     data: quoteData,
     isLoading: quoteIsLoading,
@@ -167,6 +161,14 @@ export function SwapTokensLimitUpto({
     swapType,
     tradeType,
     maxSlippage,
+    market,
+  );
+  const limitPriceFromVolume = usePriceFromVolume(
+    market,
+    outcomeToken.address,
+    swapType,
+    getOutcomeTokenVolume(quoteData, swapType),
+    selectedCollateral.address,
   );
   // Explicit values: the defaults were seeded from the draft, so a bare reset()
   // would put the traded target price back instead of clearing the form.
@@ -213,7 +215,11 @@ export function SwapTokensLimitUpto({
     "confirm-swap-modal",
     [selectedCollateral.address, swapType, tradeType, isUseMax ? `max ${amount}` : limitPrice],
     tradeTokens.isPending,
-    (order) => (quoteData && !isSettling && size === order.size ? { ...order, quote: quoteData } : undefined),
+    (order) => {
+      if (isSettling || quoteIsLoading) return undefined;
+      if (!quoteData || size !== order.size) return null;
+      return { ...order, quote: quoteData };
+    },
   );
   const reviewed = dialog.order;
 
@@ -307,14 +313,14 @@ export function SwapTokensLimitUpto({
   }, [balance]);
 
   useEffect(() => {
-    setOutcomeDraft("limit", outcomeToken.address, { limitPrice });
-  }, [outcomeToken.address, limitPrice, setOutcomeDraft]);
+    setOutcomeDraft("limit", outcomeToken.address, { limitPrice, collateral: selectedCollateral.address });
+  }, [outcomeToken.address, selectedCollateral.address, limitPrice, setOutcomeDraft]);
 
-  // Clear the inputs when the traded pair changes, but never on the first render:
-  // that would throw away the draft we just restored. defaultValue "" because the
-  // form defaults were seeded from that same draft.
+  // Clear the inputs when the traded pair changes. On the first render that is only when the
+  // restored price was typed in another collateral. defaultValue "" because the form defaults
+  // were seeded from that same draft.
   const pairKey = selectedCollateral.address;
-  const pairKeyRef = useRef(pairKey);
+  const pairKeyRef = useRef<string>(draft?.collateral ?? pairKey);
   useEffect(() => {
     if (pairKeyRef.current === pairKey) {
       return;
@@ -370,6 +376,7 @@ export function SwapTokensLimitUpto({
           content={
             <SwapTokensConfirmation
               trade={reviewed.quote.trade}
+              quoteData={reviewed.quote}
               closeModal={dialog.close}
               isLoading={tradeTokens.isPending}
               onSubmit={async (trade) => {
@@ -432,7 +439,7 @@ export function SwapTokensLimitUpto({
               errorClassName="hidden"
             />
           </div>
-          <TokenImage token={primaryCollateral} />
+          <TokenImage token={fixedCollateral ?? primaryCollateral} />
         </TradeField>
         <TradeField
           label="You will sell"
@@ -610,15 +617,13 @@ export function SwapTokensLimitUpto({
         )}
         {quoteError && (
           <Alert type="error">
-            {quoteError.message
-              ? quoteError.message === "No route found"
-                ? swapType === "sell"
-                  ? `Not enough liquidity to sell ${outcomeText} right now.`
-                  : "Not enough liquidity. Try to reduce the input price."
-                : isSwapTooLarge(quoteError)
-                  ? "This pool cannot reach that price in one order. Try one closer to the current price."
-                  : quoteError.message
-              : "Error when quoting price"}
+            {quoteError.message === "No route found"
+              ? swapType === "sell"
+                ? `Not enough liquidity to sell ${outcomeText} right now.`
+                : "Not enough liquidity. Try to reduce the input price."
+              : isSwapTooLarge(quoteError)
+                ? "This pool cannot reach that price in one order. Try one closer to the current price."
+                : getQuoteErrorText(quoteError)}
           </Alert>
         )}
 

@@ -97,7 +97,7 @@ async function withOnChainState(chainId: SupportedChain, pools: PoolInfo[], conf
         ],
       });
       if (state.status === "failure" || liquidity.status === "failure") return pool;
-      return { ...pool, tick: state.result[1], liquidity: liquidity.result };
+      return { ...pool, sqrtPriceX96: state.result[0], tick: state.result[1], liquidity: liquidity.result };
     }),
   );
 }

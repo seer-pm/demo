@@ -70,6 +70,9 @@ export function SwapTokensPicksOdds({
   const { getDraft, setDraft } = useMarketTradeDraft(market);
   const [chances, setChances] = useState<Record<number, string>>(() => getDraft()?.odds ?? {});
   useEffect(() => setDraft({ odds: chances }), [chances, setDraft]);
+  // Where several answers can win they split the payout, so a price is what a share is expected to pay, not a chance
+  const isShared = getMarketType(market) !== MarketTypes.CATEGORICAL;
+  const unit = isShared ? "¢" : "%";
 
   const rows = picks.map((index) => {
     const now = isOdd(odds[index]) ? odds[index] : undefined;
@@ -83,7 +86,7 @@ export function SwapTokensPicksOdds({
   const widest = rows.filter((row) => row.side).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap))[0];
   const trade = (row: (typeof rows)[number]) => onTradeGap(row.index, Number((row.chance! / 100).toFixed(6)));
   const names = (side: "buy" | "sell") =>
-    rows.filter((row) => row.side === side).map((row) => `${row.name} to ${row.chance}%`);
+    rows.filter((row) => row.side === side).map((row) => `${row.name} to ${row.chance}${unit}`);
   const [buys, sells] = [names("buy"), names("sell")];
 
   return (
@@ -91,13 +94,15 @@ export function SwapTokensPicksOdds({
       {rows.length > 0 && (
         <div className="mk-todds">
           <div className="mk-tfield-l is-lead">
-            <span>
-              {getMarketType(market) === MarketTypes.CATEGORICAL
-                ? "Your chance each pick wins"
-                : "Your chance each pick is an answer"}
-            </span>
+            <span>{isShared ? "What you expect each share to pay" : "Your chance each pick wins"}</span>
             <span className="mk-tfield-a">Market</span>
           </div>
+          {isShared && (
+            <p>
+              The winners split one payout: if 2 win, each of their shares pays 50¢. Enter the chance your pick wins
+              times what it would pay then.
+            </p>
+          )}
           {rows.map((row) => (
             <div key={row.index} className="mk-todds-r">
               <span title={row.name}>{row.name}</span>
@@ -107,25 +112,30 @@ export function SwapTokensPicksOdds({
                 min={0}
                 max={100}
                 step="any"
-                aria-label={`Your chance for ${row.name}, in percent`}
+                aria-label={
+                  isShared
+                    ? `What you expect a share of ${row.name} to pay, in cents`
+                    : `Your chance for ${row.name}, in percent`
+                }
                 aria-invalid={!row.isValid}
                 placeholder={row.now?.toFixed(1) ?? ""}
                 value={row.typed ?? ""}
                 onChange={(e) => setChances((current) => ({ ...current, [row.index]: e.target.value }))}
                 onWheel={(e) => e.currentTarget.blur()}
               />
-              <span className="mk-tunit">%</span>
+              <span className="mk-tunit">{unit}</span>
               {row.side ? (
                 <button
                   type="button"
                   data-side={row.side}
-                  aria-label={`${row.side === "buy" ? "Buy" : "Sell"} ${row.name} to ${row.chance}%`}
+                  aria-label={`${row.side === "buy" ? "Buy" : "Sell"} ${row.name} to ${row.chance}${unit}`}
                   onClick={() => trade(row)}
                 >
-                  {row.now!.toFixed(1)}%
+                  {row.now!.toFixed(1)}
+                  {unit}
                 </button>
               ) : (
-                <b>{isLoading ? "…" : row.now === undefined ? "—" : `${row.now.toFixed(1)}%`}</b>
+                <b>{isLoading ? "…" : row.now === undefined ? "—" : `${row.now.toFixed(1)}${unit}`}</b>
               )}
             </div>
           ))}

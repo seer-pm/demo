@@ -104,7 +104,7 @@ export function MultiScalarSummary({
       <RangeField
         bare
         label={`If ${name} gets`}
-        aside={`${value.toLocaleString("en-US")} ${total.unit}`}
+        aside={`${value.toLocaleString("en-US")} of ${total.value.toLocaleString("en-US")} ${total.unit}`}
         inputLabel={`${total.unit} for ${name}`}
         min={0}
         max={total.value}
@@ -128,7 +128,8 @@ export function MultiScalarSummary({
         )}
       </p>
       <p className="mk-tnote">
-        Each share pays its {getOutcomeNoun(market)}'s {total.unit} ÷ {total.value.toLocaleString("en-US")}.
+        Each share pays its {getOutcomeNoun(market)}'s {total.unit} ÷ the sum of every answer. This assumes they add up
+        to {total.value.toLocaleString("en-US")}; if they add up to more, it pays less.
         {expected !== undefined && ` The market expects ~${expected}.`}
       </p>
       <ConditionNote condition={summary.condition} />
@@ -318,6 +319,9 @@ export function SwapTokensNumber({
         onChange={(next) => setValue(Math.round(next))}
         unit={total.unit}
       />
+      <p className="mk-tnote">
+        Prices are read as {total.unit} assuming every answer adds up to {total.value.toLocaleString("en-US")}.
+      </p>
       <SpendField
         amount={budget}
         onChange={setBudget}

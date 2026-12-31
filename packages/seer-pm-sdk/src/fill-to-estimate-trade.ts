@@ -4,7 +4,6 @@
  */
 
 import { type Address, type Client, zeroAddress } from "viem";
-import { sendTransaction, waitForTransactionReceipt } from "viem/actions";
 import type { AmmTrade } from "./amm-trade";
 import { fetchNeededApprovals, getApprovals7702 } from "./approvals";
 import type { SupportedChain } from "./chains";
@@ -14,6 +13,7 @@ import type { Execution } from "./execution";
 import { type FillToEstimateLeg, type FillToEstimatePlan, getCollateralDrawdown } from "./fill-to-estimate-plan";
 import type { Market } from "./market-types";
 import { getRouterAddress } from "./router-addresses";
+import { sendAndWait } from "./send-and-wait";
 import { getSplitExecution } from "./split-position";
 import { getMaximumAmountIn, getMinimumAmountOut, getTradeAmountIn, getTradeAmountOut } from "./trade-utils";
 import { isTradingCredits } from "./trading-credits";
@@ -226,30 +226,6 @@ export async function buildFillToEstimateCalls7702(params: FillToEstimateTradePa
 }
 
 type LegStatusReporter = (status: FillToEstimateLegExecutionStatus) => void;
-
-async function sendAndWait(
-  client: Client,
-  account: Address,
-  call: Execution,
-  reportStatus: LegStatusReporter,
-): Promise<`0x${string}`> {
-  reportStatus("awaiting_wallet");
-  const hash = await sendTransaction(client, { ...call, account, chain: client.chain });
-  reportStatus("confirming");
-  let isCancelled = false;
-  const receipt = await waitForTransactionReceipt(client, {
-    hash,
-    onReplaced: ({ reason }) => {
-      isCancelled = reason !== "repriced";
-    },
-  });
-  // Each step spends what the one before it left in the wallet, so the ones after a failed step must not run
-  if (receipt.status === "reverted" || isCancelled) {
-    const message = isCancelled ? "Transaction cancelled" : "Transaction reverted";
-    throw Object.assign(new Error(message), { shortMessage: message });
-  }
-  return receipt.transactionHash;
-}
 
 async function sendApprovalCalls(
   client: Client,

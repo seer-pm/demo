@@ -13,6 +13,7 @@ import {
 } from "@seer-pm/sdk";
 import { REALITY_TEMPLATE_SINGLE_SELECT, REALITY_TEMPLATE_UINT } from "@seer-pm/sdk";
 import type { Market } from "@seer-pm/sdk";
+import { getSqrtRatioAtTick } from "@seer-pm/sdk/tick-math";
 import { Address, parseUnits, zeroAddress } from "viem";
 import { describe, expect, it } from "vitest";
 
@@ -281,6 +282,27 @@ describe("pool-volume", () => {
       token1,
     };
     expect(getPriceFromVolume(pool, [], 0.001, token0, "buy")).toBeUndefined();
+  });
+
+  it("crosses the tick the pool is on when the price goes down", () => {
+    const liquidity = 10n ** 20n;
+    // All the liquidity starts at the pool's own tick, so none of it is below
+    const pool = { liquidity, tickSpacing: 60, tick: -8040, token0, token1 };
+    const ticks = [
+      { tickIdx: "-8040", liquidityNet: String(liquidity) },
+      { tickIdx: "-6000", liquidityNet: String(-liquidity) },
+    ];
+    expect(getVolumeUntilPrice(pool, ticks, 0.1, token0, "sell")).toBe(0);
+    expect(getVolumeUntilPrice(pool, ticks, 0.5, token0, "buy")).toBeGreaterThan(0);
+
+    // Half way into the tick, what is left is L * (1 / sqrt(p at the tick) - 1 / sqrt(p now))
+    const [atTick, atNextTick] = [getSqrtRatioAtTick(-8040), getSqrtRatioAtTick(-8039)];
+    const sqrtPriceX96 = (atTick + atNextTick) / 2n;
+    const inverse = (sqrt: bigint) => 2 ** 96 / Number(sqrt);
+    expect(getVolumeUntilPrice({ ...pool, sqrtPriceX96 }, ticks, 0.1, token0, "sell")).toBeCloseTo(
+      100 * (inverse(atTick) - inverse(sqrtPriceX96)),
+      8,
+    );
   });
 
   it("includes final segment when target is beyond the last initialized tick", () => {

@@ -3,7 +3,7 @@ import { useCheck7702Support } from "@/hooks/useCheck7702Support";
 import { formatFillToEstimateLegPreview } from "@/lib/fill-to-estimate-display";
 import { CheckCircleIcon, CloseCircleOutlineIcon, ExclamationCircleIcon, LoadingIcon } from "@/lib/icons";
 import { getMultiScalarTotal } from "@/lib/trade-widget";
-import { displayNumber } from "@/lib/utils";
+import { displayNumber, roundAmount } from "@/lib/utils";
 import { type FillToEstimateLegExecutionStatus, getMarketUnit } from "@seer-pm/sdk";
 import type { Market } from "@seer-pm/sdk";
 import { formatUnits } from "viem";
@@ -110,6 +110,9 @@ export function FillToEstimateConfirmation({
   const { market, plan, collateralToken: collateral, maxNetSpend, maxPeakCollateralUse } = order;
   const format = (amount: bigint) =>
     `${displayNumber(Number(formatUnits(amount, collateral.decimals)), 4)} ${collateral.symbol}`;
+  /** A guarantee, rounded so the order never does worse than what is shown. */
+  const formatBound = (amount: bigint, direction: "up" | "down") =>
+    `${roundAmount(formatUnits(amount, collateral.decimals), direction)} ${collateral.symbol}`;
   const isExecuting = legExecutionStatuses !== null;
   const supports7702 = useCheck7702Support();
 
@@ -134,11 +137,11 @@ export function FillToEstimateConfirmation({
         </div>
         <div className="flex items-center justify-between gap-2 text-[14px]">
           <span>{maxNetSpend < 0n ? "Net received, at least" : "Net spend, at most"}</span>
-          <span>{format(maxNetSpend < 0n ? -maxNetSpend : maxNetSpend)}</span>
+          <span>{maxNetSpend < 0n ? formatBound(-maxNetSpend, "down") : formatBound(maxNetSpend, "up")}</span>
         </div>
         <div className="flex items-center justify-between gap-2 text-[14px]">
           <span>Out of your wallet at once, at most</span>
-          <span>{format(maxPeakCollateralUse)}</span>
+          <span>{formatBound(maxPeakCollateralUse, "up")}</span>
         </div>
         <div className="flex items-center justify-between gap-2 text-[14px] text-black-secondary">
           <span>Your limit</span>

@@ -1,16 +1,10 @@
 import { useGetTradeInfo } from "@/hooks/trade/useGetTradeInfo";
 import { useCheck7702Support } from "@/hooks/useCheck7702Support";
-import { filterChain } from "@/lib/chains";
 import { RightArrow } from "@/lib/icons";
 import { getSplitStepMarketLabel } from "@/lib/split-steps";
 import { displayBalance, displayNumber, isTwoStringsEqual } from "@/lib/utils";
-import type { CompleteSetQuoteResult, Token } from "@seer-pm/sdk";
-import {
-  countCompleteSetBatches,
-  getActiveCollateralProfile,
-  getActiveCreditsSymbol,
-  getSplitSteps,
-} from "@seer-pm/sdk";
+import type { CompleteSetQuoteResult, Psm3Leg, Token } from "@seer-pm/sdk";
+import { countCompleteSetBatches, getActiveCreditsSymbol, getSplitSteps } from "@seer-pm/sdk";
 import { type AmmTrade } from "@seer-pm/sdk";
 import clsx from "clsx";
 import { type ReactNode, useEffect, useState } from "react";
@@ -291,24 +285,26 @@ function ShowCompleteSetSummary({
 
 function ShowSwapSummary({
   trade,
+  psm3Leg,
   collateral,
   isTradingCredits,
   outcomeToken,
 }: {
   trade: AmmTrade;
+  psm3Leg: Psm3Leg | undefined;
   collateral: Token;
   isTradingCredits: boolean;
   outcomeToken: Token;
 }) {
   const [isInvertedPrice, toggleInvertedPrice] = useState(false);
-  const tradeInfo = useGetTradeInfo(trade)!;
+  const tradeInfo = useGetTradeInfo(trade, psm3Leg, collateral)!;
 
   useEffect(() => {
     const isOutcomeInputToken = isTwoStringsEqual(tradeInfo.inputAddress, outcomeToken.address);
     toggleInvertedPrice(!isOutcomeInputToken);
   }, [tradeInfo.inputAddress, outcomeToken.address]);
 
-  let {
+  const {
     inputToken,
     outputToken,
     inputAmount,
@@ -320,16 +316,7 @@ function ShowSwapSummary({
     invertedPrice,
   } = tradeInfo;
 
-  const primaryCollateral = getActiveCollateralProfile(filterChain(trade.chainId)).primary.address;
   const isExactInput = trade.tradeType === 0;
-  outputToken = outputToken?.slice(0, 31);
-
-  price = !isTwoStringsEqual(collateral.address, primaryCollateral)
-    ? (Number(outputAmount) / Number(inputAmount)).toFixed(2)
-    : price;
-  invertedPrice = !isTwoStringsEqual(collateral.address, primaryCollateral)
-    ? (1 / Number(price)).toFixed(2)
-    : invertedPrice;
 
   return (
     <>
@@ -423,6 +410,7 @@ export function SwapTokensConfirmation({
       ) : (
         <ShowSwapSummary
           trade={trade}
+          psm3Leg={quoteData?.psm3Leg}
           collateral={collateral}
           isTradingCredits={isTradingCredits}
           outcomeToken={outcomeToken}

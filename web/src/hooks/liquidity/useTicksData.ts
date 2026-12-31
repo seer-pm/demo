@@ -43,7 +43,7 @@ export const useTicksData = (
     | undefined,
     Error
   >({
-    queryKey: ["useTicksData", market.id, outcomeTokenIndex, pairCollateral],
+    queryKey: ["useTicksData", market.chainId, market.id, outcomeTokenIndex, pairCollateral],
     queryFn: async () => {
       const { token0, token1 } = pairCollateral
         ? getToken0Token1(market.wrappedTokens[outcomeTokenIndex], pairCollateral)

@@ -1,7 +1,7 @@
 import type { useBuyToPrice } from "@/hooks/trade/useBuyToPrice";
 import { useReviewedOrder } from "@/hooks/useReviewedOrder";
 import { NOT_ENOUGH_BALANCE_ERROR } from "@/lib/form-errors";
-import { isSwapTooLarge } from "@/lib/trade-widget";
+import { getQuoteErrorText, isSwapTooLarge } from "@/lib/trade-widget";
 import { parseAmount } from "@/lib/utils";
 import type { AmmTrade, Token } from "@seer-pm/sdk";
 import { useAccount } from "wagmi";
@@ -38,8 +38,12 @@ export function BuyToPriceOrder({
     "confirm-target-modal",
     [collateral.address, order.outcomeToken.address, target, budget],
     tradeTokens.isPending,
-    // The spend follows the pool, so the same number and budget can come to another purchase
-    (current) => (quote && order.spend === current.spend ? { ...current, trade: quote.trade } : undefined),
+    (current) => {
+      if (isQuoting) return undefined;
+      // The spend follows the pool, so the same number and budget can come to another purchase, or to none
+      if (!quote || order.error || order.spend !== current.spend) return null;
+      return { ...current, trade: quote.trade };
+    },
   );
   const isOverBalance = !!account && balance !== undefined && parseAmount(budget, collateral.decimals) > balance;
 
@@ -87,7 +91,7 @@ export function BuyToPriceOrder({
             ? "Not enough liquidity in this pool for that amount."
             : isSwapTooLarge(order.error)
               ? "This pool cannot take that much in one order. Try a smaller amount."
-              : order.error.message}
+              : getQuoteErrorText(order.error)}
         </p>
       )}
       <SlippageRow />

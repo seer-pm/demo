@@ -190,7 +190,9 @@ async function quoteSellExactIn(
     maxSlippage,
     v4Hook,
   );
-  const sUsdsOut = uniswapQuote.value;
+  // The PSM3 leg is encoded before the pool pays, so it can only spend what the pool guarantees. Anything the pool
+  // pays over that stays in the wallet as sUSDS.
+  const sUsdsOut = (uniswapQuote.trade as AmmTrade).minimumAmountOut();
   const collateralOut = await previewPsm3SwapExactIn(
     client,
     chainId,

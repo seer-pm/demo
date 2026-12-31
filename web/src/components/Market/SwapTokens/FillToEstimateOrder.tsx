@@ -3,7 +3,7 @@ import {
   useFillToEstimateTrade,
 } from "@/hooks/fill-to-estimate/useFillToEstimateTrade";
 import { useReviewedOrder } from "@/hooks/useReviewedOrder";
-import { isSwapTooLarge } from "@/lib/trade-widget";
+import { getQuoteErrorText, isSwapTooLarge } from "@/lib/trade-widget";
 import type { FillToEstimatePlan, Market, Token } from "@seer-pm/sdk";
 import { useEffect, useRef } from "react";
 import { useAccount } from "wagmi";
@@ -89,7 +89,7 @@ export function FillToEstimateOrder({
             ? "Not enough liquidity in the pools for that amount."
             : isSwapTooLarge(review.error)
               ? "The pools cannot take that much in one order. Try a smaller amount."
-              : review.error.message}
+              : getQuoteErrorText(review.error)}
         </p>
       )}
       <SlippageRow />

@@ -8,11 +8,15 @@ export interface MarketDraft {
   tradeType: TradeType;
   amount: string;
   amountOut: string;
+  /** What the amounts were typed against: they mean something else in another collateral */
+  collateral?: string;
 }
 
 export interface LimitDraft {
   /** Only the target price: the fill-to-price amounts are derived from it and from pool liquidity. */
   limitPrice: string;
+  /** What the price was typed in. Undefined for a price that came from Set the odds. */
+  collateral?: string;
 }
 
 export interface FillToEstimateDraft {

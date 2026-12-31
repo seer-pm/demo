@@ -21,6 +21,7 @@ import { buildAmmTradeExecution, getTradeApprovals7702 } from "./execute-trade";
 import type { Execution } from "./execution";
 import { getMergeExecution } from "./merge-positions";
 import { getRouterAddress } from "./router-addresses";
+import { sendAndWait } from "./send-and-wait";
 import { getSplitExecution } from "./split-position";
 import type { TradeTokensProps } from "./trade-utils";
 import { getMaximumAmountIn } from "./trade-utils";
@@ -254,7 +255,7 @@ export async function buildCompleteSetTradeCalls7702(props: TradeTokensProps): P
 
 async function sendApprovalCalls(client: Client, account: Address, calls: Execution[]): Promise<void> {
   for (const call of calls) {
-    await sendTransaction(client, { ...call, account, chain: client.chain });
+    await sendAndWait(client, account, call);
   }
 }
 
@@ -285,16 +286,16 @@ export async function executeCompleteSetTrade(client: Client, props: TradeTokens
         );
       }
 
-      await sendTransaction(client, {
-        ...getSplitExecution({
+      await sendAndWait(
+        client,
+        account,
+        getSplitExecution({
           router,
           market: step.market,
           collateralToken: step.routerCollateral,
           amount: step.amount,
         }),
-        account,
-        chain: client.chain,
-      });
+      );
     }
 
     const neededSell = await fetchNeededApprovals(client, [swapInputToken], account, swapSpender, [swapInputAmount]);
@@ -337,11 +338,7 @@ export async function executeCompleteSetTrade(client: Client, props: TradeTokens
     );
   }
 
-  await sendTransaction(client, {
-    ...(await getSecondarySwapExecution(trade, account, isTradingCredits)),
-    account,
-    chain: client.chain,
-  });
+  await sendAndWait(client, account, await getSecondarySwapExecution(trade, account, isTradingCredits));
 
   const neededMerge = await fetchNeededApprovals(
     client,
