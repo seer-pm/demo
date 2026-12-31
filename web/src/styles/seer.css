@@ -174,10 +174,9 @@
 .mk-tlist-o[aria-pressed="true"] .mk-tlist-n { font-weight: var(--fw-medium); }
 @media (hover: hover) { .mk-tlist-o[aria-pressed="false"]:hover { background: var(--surface-2); } }
 .mk-tlist-o:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-/* The picks as chips. The one the order trades has the full violet edge */
+/* The picks as chips */
 .mk-tpicks { display: flex; flex-wrap: wrap; gap: 6px; max-height: 176px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 .mk-tpicks li { display: flex; align-items: center; max-width: 100%; min-height: 36px; border-radius: 999px; background: var(--violet-soft); color: var(--text); }
-.mk-tpicks li.is-active { box-shadow: inset 0 0 0 1.5px var(--violet); }
 .mk-tpicks button { min-height: 36px; cursor: pointer; }
 .mk-tpicks li > :last-child { flex: none; display: grid; place-items: center; width: 32px; border-radius: 999px; color: var(--link); }
 .mk-tpick-n { min-width: 0; padding-left: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

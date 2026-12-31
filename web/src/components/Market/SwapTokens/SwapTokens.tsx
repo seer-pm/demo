@@ -51,7 +51,7 @@ interface SwapTokensProps {
    */
   missingCollateral: { isError: boolean; retry: () => void } | undefined;
   onOutcomeChange: (i: number, openDrawer: boolean) => void;
-  /** The outcomes gathered from the page, in markets with more than two. */
+  /** The outcomes Set the odds compares, in markets with more than two. */
   picks: number[];
   onRemovePick: (i: number) => void;
   /** Leaves the panel for the page's outcomes, on screens where it covers them. */
@@ -215,7 +215,7 @@ export function SwapTokens({
   const total = getMultiScalarTotal(market);
   const targetType = getTargetOrderType(market);
   const isTarget = orderType === targetType;
-  const isEmpty = kind === "picks" && picks.length === 0;
+  const isEmpty = kind === "picks" && isTarget && picks.length === 0;
   const name = getShortOutcomeName(market.outcomes[outcomeIndex]);
   const sideName =
     kind === "futarchy"
@@ -252,11 +252,6 @@ export function SwapTokens({
           </Tab>
         );
       case "picks":
-        return (
-          <Tab isActive={!isTarget} onClick={() => pickTab(outcomeIndex)}>
-            {isEmpty ? "No picks yet" : picks.length === 1 ? name : `${picks.length} answers`}
-          </Tab>
-        );
       case "multiscalar":
         return (
           <Tab isActive={!isTarget} onClick={() => pickTab(outcomeIndex)}>
@@ -297,20 +292,11 @@ export function SwapTokens({
           />
         );
       case "picks":
-        return (
-          <PicksField
-            market={market}
-            picks={picks}
-            outcomeIndex={isTarget ? undefined : outcomeIndex}
-            onPick={pickTab}
-            onRemove={onRemovePick}
-            onShowList={onShowList}
-          />
-        );
+        return isTarget && <PicksField market={market} picks={picks} onRemove={onRemovePick} onShowList={onShowList} />;
     }
   };
 
-  const liquidityWarning = hasEnoughLiquidity === false && !isTarget && !isEmpty && (
+  const liquidityWarning = hasEnoughLiquidity === false && !isTarget && (
     <p className="mk-twarn" role="alert">
       {kind === "futarchy"
         ? "This answer has too little liquidity to trade at a fair price. You can"

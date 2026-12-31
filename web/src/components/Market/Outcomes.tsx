@@ -77,8 +77,10 @@ function AddLiquidityFallback() {
 interface OutcomesProps {
   market: Market;
   images?: string[];
-  activeOutcome: number;
+  /** The outcome the trade panel trades, or all the ones it compares */
+  activeOutcomes: number[];
   onOutcomeChange: (i: number, openDrawer: boolean) => void;
+  onTrade: (i: number) => void;
 }
 
 function poolRewardsInfo(pool: PoolInfo) {
@@ -381,10 +383,10 @@ type Menu = { index: number; top: number; right: number };
 
 /**
  * The outcomes as the design's table: name, a price bar, the price, Trade, and a menu with the token's
- * explorer page, adding liquidity, its pool details and a new conditional market. Trade picks the outcome
- * the trade panel opens on. A Futarchy row holds one proposal outcome and its two tokens.
+ * explorer page, adding liquidity, its pool details and a new conditional market. Trade chooses
+ * the outcome for the trade panel. A Futarchy row holds one proposal outcome and its two tokens.
  */
-export function Outcomes({ market, images, activeOutcome, onOutcomeChange }: OutcomesProps) {
+export function Outcomes({ market, images, activeOutcomes, onOutcomeChange, onTrade }: OutcomesProps) {
   const { address } = useAccount();
   const { data: odds = [], isLoading } = useMarketOdds(market, true);
   const { data: pools = [] } = useMarketPools(market);
@@ -504,7 +506,7 @@ export function Outcomes({ market, images, activeOutcome, onOutcomeChange }: Out
           <tbody>
             {rows.map((i, j) => {
               const invalid = !isFutarchy && isInvalidOutcome(market, i);
-              const active = activeOutcome === i || (isFutarchy && activeOutcome === i + 2);
+              const active = activeOutcomes.includes(i) || (isFutarchy && activeOutcomes.includes(i + 2));
               const odd = odds[i];
               return (
                 <Fragment key={market.wrappedTokens[i]}>
@@ -560,7 +562,7 @@ export function Outcomes({ market, images, activeOutcome, onOutcomeChange }: Out
                           type="button"
                           className="ef-btn ef-btn--ghost ef-btn--sm"
                           aria-pressed={active}
-                          onClick={() => onOutcomeChange(i, true)}
+                          onClick={() => onTrade(i)}
                         >
                           Trade
                         </button>

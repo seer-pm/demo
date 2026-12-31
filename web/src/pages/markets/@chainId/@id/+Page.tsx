@@ -10,8 +10,10 @@ import { SeatsChart } from "@/components/Market/SeatsChart";
 import { getOutcomeTokenForIndex } from "@/hooks/fill-to-estimate/useFillToEstimatePlan";
 import { useChildMarketSwapCollateral } from "@/hooks/trade/useChildMarketSwapCollateral";
 import { useIsSmallScreen } from "@/hooks/useIsSmallScreen";
+import { useTradeOrderType } from "@/hooks/useTradeFormDraft";
 import { SUPPORTED_CHAINS } from "@/lib/chains";
 import { queryClient } from "@/lib/query-client";
+import { getTradeWidgetKind } from "@/lib/trade-widget";
 import { config } from "@/wagmi";
 import {
   getUseGraphMarketKey,
@@ -147,8 +149,10 @@ function MarketPage() {
   // so that if the wallet flips back to the wrong chain we don't re-enter a loop.
   const lastAutoSwitchChainIdRef = useRef<number | null>(null);
   const [outcomeIndex, setOutcomeIndex] = useState(0);
-  // The outcomes the trade panel gathers in markets with more than two, in the order they were chosen
-  const [picks, setPicks] = useState<number[]>([]);
+  // The outcomes that Set the odds compares in markets with more than two, in the order they were chosen.
+  // Until the user changes the list, it is the outcome the other orders trade.
+  const [chosenPicks, setPicks] = useState<number[]>();
+  const picks = chosenPicks ?? [outcomeIndex];
   const idOrSlug = routeParams.id as Address;
   const chainId = Number(routeParams.chainId) as SupportedChain;
   const isMobile = useIsSmallScreen(1200);
@@ -172,6 +176,8 @@ function MarketPage() {
   } = useMarket(idOrSlug, chainId);
 
   market = useMarketQuestions(market, chainId);
+  const orderType = useTradeOrderType(market);
+  const isPicking = !!market && orderType === "odds" && getTradeWidgetKind(market) === "picks";
 
   useEffect(() => {
     //update latest data since onBeforeRender cached
@@ -189,7 +195,6 @@ function MarketPage() {
   const onOutcomeChange = useCallback(
     (i: number, openDrawer: boolean) => {
       setOutcomeIndex(i);
-      setPicks((current) => (current.includes(i) ? current : [...current, i]));
       if (openDrawer && isMobile) {
         setDrawerOpen(true);
       }
@@ -197,10 +202,14 @@ function MarketPage() {
     [isMobile],
   );
 
-  const onRemovePick = (i: number) => {
-    const rest = picks.filter((pick) => pick !== i);
-    setPicks(rest);
-    if (i === outcomeIndex && rest.length > 0) setOutcomeIndex(rest[rest.length - 1]);
+  const onRemovePick = (i: number) => setPicks(picks.filter((pick) => pick !== i));
+
+  /** Trade in the outcomes table: chooses the outcome to trade, or adds and removes picks in Set the odds. */
+  const onTrade = (i: number) => {
+    if (!isPicking) return onOutcomeChange(i, true);
+    if (picks.includes(i)) return onRemovePick(i);
+    setPicks([...picks, i]);
+    if (isMobile) setDrawerOpen(true);
   };
 
   if (isMarketError) {
@@ -321,7 +330,12 @@ function MarketPage() {
           <MarketLife market={market} />
 
           <section className="mk-sec" aria-label="Market details">
-            <MarketTabs market={market} activeOutcome={outcomeIndex} onOutcomeChange={onOutcomeChange} />
+            <MarketTabs
+              market={market}
+              activeOutcomes={isPicking ? picks : [outcomeIndex]}
+              onOutcomeChange={onOutcomeChange}
+              onTrade={onTrade}
+            />
           </section>
         </div>
 

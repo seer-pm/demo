@@ -137,10 +137,12 @@ export function useTargetDraft(market: Market, outcomeToken: string) {
 }
 
 /** The stored order type for this market, sanitized against what the market offers. */
-export function useTradeOrderType(market: Market): SwapOrderType {
-  const key = getTradeDraftKey(market.chainId, market.id);
-
-  return useTradeFormDraft((state) => readOrderType(state.drafts[key]?.orderType, getOrderTypes(market)));
+export function useTradeOrderType(market: Market | undefined): SwapOrderType {
+  return useTradeFormDraft((state) =>
+    market
+      ? readOrderType(state.drafts[getTradeDraftKey(market.chainId, market.id)]?.orderType, getOrderTypes(market))
+      : "market",
+  );
 }
 
 export { useTradeFormDraft };

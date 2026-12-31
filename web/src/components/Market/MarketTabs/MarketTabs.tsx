@@ -33,12 +33,14 @@ type Tab = "outcomes" | "activity" | "holders" | "related" | "comments" | "order
 
 export default function MarketTabs({
   market,
-  activeOutcome,
+  activeOutcomes,
   onOutcomeChange,
+  onTrade,
 }: {
   market: Market;
-  activeOutcome: number;
+  activeOutcomes: number[];
   onOutcomeChange: (i: number, openDrawer: boolean) => void;
+  onTrade: (i: number) => void;
 }) {
   // Prefetch holders + activity data while user is on other tabs to avoid Netlify cold start on first request
   useMarketHolders(market);
@@ -70,8 +72,9 @@ export default function MarketTabs({
         <Outcomes
           market={market}
           images={market.images?.outcomes}
-          activeOutcome={activeOutcome}
+          activeOutcomes={activeOutcomes}
           onOutcomeChange={onOutcomeChange}
+          onTrade={onTrade}
         />
       </div>
       {tab === "activity" && (

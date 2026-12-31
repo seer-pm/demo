@@ -2,24 +2,18 @@ import { useMarketTradeDraft } from "@/hooks/useTradeFormDraft";
 import { CloseIcon } from "@/lib/icons";
 import { useMarketOdds } from "@seer-pm/react";
 import { type Market, MarketTypes, getMarketType, isOdd } from "@seer-pm/sdk";
-import clsx from "clsx";
 import { useEffect, useState } from "react";
 import Button from "../../Form/Button";
 
-/** The picks as chips: the name trades that pick, the cross drops it. */
+/** The picks as chips, each with a cross that drops it. */
 export function PicksField({
   market,
   picks,
-  outcomeIndex,
-  onPick,
   onRemove,
   onShowList,
 }: {
   market: Market;
   picks: number[];
-  /** The pick the order trades, when the order type trades one at a time */
-  outcomeIndex: number | undefined;
-  onPick: (outcomeIndex: number) => void;
   onRemove: (outcomeIndex: number) => void;
   /** On a phone the panel covers the page's outcomes, so it offers the way back to them */
   onShowList?: () => void;
@@ -35,16 +29,10 @@ export function PicksField({
       {picks.length > 0 && (
         <ul className="mk-tpicks">
           {picks.map((i) => (
-            <li key={i} className={clsx(i === outcomeIndex && "is-active")}>
-              <button
-                type="button"
-                className="mk-tpick-n"
-                title={market.outcomes[i]}
-                aria-pressed={i === outcomeIndex}
-                onClick={() => onPick(i)}
-              >
+            <li key={i}>
+              <span className="mk-tpick-n" title={market.outcomes[i]}>
                 {market.outcomes[i]}
-              </button>
+              </span>
               <button
                 type="button"
                 aria-label={`Remove ${market.outcomes[i]} from your picks`}
