@@ -1,0 +1,4 @@
+/* The winner's standalone app shell (deep/kit.css: .sa-top, .sa-row, .sa-nav, .sa-main, .sa-foot…),
+   which AppShell / AppHeader render. Import it after styles.css. Riskline's winner page used its own
+   shell rules (risk.css) instead, so an app on that shell leaves this file out. */
+@import "./ef/standalone.css" layer(components);

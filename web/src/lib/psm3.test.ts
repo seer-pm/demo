@@ -1,4 +1,5 @@
 import {
+  AmmTrade,
   PSM3_ABI,
   Psm3InsufficientLiquidityError,
   TradeType,
@@ -7,6 +8,7 @@ import {
   buildPsm3SwapExactOutExecution,
   fetchPsm3AmmQuote,
   fetchPsm3AvailableLiquidity,
+  getCollateralPerShare,
   getPsm3Address,
   getPsm3LiquidityErrorMessage,
   isPsm3SwapToken,
@@ -146,5 +148,46 @@ describe("psm3 liquidity", () => {
     const error = await quote(client, "1", "sell", TradeType.EXACT_OUTPUT).catch((e) => e);
     expect(error).toBeInstanceOf(Psm3InsufficientLiquidityError);
     expect(error.message).toBe("Not enough USDC liquidity to swap from sUSDS. Current limit: 0.12 USDC.");
+  });
+});
+
+describe("getCollateralPerShare", () => {
+  it("prices a PSM3 sale in the token received, not in the one the pool pays", () => {
+    const sUSDS: Token = { address: OP.sUSDS, chainId: optimism.id, symbol: "sUSDS", decimals: 18 };
+    const [shares, pooled, received] = [10n * 10n ** 18n, 45n * 10n ** 17n, 5_000_000n];
+    const trade = new AmmTrade({
+      client: undefined as never,
+      chainId: optimism.id,
+      tradeType: TradeType.EXACT_OUTPUT,
+      approveAddress: POCKET,
+      tokenIn: OUTCOME,
+      tokenOut: sUSDS,
+      amountIn: shares,
+      amountOut: pooled,
+      slippageBps: 100,
+      tokenInLens: "",
+      tokenOutLens: "",
+      swapAmount: 0n,
+      swapTx: { to: POCKET, data: "0x", value: 0n },
+      recipient: POCKET,
+    });
+    const quote = {
+      value: shares,
+      decimals: 18,
+      buyToken: sUSDS.address,
+      sellToken: OUTCOME.address,
+      sellAmount: String(pooled),
+      swapType: "sell" as const,
+      trade,
+      psm3Leg: {
+        tradeType: "exactOut" as const,
+        assetIn: sUSDS.address,
+        assetOut: USDC.address,
+        amountIn: pooled,
+        amountOut: received,
+        limitAmount: pooled,
+      },
+    };
+    expect(getCollateralPerShare(quote, "sell")).toBe(0.5);
   });
 });

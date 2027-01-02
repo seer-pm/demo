@@ -63,6 +63,8 @@ export interface PoolInfo {
   totalValueLockedToken1: number;
   incentives: PoolIncentive[];
   liquidity: bigint;
+  /** Known only for pools read on chain. `tick` rounds it down. */
+  sqrtPriceX96?: bigint;
   tick: number;
   tickSpacing: number;
 }
@@ -211,6 +213,7 @@ async function getSwaprPoolOnChain(
       totalValueLockedToken1: 0,
       incentives: await getEternalFarmingsOnChain(chainId, config, poolAddress),
       liquidity,
+      sqrtPriceX96,
       tick: tickNumber,
       tickSpacing,
     },
@@ -436,6 +439,7 @@ async function getUniswapV4Pools(
       token0Price: Number(token0PriceStr),
       token1Price: Number(token1PriceStr),
       liquidity: state.liquidity,
+      sqrtPriceX96: state.sqrtPriceX96,
       tick: state.tick,
       tickSpacing: V4_TICK_SPACING,
       token0Symbol: poolMeta?.token0Symbol ?? "",

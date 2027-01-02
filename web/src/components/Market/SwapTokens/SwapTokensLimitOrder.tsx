@@ -1,12 +1,10 @@
 import { useTradeConditions } from "@/hooks/trade/useTradeConditions";
 import { useCheck7702Support } from "@/hooks/useCheck7702Support";
 import useDebounce from "@/hooks/useDebounce";
-import { useModal } from "@/hooks/useModal";
+import { useReviewedOrder } from "@/hooks/useReviewedOrder";
 import { useMarketTradeDraft, useOnTradeDraftCleared } from "@/hooks/useTradeFormDraft";
-import { paths } from "@/lib/paths";
 import { toastifyTx } from "@/lib/toastify";
-import { isDraftForOutcome } from "@/lib/trade-draft";
-import { displayBalance, displayNumber } from "@/lib/utils";
+import { displayNumber } from "@/lib/utils";
 import {
   computeLimitOrderParams,
   formatLimitOrderPriceHint,
@@ -27,11 +25,10 @@ import {
   useOrderBookPoolParams,
   useV4PoolState,
 } from "@seer-pm/react/hooks/useIsOrderBookPoolInitialized";
-import { usePlaceV4LimitOrder } from "@seer-pm/react/hooks/usePlaceV4LimitOrder";
+import { type PlaceV4LimitOrderParams, usePlaceV4LimitOrder } from "@seer-pm/react/hooks/usePlaceV4LimitOrder";
 import { TradeType, getActivePrimaryCollateral } from "@seer-pm/sdk";
 import type { Market, Token } from "@seer-pm/sdk";
-import clsx from "clsx";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import type { Address } from "viem";
 import { formatUnits, parseUnits } from "viem";
@@ -40,8 +37,11 @@ import { ApproveButton } from "../../Form/ApproveButton";
 import Button from "../../Form/Button";
 import Input from "../../Form/Input";
 import { SwitchChainButtonWrapper } from "../../Form/SwitchChainButtonWrapper";
+import { PillTabs } from "../../PillTabs";
 import { OutcomeImage } from "../OutcomeImage";
+import { TokenImage } from "./TokenSelector";
 import { V4LimitOrderConfirmation } from "./V4LimitOrderConfirmation";
+import { BalanceText, QuickAmounts, TradeField } from "./components/TradeFields";
 
 interface SwapFormValues {
   shares: string;
@@ -91,16 +91,13 @@ export function SwapTokensLimitOrder({
   isInvalidOutcome,
   onAddLiquidity,
 }: SwapTokensLimitOrderProps) {
+  const id = useId();
   const sharesRef = useRef<HTMLInputElement | null>(null);
   const limitPriceRef = useRef<HTMLInputElement | null>(null);
-  const { getDraft, setDraft, clearDraft } = useMarketTradeDraft(market);
+  const { getDraft, setDraft, setOutcomeDraft, clearDraft } = useMarketTradeDraft(market);
   // Read once: from here on this panel owns the values and writes them back to the draft.
-  // A draft typed against another outcome is ignored: the price would not mean the same thing.
-  const [draft] = useState(() => {
-    const limitOrderDraft = getDraft()?.limitOrder;
-    return isDraftForOutcome(limitOrderDraft, outcomeToken.address) ? limitOrderDraft : undefined;
-  });
-  const [swapType, setSwapType] = useState<"buy" | "sell">(draft?.swapType ?? "buy");
+  const [draft] = useState(() => getDraft()?.limitOrder?.[outcomeToken.address]);
+  const [swapType, setSwapType] = useState<"buy" | "sell">(draft?.swapType ?? getDraft()?.swapType ?? "buy");
   const primaryCollateral = getActivePrimaryCollateral(market.chainId);
 
   const useFormReturn = useForm<SwapFormValues>({
@@ -126,10 +123,19 @@ export function SwapTokensLimitOrder({
 
   // Explicit values: the defaults were seeded from the draft, so a bare reset()
   // would put the placed order's values back instead of clearing the form.
-  useOnTradeDraftCleared(market, "limitOrder", () => reset({ shares: "", limitPrice: "", startingPrice: "" }));
+  useOnTradeDraftCleared(
+    market,
+    "limitOrder",
+    () => reset({ shares: "", limitPrice: "", startingPrice: "" }),
+    outcomeToken.address,
+  );
   const debouncedShares = useDebounce(shares, 500);
   const debouncedLimitPrice = useDebounce(limitPrice, 500);
   const debouncedStartingPrice = useDebounce(startingPrice, 500);
+
+  // The preview answers the debounced values, so it is not the order on screen until they catch up
+  const isSettling =
+    shares !== debouncedShares || limitPrice !== debouncedLimitPrice || startingPrice !== debouncedStartingPrice;
 
   const { account, sellToken } = useTradeConditions({
     market,
@@ -158,10 +164,11 @@ export function SwapTokensLimitOrder({
   const poolCollateral = useMemo(
     () => ({
       address: poolCollateralAddress,
+      chainId: market.chainId,
       symbol: poolCollateralInfo?.symbol ?? primaryCollateral.symbol,
       decimals: poolCollateralInfo?.decimals ?? primaryCollateral.decimals,
     }),
-    [poolCollateralAddress, poolCollateralInfo, primaryCollateral],
+    [poolCollateralAddress, poolCollateralInfo, primaryCollateral, market.chainId],
   );
   const { data: collateralBalance = 0n, isFetching: isFetchingCollateralBalance } = useTokenBalance(
     account,
@@ -177,11 +184,14 @@ export function SwapTokensLimitOrder({
   const supports7702 = useCheck7702Support();
   const placeLimitOrder = usePlaceV4LimitOrder(toastifyTx, supports7702);
 
-  const {
-    Modal: ConfirmModal,
-    openModal: openConfirmModal,
-    closeModal: closeConfirmModal,
-  } = useModal("confirm-v4-limit-order-modal");
+  const dialog = useReviewedOrder<{
+    params: PlaceV4LimitOrderParams;
+    summary: Omit<ComponentProps<typeof V4LimitOrderConfirmation>, "closeModal" | "onSubmit" | "isLoading">;
+  }>(
+    "confirm-v4-limit-order-modal",
+    [poolCollateral.address, swapType, shares, limitPrice, startingPrice],
+    placeLimitOrder.isPending,
+  );
 
   const outcomeText = market.outcomes[outcomeIndex];
   const outcomeIsToken0 = poolParams?.outcomeIsToken0 ?? false;
@@ -229,14 +239,8 @@ export function SwapTokensLimitOrder({
     if (!boundaryPriceInfo) {
       return undefined;
     }
-    return formatLimitOrderPriceHint(swapType, outcomeIsToken0, boundaryPriceInfo.price);
-  }, [swapType, outcomeIsToken0, boundaryPriceInfo]);
-
-  // The typed price and shares are kept across the Buy/Sell tabs: the preview and the
-  // balance validation below re-run against the new direction.
-  const handleSwapTypeChange = (nextSwapType: "buy" | "sell") => {
-    setSwapType(nextSwapType);
-  };
+    return formatLimitOrderPriceHint(swapType, boundaryPriceInfo.price);
+  }, [swapType, boundaryPriceInfo]);
 
   const parsedLimitPrice = debouncedLimitPrice ? Number(debouncedLimitPrice) : undefined;
 
@@ -343,12 +347,12 @@ export function SwapTokensLimitOrder({
   const showNearestPrice =
     nearestPriceInfo && parsedLimitPrice && Math.abs(nearestPriceInfo.nearestPrice - parsedLimitPrice) > 0.0001;
 
-  const maxShares = swapType === "sell" ? outcomeBalance : 0n;
   const isFetchingBalance = isFetchingOutcomeBalance || isFetchingCollateralBalance;
 
   useEffect(() => {
-    setDraft({ limitOrder: { outcomeToken: outcomeToken.address, swapType, shares, limitPrice, startingPrice } });
-  }, [outcomeToken.address, swapType, shares, limitPrice, startingPrice, setDraft]);
+    setDraft({ swapType });
+    setOutcomeDraft("limitOrder", outcomeToken.address, { swapType, shares, limitPrice, startingPrice });
+  }, [outcomeToken.address, swapType, shares, limitPrice, startingPrice, setDraft, setOutcomeDraft]);
 
   useEffect(() => {
     // The starting price has to sit on the right side of the limit price, so re-check it
@@ -368,23 +372,54 @@ export function SwapTokensLimitOrder({
     }
   }, [outcomeBalance, collateralBalance, isFetchingBalance, swapType]);
 
-  const handlePlaceOrder = async () => {
-    if (!account || !parsedPayAmount || !parsedLimitPrice) {
+  const openReview = () => {
+    // Enter submits the form whatever its button shows
+    if (
+      !account ||
+      !parsedPayAmount ||
+      !parsedLimitPrice ||
+      !orderPreview.data ||
+      isSettling ||
+      isLoadingApprovals ||
+      missingApprovals.length > 0
+    ) {
       return;
     }
-
-    await placeLimitOrder.mutateAsync({
-      market,
-      outcomeIndex,
-      account,
-      swapType,
-      limitPrice: parsedLimitPrice,
-      payAmount: parsedPayAmount,
-      startingPrice: isCreatingPool ? parsedStartingPrice : undefined,
+    const startsAt = isCreatingPool ? parsedStartingPrice : undefined;
+    dialog.open({
+      params: {
+        market,
+        outcomeIndex,
+        account,
+        swapType,
+        limitPrice: parsedLimitPrice,
+        payAmount: parsedPayAmount,
+        startingPrice: startsAt,
+      },
+      summary: {
+        swapType,
+        shareAmount:
+          shareAmountPreview && shareAmountPreview > 0n
+            ? formatUnits(shareAmountPreview, outcomeToken.decimals)
+            : shares,
+        shareSymbol,
+        collateralAmount:
+          collateralAmount && collateralAmount > 0n
+            ? formatUnits(collateralAmount, poolCollateral.decimals)
+            : (Number(shares) * parsedLimitPrice).toFixed(poolCollateral.decimals),
+        collateralSymbol: poolCollateral.symbol,
+        limitPrice: parsedLimitPrice,
+        nearestPrice: showNearestPrice ? nearestPriceInfo?.nearestPrice : undefined,
+        startingPrice: startsAt,
+      },
     });
+  };
+
+  const handlePlaceOrder = async (params: PlaceV4LimitOrderParams) => {
+    await placeLimitOrder.mutateAsync(params);
     // Emptying the form is left to useOnTradeDraftCleared: see there.
-    clearDraft("limitOrder");
-    closeConfirmModal();
+    clearDraft("limitOrder", outcomeToken.address);
+    dialog.close();
   };
 
   const renderButton = () => {
@@ -416,7 +451,7 @@ export function SwapTokensLimitOrder({
       return <Button variant="primary" className="w-full" type="button" disabled text="Enter limit price and shares" />;
     }
 
-    if (isLoadingApprovals) {
+    if (isLoadingApprovals || isSettling) {
       return <Button variant="primary" className="w-full" type="button" disabled isLoading text="" />;
     }
 
@@ -458,295 +493,258 @@ export function SwapTokensLimitOrder({
 
   return (
     <>
-      <ConfirmModal
-        title="Confirm Limit Order"
-        content={
-          orderPreview.data && (
+      {dialog.order && (
+        <dialog.Modal
+          title="Confirm Limit Order"
+          content={
             <V4LimitOrderConfirmation
-              closeModal={closeConfirmModal}
-              onSubmit={handlePlaceOrder}
-              swapType={swapType}
-              shareAmount={
-                shareAmountPreview && shareAmountPreview > 0n
-                  ? formatUnits(shareAmountPreview, outcomeToken.decimals)
-                  : shares
-              }
-              shareSymbol={shareSymbol}
-              collateralAmount={
-                collateralAmount && collateralAmount > 0n
-                  ? formatUnits(collateralAmount, poolCollateral.decimals)
-                  : shares && limitPrice
-                    ? (Number(shares) * Number(limitPrice)).toFixed(poolCollateral.decimals)
-                    : "0"
-              }
-              collateralSymbol={poolCollateral.symbol}
-              limitPrice={parsedLimitPrice ?? 0}
-              nearestPrice={showNearestPrice ? nearestPriceInfo?.nearestPrice : undefined}
-              startingPrice={isCreatingPool ? parsedStartingPrice : undefined}
+              {...dialog.order.summary}
+              closeModal={dialog.close}
+              onSubmit={() => handlePlaceOrder(dialog.order!.params)}
               isLoading={placeLimitOrder.isPending}
             />
-          )
-        }
-      />
+          }
+        />
+      )}
 
-      <form onSubmit={handleSubmit(openConfirmModal)} className="space-y-5">
-        <div role="tablist" className="tabs tabs-bordered font-semibold">
-          <button
-            type="button"
-            role="tab"
-            className={clsx("tab flex-1", swapType === "buy" && "tab-active")}
-            onClick={() => handleSwapTypeChange("buy")}
-          >
-            Buy
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className={clsx("tab flex-1", swapType === "sell" && "tab-active")}
-            onClick={() => handleSwapTypeChange("sell")}
-          >
-            Sell
-          </button>
-        </div>
+      <form onSubmit={handleSubmit(openReview)} className="space-y-5">
+        <PillTabs
+          kind="radios"
+          label="Order side"
+          className="if-trade-side"
+          value={swapType}
+          options={[
+            { value: "buy", label: "Buy" },
+            { value: "sell", label: "Sell" },
+          ]}
+          onChange={setSwapType}
+        />
 
         {isCreatingPool && (
-          <div className={clsx("rounded-[12px] p-4 space-y-2 border border-[#2222220d]")}>
-            <p className="text-base-content/70">Starting price</p>
-            <p className="text-[13px] text-base-content/60">
-              This pool has no price yet. Set the starting price to create it with your order, or{" "}
-              <button type="button" onClick={onAddLiquidity} className="text-purple-primary hover:underline">
-                add liquidity
-              </button>{" "}
-              instead.
-            </p>
-            <Input
-              autoComplete="off"
-              type="number"
-              step="any"
-              min="0"
-              max="1"
-              {...register("startingPrice", {
-                validate: (v) => {
-                  const num = Number(v);
-                  if (!v || Number.isNaN(num) || num <= 0 || num >= 1) {
-                    return "Starting price must be strictly between 0 and 1.";
-                  }
-                  const limitTick = getEffectiveLimitTick(limitPrice, outcomeIsToken0);
-                  if (limitTick === undefined) {
-                    return true;
-                  }
-                  const { tick } = getStartingPoolState(num, outcomeIsToken0, poolParams?.poolKey.tickSpacing);
-                  return (
-                    formatStartingPriceError(
-                      swapType,
-                      outcomeIsToken0,
-                      tick,
-                      limitTick,
-                      poolParams?.poolKey.tickSpacing,
-                    ) ?? true
-                  );
-                },
-                onChange: (e) => {
-                  const formattedValue = toDecimalPrice(e.target.value);
-                  if (formattedValue !== undefined) {
-                    setValue("startingPrice", formattedValue, { shouldValidate: true, shouldDirty: true });
-                  }
-                },
-                onBlur: () => {
-                  const snapped = snapToNearestTickPrice(
-                    startingPrice,
-                    outcomeIsToken0,
-                    poolParams?.poolKey.tickSpacing,
-                  );
-                  if (snapped !== startingPrice) {
-                    setValue("startingPrice", snapped, { shouldValidate: true, shouldDirty: true });
-                  }
-                },
-              })}
-              className="w-full p-0 h-auto text-[24px] !bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-0 focus:outline-transparent focus:ring-0 focus:border-0"
-              placeholder="e.g. 0.65"
-              useFormReturn={useFormReturn}
-            />
-          </div>
-        )}
-
-        <div className={clsx("rounded-[12px] p-4 space-y-2 border border-[#2222220d]")}>
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-base-content/70">Limit price</p>
-            <div className="flex items-center gap-2">
-              {currentMarketPrice !== undefined && (
-                <p className="text-[14px] text-base-content/70">
-                  {isStartingPrice ? "Starting" : "Market"}: {displayNumber(currentMarketPrice, 3)}{" "}
-                  {poolCollateral.symbol}
-                </p>
-              )}
-            </div>
-          </div>
-          {limitPriceHint && <p className="text-[13px] text-base-content/60">{limitPriceHint}</p>}
-          <div className="flex justify-between items-start">
-            <div>
+          <TradeField
+            label="Starting price"
+            htmlFor={`${id}-startingPrice`}
+            footer={
+              <p className="mk-tview">
+                This pool has no price yet. Set the starting price to create it with your order, or{" "}
+                <button type="button" onClick={onAddLiquidity} className="mk-link">
+                  add liquidity
+                </button>{" "}
+                instead.
+              </p>
+            }
+          >
+            <div className="min-w-0 flex-1">
               <Input
+                id={`${id}-startingPrice`}
                 autoComplete="off"
                 type="number"
                 step="any"
                 min="0"
-                {...register("limitPrice", {
-                  required: "This field is required.",
+                max="1"
+                {...register("startingPrice", {
                   validate: (v) => {
                     const num = Number(v);
-                    if (Number.isNaN(num) || num <= 0) {
-                      return "Limit price must be greater than 0.";
+                    if (!v || Number.isNaN(num) || num <= 0 || num >= 1) {
+                      return "Starting price must be strictly between 0 and 1.";
                     }
-                    if (num >= 1) {
-                      return "Limit price must be less than 1.";
+                    const limitTick = getEffectiveLimitTick(limitPrice, outcomeIsToken0);
+                    if (limitTick === undefined) {
+                      return true;
                     }
-                    return true;
+                    const { tick } = getStartingPoolState(num, outcomeIsToken0, poolParams?.poolKey.tickSpacing);
+                    return (
+                      formatStartingPriceError(
+                        swapType,
+                        outcomeIsToken0,
+                        tick,
+                        limitTick,
+                        poolParams?.poolKey.tickSpacing,
+                      ) ?? true
+                    );
                   },
                   onChange: (e) => {
                     const formattedValue = toDecimalPrice(e.target.value);
                     if (formattedValue !== undefined) {
-                      setValue("limitPrice", formattedValue, {
-                        shouldValidate: true,
-                        shouldDirty: true,
-                      });
+                      setValue("startingPrice", formattedValue, { shouldValidate: true, shouldDirty: true });
+                    }
+                  },
+                  onBlur: () => {
+                    const snapped = snapToNearestTickPrice(
+                      startingPrice,
+                      outcomeIsToken0,
+                      poolParams?.poolKey.tickSpacing,
+                    );
+                    if (snapped !== startingPrice) {
+                      setValue("startingPrice", snapped, { shouldValidate: true, shouldDirty: true });
                     }
                   },
                 })}
-                ref={(el) => {
-                  limitPriceRef.current = el;
-                  register("limitPrice").ref(el);
-                }}
-                onWheel={(event) => {
-                  event.currentTarget.blur();
-                  requestAnimationFrame(() => {
-                    limitPriceRef.current?.focus({ preventScroll: true });
-                  });
-                }}
-                className="w-full p-0 h-auto text-[24px] !bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-0 focus:outline-transparent focus:ring-0 focus:border-0"
-                placeholder="0"
+                className="mk-tamount"
+                placeholder="0.65"
                 useFormReturn={useFormReturn}
-                errorClassName="hidden"
               />
             </div>
-            <div className="flex items-center gap-1 rounded-full border border-[#f2f2f2] px-3 py-1 shadow-[0_0_10px_rgba(34,34,34,0.04)]">
-              <div className="rounded-full w-6 h-6 overflow-hidden flex-shrink-0">
-                <img
-                  className="w-full h-full"
-                  alt={primaryCollateral.symbol}
-                  src={paths.tokenImage(primaryCollateral.address, market.chainId)}
-                />
-              </div>
-              <p className="font-semibold text-[16px]">{primaryCollateral.symbol}</p>
-            </div>
+            <TokenImage token={poolCollateral} />
+          </TradeField>
+        )}
+
+        <TradeField
+          label="Limit price"
+          htmlFor={`${id}-limitPrice`}
+          aside={
+            currentMarketPrice !== undefined &&
+            `${isStartingPrice ? "Starting" : "Market"} ${displayNumber(currentMarketPrice, 3)} ${poolCollateral.symbol}`
+          }
+          footer={limitPriceHint && <p className="mk-tview">{limitPriceHint}</p>}
+        >
+          <div className="min-w-0 flex-1">
+            <Input
+              id={`${id}-limitPrice`}
+              autoComplete="off"
+              type="number"
+              step="any"
+              min="0"
+              {...register("limitPrice", {
+                required: "This field is required.",
+                validate: (v) => {
+                  const num = Number(v);
+                  if (Number.isNaN(num) || num <= 0) {
+                    return "Limit price must be greater than 0.";
+                  }
+                  if (num >= 1) {
+                    return "Limit price must be less than 1.";
+                  }
+                  return true;
+                },
+                onChange: (e) => {
+                  const formattedValue = toDecimalPrice(e.target.value);
+                  if (formattedValue !== undefined) {
+                    setValue("limitPrice", formattedValue, {
+                      shouldValidate: true,
+                      shouldDirty: true,
+                    });
+                  }
+                },
+              })}
+              ref={(el) => {
+                limitPriceRef.current = el;
+                register("limitPrice").ref(el);
+              }}
+              onWheel={(event) => {
+                event.currentTarget.blur();
+                requestAnimationFrame(() => {
+                  limitPriceRef.current?.focus({ preventScroll: true });
+                });
+              }}
+              className="mk-tamount"
+              placeholder="0"
+              useFormReturn={useFormReturn}
+              errorClassName="hidden"
+            />
           </div>
-        </div>
+          <TokenImage token={poolCollateral} />
+        </TradeField>
 
-        <div className={clsx("rounded-[12px] p-4 space-y-2 bg-base-200/80")}>
-          <p className="text-base-content/70">Shares</p>
-          <div className="flex justify-between items-start">
-            <div>
-              <Input
-                autoComplete="off"
-                type="number"
-                step="any"
-                min="0"
-                {...register("shares", {
-                  required: "This field is required.",
-                  validate: (v) => {
-                    if (Number.isNaN(Number(v)) || Number(v) <= 0) {
-                      return "Shares must be greater than 0.";
-                    }
+        <TradeField
+          label="Shares"
+          htmlFor={`${id}-shares`}
+          aside={
+            swapType === "sell" ? (
+              <BalanceText
+                token={{ ...outcomeToken, symbol: shareSymbol }}
+                balance={outcomeBalance}
+                isLoading={isFetchingOutcomeBalance}
+              />
+            ) : (
+              <BalanceText token={poolCollateral} balance={collateralBalance} isLoading={isFetchingCollateralBalance} />
+            )
+          }
+          footer={
+            swapType === "sell" && (
+              <QuickAmounts
+                amount={shares}
+                onChange={(value) => setValue("shares", value, { shouldValidate: true, shouldDirty: true })}
+                token={outcomeToken}
+                balance={outcomeBalance}
+                usdPerToken={undefined}
+              />
+            )
+          }
+        >
+          <div className="min-w-0 flex-1">
+            <Input
+              id={`${id}-shares`}
+              autoComplete="off"
+              type="number"
+              step="any"
+              min="0"
+              {...register("shares", {
+                required: "This field is required.",
+                validate: (v) => {
+                  if (Number.isNaN(Number(v)) || Number(v) <= 0) {
+                    return "Shares must be greater than 0.";
+                  }
 
-                    let shareAmount: bigint;
-                    try {
-                      shareAmount = parseUnits(v, outcomeToken.decimals);
-                    } catch {
-                      return "Invalid share amount.";
-                    }
+                  let shareAmount: bigint;
+                  try {
+                    shareAmount = parseUnits(v, outcomeToken.decimals);
+                  } catch {
+                    return "Invalid share amount.";
+                  }
 
-                    if (swapType === "sell") {
-                      if (shareAmount > outcomeBalance) {
-                        return "Not enough balance.";
-                      }
-                      return true;
-                    }
-
-                    const tick = getEffectiveLimitTick(limitPrice, outcomeIsToken0);
-                    if (tick === undefined) {
-                      return "Enter a limit price.";
-                    }
-
-                    const payAmount = sharesToPayAmount("buy", shareAmount, tick, outcomeIsToken0);
-                    if (payAmount > collateralBalance) {
+                  if (swapType === "sell") {
+                    if (account && shareAmount > outcomeBalance) {
                       return "Not enough balance.";
                     }
-
                     return true;
-                  },
-                })}
-                ref={(el) => {
-                  sharesRef.current = el;
-                  register("shares").ref(el);
-                }}
-                onWheel={(event) => {
-                  event.currentTarget.blur();
-                  requestAnimationFrame(() => {
-                    sharesRef.current?.focus({ preventScroll: true });
-                  });
-                }}
-                className="w-full min-w-[50px] p-0 h-auto text-[24px] !bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-0 focus:outline-transparent focus:ring-0 focus:border-0"
-                placeholder="0"
-                useFormReturn={useFormReturn}
-                errorClassName="hidden"
+                  }
+
+                  const tick = getEffectiveLimitTick(limitPrice, outcomeIsToken0);
+                  if (tick === undefined) {
+                    return "Enter a limit price.";
+                  }
+
+                  const payAmount = sharesToPayAmount("buy", shareAmount, tick, outcomeIsToken0);
+                  if (account && payAmount > collateralBalance) {
+                    return "Not enough balance.";
+                  }
+
+                  return true;
+                },
+              })}
+              ref={(el) => {
+                sharesRef.current = el;
+                register("shares").ref(el);
+              }}
+              onWheel={(event) => {
+                event.currentTarget.blur();
+                requestAnimationFrame(() => {
+                  sharesRef.current?.focus({ preventScroll: true });
+                });
+              }}
+              className="mk-tamount"
+              placeholder="0"
+              useFormReturn={useFormReturn}
+              errorClassName="hidden"
+            />
+          </div>
+          <div className="mk-ttoken">
+            <div className="rounded-full w-6 h-6 overflow-hidden flex-shrink-0">
+              <OutcomeImage
+                className="w-full h-full"
+                image={outcomeImage}
+                isInvalidOutcome={isInvalidOutcome}
+                title={outcomeText}
               />
             </div>
-            <div className="flex items-center gap-1 rounded-full border border-[#f2f2f2] dark:border-neutral px-3 py-1 shadow-[0_0_10px_rgba(34,34,34,0.04)]">
-              <div className="rounded-full w-6 h-6 overflow-hidden flex-shrink-0">
-                <OutcomeImage
-                  className="w-full h-full"
-                  image={outcomeImage}
-                  isInvalidOutcome={isInvalidOutcome}
-                  title={outcomeText}
-                />
-              </div>
-              <p className="font-semibold text-[16px]">{shareSymbol}</p>
-            </div>
+            <p className="mk-ttoken-sym">{shareSymbol}</p>
           </div>
-          {swapType === "sell" && (
-            <div className="flex justify-end">
-              {isFetchingBalance ? (
-                <div className="shimmer-container w-[80px] h-[13px]" />
-              ) : (
-                <div className="flex items-center gap-1">
-                  <p className="text-[14px] font-semibold text-base-content/70">
-                    {displayBalance(outcomeBalance, outcomeToken.decimals)} {shareSymbol}
-                  </p>
-                  <button
-                    type="button"
-                    className={clsx(
-                      "text-[14px] font-semibold text-base-content/70 rounded-[12px] border border-[#2222220d] py-1 px-[6px] bg-base-200/80 hover:bg-base-300/60",
-                      maxShares === 0n && "opacity-50 cursor-not-allowed",
-                    )}
-                    disabled={maxShares === 0n}
-                    onClick={() => {
-                      if (maxShares === 0n) return;
-                      setValue("shares", formatUnits(maxShares, outcomeToken.decimals), {
-                        shouldValidate: true,
-                        shouldDirty: true,
-                      });
-                    }}
-                  >
-                    Max
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+        </TradeField>
 
-        <div className="space-y-1">
+        <div className="mk-tquote">
           {currentMarketPrice !== undefined && (
-            <div className="flex justify-between text-[#828282] text-[14px]">
+            <div className="mk-trow">
               {isStartingPrice
                 ? "Starting price"
                 : hasNoTrades
@@ -758,20 +756,20 @@ export function SwapTokensLimitOrder({
             </div>
           )}
           {showNearestPrice && (
-            <div className="flex justify-between text-[#828282] text-[14px]">
+            <div className="mk-trow">
               The nearest available price
               <span>
                 {displayNumber(nearestPriceInfo.nearestPrice, 3)} {poolCollateral.symbol}
               </span>
             </div>
           )}
-          <div className="flex justify-between text-[#828282] text-[14px]">
+          <div className="mk-trow">
             Shares
             <span>
               {sharesSummaryAmount} {shareSymbol}
             </span>
           </div>
-          <div className="flex justify-between text-[#828282] text-[14px]">
+          <div className="mk-trow">
             {swapType === "buy" ? "Total cost" : "You'll receive"}
             <span>
               {collateralSummaryAmount} {poolCollateral.symbol}
@@ -784,11 +782,7 @@ export function SwapTokensLimitOrder({
             <div className="space-y-2">
               <p>{orderPreview.error}</p>
               {isLimitPricePlacementError && boundaryPriceInfo && (
-                <button
-                  type="button"
-                  className="text-purple-primary hover:underline font-medium"
-                  onClick={applyBoundaryLimitPrice}
-                >
+                <button type="button" className="mk-link" onClick={applyBoundaryLimitPrice}>
                   Use {displayNumber(boundaryPriceInfo.price, 3)}
                 </button>
               )}

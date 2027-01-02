@@ -9,12 +9,14 @@ export function ApproveButton({
   spender,
   amount,
   chainId,
+  disabled,
 }: {
   tokenAddress: Address;
   tokenName: string;
   spender: Address;
   amount: bigint;
   chainId: SupportedChain;
+  disabled?: boolean;
 }) {
   const approveTokens = useApproveTokens();
 
@@ -32,6 +34,7 @@ export function ApproveButton({
       variant="primary"
       type="button"
       onClick={approveTokensHandler}
+      disabled={disabled}
       isLoading={approveTokens.isPending}
       text={`Approve ${tokenName}`}
       className="w-full h-auto"

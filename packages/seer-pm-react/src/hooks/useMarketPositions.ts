@@ -10,7 +10,7 @@ export const useMarketPositions = (address: Address | undefined, market: Market)
 
   return useQuery<MarketPosition[] | undefined, Error>({
     enabled: !!client && !!address && market.wrappedTokens.length > 0,
-    queryKey: ["useMarketPositions", address, market.id],
+    queryKey: ["useMarketPositions", address, market.id, market.chainId],
     refetchOnWindowFocus: true,
     queryFn: async () =>
       getMarketPositions({

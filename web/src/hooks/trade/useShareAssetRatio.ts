@@ -1,7 +1,7 @@
 import { toastifyTx } from "@/lib/toastify";
 import { config } from "@/wagmi";
 import type { SupportedChain } from "@seer-pm/sdk";
-import { getActiveCollateralProfile } from "@seer-pm/sdk";
+import { PSM3_ABI, PSM3_ADDRESS, getActiveCollateralProfile } from "@seer-pm/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { readContract, writeContract } from "@wagmi/core";
 import { Address, formatUnits, parseUnits } from "viem";
@@ -142,24 +142,34 @@ const ADAPTER_ABI = [
 
 export const S_DAI_ADAPTER = "0xD499b51fcFc66bd31248ef4b28d656d67E591A94";
 
+/**
+ * Converts between the primary collateral's shares and its assets. Where that token is bridged it is no vault
+ * and has no rate of its own: the PSM3 that trades it for USDS gives it.
+ */
+async function convert(functionName: "convertToAssets" | "convertToShares", amount: bigint, chainId: SupportedChain) {
+  const { primary, swap } = getActiveCollateralProfile(chainId);
+  const psm3 = PSM3_ADDRESS[chainId];
+  const usds = swap?.find((token) => token.symbol === "USDS");
+  if (psm3 && usds) {
+    const [assetIn, assetOut] =
+      functionName === "convertToAssets" ? [primary.address, usds.address] : [usds.address, primary.address];
+    return readContract(config, {
+      address: psm3,
+      abi: PSM3_ABI,
+      functionName: "previewSwapExactIn",
+      args: [assetIn, assetOut, amount],
+      chainId,
+    });
+  }
+  return readContract(config, { address: primary.address, abi: SDAI_ABI, functionName, args: [amount], chainId });
+}
+
 export async function convertFromSDAI({ chainId, amount }: Omit<Props, "owner">) {
-  return readContract(config, {
-    address: getActiveCollateralProfile(chainId).primary.address,
-    abi: SDAI_ABI,
-    functionName: "convertToAssets",
-    args: [amount],
-    chainId: chainId,
-  });
+  return convert("convertToAssets", amount, chainId);
 }
 
 export async function convertToSDAI({ chainId, amount }: Omit<Props, "owner">) {
-  return readContract(config, {
-    address: getActiveCollateralProfile(chainId).primary.address,
-    abi: SDAI_ABI,
-    functionName: "convertToShares",
-    args: [amount],
-    chainId: chainId,
-  });
+  return convert("convertToShares", amount, chainId);
 }
 
 export async function redeemFromSDAI({ chainId, amount, owner }: Props) {

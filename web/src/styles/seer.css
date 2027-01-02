@@ -1,0 +1,336 @@
+/* The Seer app's own rules on top of the kit, for the redesigned screens. */
+
+/* The menu sheet's links read as text, as the top bar's do: without this the kit's
+   `.ef-sheet a:not([class])` (link colour) outranks `.if-menu-nav a` and `.if-apps a`. */
+.if-menu .if-menu-nav a,
+.if-menu .if-apps a { color: var(--text); }
+
+/* #root is a flex column, where the footer's auto side margins (.sa-foot) size it to its content; the full
+   width keeps it, and the apps grid in it, inside a phone screen */
+#root > .sa-foot { width: 100%; }
+
+/* Market page. The answer rows carry no branch curve, so they start at the card's edge */
+/* Life of this market: the kit lays out six stages; the major events between them add columns, and a long
+   run scrolls sideways instead of squeezing the labels. Events take a violet diamond so they read apart
+   from the market's own stages */
+@media (min-width: 768px) {
+  .mk-life .if-life { grid-template-columns: repeat(var(--n, 6), minmax(96px, 1fr)); overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+}
+.mk-life .if-life-stop[data-event] .if-life-dot { border-radius: 3px; transform: rotate(45deg) scale(0.8); background: var(--bg); box-shadow: inset 0 0 0 2px var(--violet); }
+.mk-life .if-life-stop[data-event][data-state="reached"] .if-life-dot { background: var(--violet); box-shadow: none; }
+.mk-life .if-life-stop[data-live] .if-life-dot { background: var(--violet); box-shadow: 0 0 0 4px var(--violet-soft); }
+.mk-life .if-life-stop[data-event] .if-life-name { color: var(--text); font-weight: var(--fw-medium); }
+.mk-life-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.mk-life-admin { display: flex; gap: var(--space-2); font-size: var(--fs-xs); }
+.mk-life-admin button { color: var(--link); cursor: pointer; }
+.mk-life-admin button.is-danger { color: var(--neg); }
+@media (hover: hover) { .mk-life-admin button:hover { text-decoration: underline; } }
+/* Below 768px the kit stacks the stages with the dot in its own column */
+@media (max-width: 767px) { .mk-life-desc, .mk-life-admin { grid-column: 2; } }
+.mk-life-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
+/* AskField: each suggestion is a link that fills its row */
+.if-suggest li { padding: 0; }
+.if-suggest li > a { display: flex; flex: 1; align-items: center; gap: var(--space-2); min-width: 0; min-height: 44px; padding: 0 var(--space-3); color: inherit; text-decoration: none; }
+/* AnswerSplit holds the answer back until it can draw the branches (is-pre) */
+.if-answer.is-pre > [data-branch], .if-answer.is-pre > .if-split { opacity: 0; }
+.mk-answer .if-card-q { font-size: var(--fs-2xl, 28px); display: block; -webkit-line-clamp: unset; overflow: visible; text-wrap: balance; }
+.mk-answer .if-quiet { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); font-size: var(--fs-sm); color: var(--text-2); }
+.mk-answer .if-drawer-row { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+/* The drawer's tables: an outcome name wraps so the amounts keep their width, and a row header reads as a cell */
+.mk-dtable th[scope="row"] { font-weight: var(--fw-regular, 400); white-space: normal; min-width: 160px; }
+.mk-dtable td { white-space: normal; }
+.mk-dtable td.num { white-space: nowrap; }
+.mk-dtable tbody tr:last-child th { border-bottom: 0; }
+.mk-dtable .mk-link { font-size: inherit; }
+/* What a conditional market depends on, under its question */
+.mk-cond { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; white-space: normal; font-size: var(--fs-sm); font-weight: var(--fw-regular, 400); color: var(--text-2); }
+.mk-cond b { font-weight: var(--fw-medium); color: var(--text); }
+.mk-rnext { display: inline-flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.mk-alerts { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
+.mk-alerts:empty { display: none; }
+.mk-side { display: grid; gap: var(--space-4); }
+/* Stuck by its top, a column taller than the viewport hides its end until the page ends. TradeColumn
+   measures it into --mk-side-h, so a column that does not fit sticks by its bottom edge instead of its top */
+.mk-main aside.mk-side { top: min(calc(var(--if-top, 64px) + var(--space-4)), calc(100dvh - var(--mk-side-h, 0px) - var(--space-4))); }
+.mk-link { color: var(--link); font-weight: var(--fw-medium); }
+/* As wide as the other pages */
+.if-main.mk-main { max-width: calc(1200px + 2 * 40px); }
+.mk-main .mk-grid { grid-template-columns: minmax(0, 1fr) 400px; }
+.mk-trade-fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 99; min-height: 48px; padding-inline: 24px; box-shadow: var(--elev-2, var(--elev-1)); }
+/* Price chart: the design's head (ranges, then the export) and key over the lightweight-charts plot. The key
+   scrolls sideways, since a market can have dozens of outcomes */
+.mk-pchart { grid-template-columns: minmax(0, 1fr); }
+.mk-pchart-frame { padding: 20px 16px 12px 24px; border-radius: var(--radius-card); background: var(--surface-2); }
+/* An outcome's pool panel is already surface-2, so the frame would only add padding there */
+.mk-pchart--embedded .mk-pchart-frame { padding: 0; background: none; }
+.mk-pchart-ranges { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.mk-pchart-picker { position: absolute; left: 0; top: calc(100% + 8px); z-index: 10; }
+.mk-pchart-help { font-size: var(--fs-xs); color: var(--text-2); }
+.mk-pchart-key { display: flex; align-items: center; gap: var(--space-2); }
+.mk-pchart-key .if-chart-key { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.mk-pchart-key .if-chart-key::-webkit-scrollbar { display: none; }
+.mk-pchart-key button { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; white-space: nowrap; color: var(--text-2); cursor: pointer; }
+.mk-pchart-key button[aria-pressed="false"] { opacity: 0.45; }
+.mk-pchart-key b { font-family: var(--font-mono); font-weight: var(--fw-medium); color: var(--text); }
+.mk-pchart-kname { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.mk-pchart-arrows { display: flex; flex: none; }
+/* Seats chart: the headline number and the chamber. The key stands in for the labels around the arc where they
+   do not fit: on phones, and in chambers with many or long names (data-crowded) */
+.mk-seats { display: grid; gap: var(--space-4); padding: var(--space-6); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--elev-1); }
+.mk-seats-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: var(--fs-lg); font-weight: var(--fw-regular, 400); }
+.mk-seats-head b { font-family: var(--font-mono); font-size: var(--fs-answer); font-weight: var(--fw-medium); line-height: 1; letter-spacing: -0.02em; }
+.mk-seats svg { display: block; width: 100%; overflow: visible; }
+.mk-seats svg .num { font-family: var(--font-mono); }
+.mk-seats-none { fill: var(--surface-3); }
+/* The clear stroke closes the gaps between dots, so the pointer stays on a bloc while it crosses it */
+.mk-seats-bloc[data-selectable="true"] { cursor: pointer; }
+.mk-seats-bloc { stroke: transparent; stroke-width: 6px; pointer-events: all; transition: opacity 150ms var(--ease-out); }
+.mk-seats-label { font-size: 13px; font-weight: var(--fw-medium); fill: var(--text); pointer-events: none; }
+.mk-seats-label .num { font-size: 12px; font-weight: var(--fw-regular, 400); fill: var(--text-2); }
+.mk-seats-mid { font-size: 13px; fill: var(--text-2); pointer-events: none; }
+.mk-seats-mid .num { font-size: 34px; font-weight: var(--fw-medium); fill: var(--text); }
+.mk-seats .if-chart-key { display: none; justify-content: center; font-size: var(--fs-sm); }
+.mk-seats .if-chart-key i { width: 10px; height: 10px; }
+.mk-seats .if-chart-key b { font-family: var(--font-mono); font-weight: var(--fw-medium); color: var(--text); }
+.mk-seats[data-crowded="true"] .mk-seats-label { display: none; }
+.mk-seats[data-crowded="true"] .if-chart-key { display: flex; }
+@media (max-width: 767px) {
+  .mk-seats { padding: var(--space-4); }
+  .mk-seats-label { display: none; }
+  .mk-seats .if-chart-key { display: flex; }
+  .mk-seats-mid { font-size: 22px; }
+  .mk-seats-mid .num { font-size: 56px; }
+}
+/* Trade panel: tabs on the card's top edge, the order under them, and minting, merging, redeeming and
+   liquidity along its foot. Every tab, field and button spans the card, whatever the market's type */
+.mk-trade { gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
+.mk-trade .btn { width: 100%; height: auto; min-height: 48px; padding-block: 8px; border-radius: var(--radius-row); font-size: var(--fs-md); line-height: 1.3; }
+.mk-tw { gap: 0; padding: 0; }
+.mk-tw-tabs { display: flex; padding-inline: 4px; border-bottom: 1px solid var(--border); }
+.mk-tw-tab { flex: 1 1 0; }
+.mk-tw-tab, .mk-tw-otype > button { position: relative; min-width: 0; min-height: 48px; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-2); cursor: pointer; }
+.mk-tw-tab[aria-pressed="true"], .mk-tw-otype > button[data-active="true"] { color: var(--text); }
+.mk-tw-tab[aria-pressed="true"]::after { content: ""; position: absolute; inset: auto 8px 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--violet); }
+@media (hover: hover) { .mk-tw-tab:hover, .mk-tw-otype > button:hover { color: var(--text); } }
+.mk-tw-tab:focus-visible, .mk-tw-otype > button:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; border-radius: var(--radius-row); }
+.mk-tw-otype { position: relative; flex: none; display: flex; }
+.mk-tw-otype > button { display: inline-flex; align-items: center; gap: 4px; }
+.mk-tw-otype > button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.mk-tw-menu { position: absolute; z-index: 20; top: calc(100% + 4px); right: 4px; min-width: 176px; }
+.mk-tw-menu .ef-menu-item { width: 100%; }
+.mk-tw-menu [aria-checked="true"] { color: var(--violet); }
+.mk-tw-body, .mk-tw-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.mk-tw-body { padding: 18px 20px 20px; font-size: var(--fs-sm); }
+.mk-tw p { margin: 0; }
+/* A label row over a bordered box, which holds an amount and its token or a slider and its number */
+.mk-tfield { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.mk-tfield-l { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); font-size: var(--fs-sm); color: var(--text-2); }
+.mk-tfield-l.is-lead > :first-child { font-weight: var(--fw-medium); color: var(--text); }
+.mk-tfield-a { flex: none; font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.mk-tfield-box { display: flex; align-items: center; gap: var(--space-3); min-height: 60px; padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4); border-radius: var(--radius-card); box-shadow: inset 0 0 0 1px var(--border); transition: box-shadow 150ms var(--ease-out); }
+.mk-tfield-box.is-clickable { cursor: text; }
+.mk-tfield-box:focus-within { box-shadow: inset 0 0 0 1px var(--violet), 0 0 0 3px var(--violet-soft); }
+.mk-tfield-box > .mk-tamount { flex: 1 1 0; }
+.mk-tload { display: inline-block; height: 13px; vertical-align: middle; }
+.mk-tquick { display: grid; grid-template-columns: auto auto; align-items: center; justify-content: space-between; gap: 6px; }
+.mk-tquick > :nth-child(even) { justify-self: end; }
+.mk-tquick-usd { font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.mk-tquick-g { display: flex; gap: 4px; }
+.mk-tquick button { min-height: 24px; padding: 0 7px; border-radius: 6px; font-family: var(--font-mono); font-size: 11px; font-weight: var(--fw-medium); cursor: pointer; }
+.mk-tquick [data-tone="full"] { background: var(--violet-soft); color: var(--link); }
+.mk-tquick [data-tone="add"] { background: var(--warn-soft); color: var(--warn); }
+.mk-tquick [data-tone="share"] { background: var(--pos-soft); color: var(--pos); }
+.mk-tquick button:disabled { background: var(--surface-2); color: var(--text-2); cursor: not-allowed; }
+@media (hover: hover) { .mk-tquick button:not(:disabled):hover { box-shadow: inset 0 0 0 1px currentColor; } }
+@media (max-width: 767px) { .mk-tquick button { min-height: 32px; padding-inline: 8px; } }
+.mk-trange { flex: 1 1 0; min-width: 0; height: 24px; accent-color: var(--violet); cursor: pointer; }
+[data-theme="dark"] .mk-trange { color-scheme: dark; }
+.mk-trange-row { display: flex; align-items: center; gap: var(--space-3); }
+.mk-tnum { flex: none; width: 76px; height: 36px; padding: 0 8px; border-radius: 8px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); font-family: var(--font-mono); font-size: var(--fs-sm); text-align: right; color: var(--text); appearance: textfield; }
+.mk-tnum::-webkit-outer-spin-button, .mk-tnum::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.mk-tnum::placeholder { color: var(--text-2); }
+.mk-tnum:focus { outline: none; box-shadow: inset 0 0 0 1px var(--violet), 0 0 0 3px var(--violet-soft); }
+.mk-tnum[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--neg); }
+.mk-tunit { flex: none; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.mk-tview { color: var(--text-2); }
+/* Two opposite sides. The chosen one takes its colour: green up, red down */
+.mk-tsides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.mk-tside { --side: var(--pos); --side-soft: var(--pos-soft); position: relative; display: grid; align-content: center; gap: 2px; min-width: 0; min-height: 64px; padding: 10px 14px; border-radius: var(--radius-card); box-shadow: inset 0 0 0 1px var(--border); text-align: left; cursor: pointer; transition: background-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out); }
+.mk-tside[data-side="down"] { --side: var(--neg); --side-soft: var(--neg-soft); }
+.mk-tside-t { display: flex; align-items: center; gap: 6px; padding-right: 24px; font-size: var(--fs-md); font-weight: var(--fw-medium); color: var(--text-2); }
+.mk-tside-t svg { flex: none; width: 15px; height: 15px; color: var(--side); }
+.mk-tside-p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.mk-tside-tick { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--input-border); }
+.mk-tside-tick svg { width: 12px; height: 12px; opacity: 0; color: var(--surface); stroke-width: 3; }
+.mk-tside[aria-pressed="true"] { background: var(--side-soft); box-shadow: inset 0 0 0 2px var(--side); }
+.mk-tside[aria-pressed="true"] .mk-tside-t { color: var(--side); }
+.mk-tside[aria-pressed="true"] .mk-tside-tick { background: var(--side); box-shadow: none; }
+.mk-tside[aria-pressed="true"] .mk-tside-tick svg { opacity: 1; }
+@media (hover: hover) { .mk-tside[aria-pressed="false"]:hover { box-shadow: inset 0 0 0 1px var(--side); } }
+.mk-tside:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Outcomes to choose from, each in the colour the seats chart gives it (--c) */
+.mk-tlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; max-height: 380px; margin: -4px; padding: 4px; border: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.mk-tlist-o { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 48px; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border-radius: var(--radius-row); box-shadow: inset 0 0 0 1px var(--border); font-size: var(--fs-ui); text-align: left; color: var(--text); cursor: pointer; }
+.mk-tlist-o > i { width: 12px; height: 12px; border-radius: 3px; background: var(--c); }
+.mk-tlist-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-tlist-e { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-2); }
+.mk-tlist-o b { font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: var(--fw-medium); text-align: right; font-variant-numeric: tabular-nums; }
+.mk-tlist-o[aria-pressed="true"] { background: color-mix(in oklch, var(--c) 10%, transparent); box-shadow: inset 0 0 0 2px var(--c); }
+.mk-tlist-o[aria-pressed="true"] .mk-tlist-n { font-weight: var(--fw-medium); }
+@media (hover: hover) { .mk-tlist-o[aria-pressed="false"]:hover { background: var(--surface-2); } }
+.mk-tlist-o:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* The picks as chips */
+.mk-tpicks { display: flex; flex-wrap: wrap; gap: 6px; max-height: 176px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.mk-tpicks li { display: flex; align-items: center; max-width: 100%; min-height: 36px; border-radius: 999px; background: var(--violet-soft); color: var(--text); }
+.mk-tpicks button { min-height: 36px; cursor: pointer; }
+.mk-tpicks li > :last-child { flex: none; display: grid; place-items: center; width: 32px; border-radius: 999px; color: var(--link); }
+.mk-tpick-n { min-width: 0; padding-left: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-tpicks button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 999px; }
+@media (hover: hover) { .mk-tpicks li > :last-child:hover { background: var(--btn-2-bg-hover); } }
+.mk-todds { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: 14px; border-radius: var(--radius-card); background: var(--surface-2); }
+.mk-todds > .mk-link { justify-self: start; font-size: var(--fs-xs); cursor: pointer; }
+.mk-todds-r { display: grid; grid-template-columns: minmax(0, 1fr) 68px 14px 56px; align-items: center; gap: var(--space-2); }
+.mk-todds-r > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-todds-r .mk-tnum { width: 68px; }
+.mk-todds-r > :last-child { min-height: 36px; font-family: var(--font-mono); font-weight: var(--fw-medium); text-align: right; font-variant-numeric: tabular-nums; }
+.mk-todds-r > b:last-child { line-height: 36px; }
+.mk-todds-r > button { cursor: pointer; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
+.mk-todds-r > [data-side="buy"] { color: var(--pos); }
+.mk-todds-r > [data-side="sell"] { color: var(--neg); }
+.mk-tslip { padding: 10px var(--space-3); border-radius: var(--radius-row); box-shadow: inset 0 0 0 1px var(--border); color: var(--text-2); }
+.mk-tslip-h { display: flex; align-items: center; gap: 6px; }
+.mk-tslip-h svg { flex: none; width: 16px; height: 16px; }
+.mk-tslip-h button { margin-left: auto; font-size: var(--fs-xs); cursor: pointer; }
+.mk-tslip-o { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; font-size: var(--fs-xs); }
+.mk-tslip-o label { margin-left: auto; }
+.mk-tslip-o .mk-tnum { width: 60px; height: 32px; }
+.mk-twarn { padding: 10px var(--space-3); border-radius: var(--radius-row); background: var(--warn-soft); color: var(--warn); }
+.mk-tcalc { justify-self: start; font-size: var(--fs-xs); text-align: left; cursor: pointer; }
+.mk-tcalcbox { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--border); }
+/* The form's Input adds the utilities bg-base-100 and focus:outline-purple-primary, which outrank this layer */
+.mk-tfield-box .mk-tamount { width: 100%; min-width: 50px; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent !important; outline: none !important; font: var(--fw-medium) var(--fs-xl, 24px)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); appearance: textfield; }
+/* A rounded amount over its input, until the input takes focus */
+.mk-tround { position: relative; }
+.mk-tround:not(:focus-within) .mk-tamount.mk-tamount { color: transparent; -webkit-text-fill-color: transparent; }
+.mk-tround-v { position: absolute; inset: 0; overflow: hidden; pointer-events: none; font: var(--fw-medium) var(--fs-xl, 24px)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+.mk-tround:focus-within .mk-tround-v { display: none; }
+.mk-tamount::-webkit-outer-spin-button, .mk-tamount::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.mk-tamount::placeholder { color: var(--text-3); }
+.mk-tflip-row { display: grid; place-items: center; height: 44px; }
+.mk-tflip { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); color: var(--text-2); cursor: pointer; }
+@media (hover: hover) { .mk-tflip:hover { box-shadow: inset 0 0 0 1px var(--violet); color: var(--violet); } }
+.mk-tflip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mk-tflip svg { width: 16px; height: 16px; fill: currentColor; transform: rotate(90deg); }
+.mk-ttoken { display: inline-flex; flex: none; align-items: center; gap: 6px; max-width: 180px; height: 36px; padding: 0 12px 0 6px; border-radius: 999px; background: var(--surface); box-shadow: var(--elev-1); color: var(--text); }
+/* An outcome's name can be long, and the amount beside it has to fit on a phone */
+.mk-tfield-box > .mk-ttoken { max-width: min(180px, 45%); }
+.mk-ttoken-sym { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.mk-tquote { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding: 14px; border-radius: var(--radius-card); background: var(--surface-2); font-size: var(--fs-sm); }
+.mk-trow { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); color: var(--text-2); }
+.mk-trow > :last-child { font-family: var(--font-mono); color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+/* The foot. An action opens its form under the row */
+.mk-tacts { border-top: 1px solid var(--border); }
+.mk-tacts-row { background: var(--surface-2); border-radius: 0 0 var(--radius-panel) var(--radius-panel); display: flex; min-width: 0; margin: 0; padding: 0; border: 0; }
+.mk-tacts-row > * { flex: 1 1 0; display: grid; place-items: center; min-height: 48px; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-2); text-decoration: none; cursor: pointer; }
+.mk-tacts-row > * + * { border-left: 1px solid var(--border); }
+.mk-tacts-row > [aria-expanded="true"] { color: var(--violet); }
+@media (hover: hover) { .mk-tacts-row > :hover { color: var(--text); background: var(--surface-3); } }
+.mk-tacts-row > :focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; border-radius: var(--radius-row); }
+.mk-tacts-row > :first-child { border-bottom-left-radius: var(--radius-panel); }
+.mk-tacts-row > :last-child { border-bottom-right-radius: var(--radius-panel); }
+.mk-tacts:has(.mk-tacts-body) :is(.mk-tacts-row, .mk-tacts-row > *) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.mk-tacts-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 18px 20px 20px; border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-2); }
+.mk-tacts-t { margin-bottom: 4px; font-weight: var(--fw-semibold); color: var(--text); }
+@media (prefers-reduced-motion: no-preference) {
+  .mk-tacts-body { animation: mk-tacts-in 300ms var(--ease-out); }
+  @keyframes mk-tacts-in { from { opacity: 0; transform: translateY(-4px); } }
+}
+.mk-tform { display: grid; gap: var(--space-3); }
+.mk-tnote { font-size: var(--fs-xs); color: var(--text-2); }
+.mk-terr { font-size: var(--fs-xs); color: var(--neg); }
+.mk-terr > div { margin: 0; color: inherit; }
+.mk-tbals { max-height: 168px; overflow-y: auto; overscroll-behavior: contain; }
+.mk-tdetails { font-size: var(--fs-xs); color: var(--text-2); }
+.mk-tdetails summary { cursor: pointer; }
+.mk-tdetails .mk-tbals { display: grid; gap: 4px; margin-top: 6px; }
+.mk-trow.is-center { align-items: center; }
+.mk-trow.is-center > :last-child { font-family: inherit; }
+.mk-tcheck { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--text-2); cursor: pointer; }
+.mk-tcheck input { flex: none; width: 16px; height: 16px; accent-color: var(--violet); }
+/* Outcomes table: names wrap (some are whole sentences), each with its image, rank and the user's balance.
+   The outcome the trade panel holds is marked by a violet edge and a pressed Trade */
+.mk-otable th[scope="row"] { white-space: normal; min-width: 200px; padding-block: 6px; }
+.mk-oname { align-items: center; }
+.mk-oimg { flex: none; width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: var(--surface-3); }
+.mk-otext { display: grid; gap: 2px; min-width: 0; }
+.mk-orank { margin-right: 6px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.mk-obal, .mk-oest { display: block; font-size: var(--fs-xs); color: var(--text-2); }
+.mk-oprice { display: inline-grid; justify-items: end; }
+.mk-oname svg { flex: none; color: var(--text-2); }
+.mk-otable tr.is-active > th { box-shadow: inset 3px 0 0 var(--violet); }
+.mk-oact .ef-btn[aria-pressed="true"] { color: var(--violet); }
+.mk-opool > td { height: auto; padding: 0; white-space: normal; background: var(--surface-2); }
+@media (max-width: 767px) {
+  .mk-otable th[scope="row"] { min-width: 120px; }
+  .mk-otable :is(th, td) { padding-inline: 8px; }
+}
+/* Activity and Top holders: a filter row over the tables, accounts with their explorer link */
+.mk-panel-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-bottom: var(--space-3); }
+.mk-hsearch { width: 100%; max-width: 320px; height: 40px; }
+.mk-who { display: inline-flex; align-items: center; gap: 6px; }
+.mk-who a { color: var(--text); text-decoration: none; }
+.mk-who a + a { color: var(--text-2); }
+@media (hover: hover) { .mk-who a:hover { color: var(--link); } }
+.mk-atoken { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.mk-holders { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-4); }
+.mk-htable thead th a { color: var(--text); text-decoration: none; }
+.mk-rel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--space-4); }
+/* The discussions package draws a flat block; the kit card gives it the tables' corners and lift */
+.mk-comments > :first-child { overflow: hidden; border-radius: var(--radius-card); box-shadow: var(--elev-1); }
+/* The trade column drops under the content below 1200px, where the drawer holds the trade panel */
+@media (max-width: 1199px) { .mk-main .mk-grid { grid-template-columns: minmax(0, 1fr); } .mk-side { position: static; } }
+
+/* Pages outside the design's four routes take the markets list's frame: if-main pg, then PageHead */
+.if-main.pg { max-width: calc(1200px + 2 * 40px); }
+.pg-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-6); }
+.pg-head-t { display: grid; gap: var(--space-2); min-width: 0; }
+.pg-h1 { font-size: var(--fs-3xl); font-weight: var(--fw-medium); letter-spacing: var(--track-heading); line-height: var(--lh-heading); }
+.pg-lede { display: grid; gap: var(--space-2); max-width: 68ch; color: var(--text-2); font-size: var(--fs-md); }
+.pg-lede a { color: var(--link); text-decoration: none; }
+@media (hover: hover) { .pg-lede a:hover { text-decoration: underline; } }
+.pg-head-a { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.pg-panel { padding: var(--space-6); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--elev-1); }
+.pg-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.pg-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.pg-note { font-size: var(--fs-sm); color: var(--text-2); }
+.pg-search { display: flex; gap: var(--space-2); flex: 1 1 320px; max-width: 480px; }
+.pg-search .ef-input { flex: 1 1 auto; min-width: 0; height: 40px; }
+.pg > * + * { margin-top: var(--space-6); }
+.pg > .pg-head + * { margin-top: 0; }
+@media (max-width: 767px) { .pg-h1 { font-size: var(--fs-2xl); } .pg-lede { font-size: var(--fs-ui); } }
+/* Kit tabs without the design's sliding pill (it needs measuring script): the selected tab or radio carries
+   the pill itself, with the ring the pill has in .ef-tabs */
+.pg-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.pg-tabs .t-tab { flex: none; }
+.pg-tabs.if-trade-side .t-tab { flex: 1 1 0; text-align: center; }
+.pg-tabs .t-tab:is([aria-selected="true"], [aria-checked="true"]) { background: var(--tabs-pill-bg); color: var(--tabs-text-active); }
+.ef-tabs.pg-tabs .t-tab:is([aria-selected="true"], [aria-checked="true"]) { box-shadow: 0 0 0 1px var(--input-border); }
+.pg-tabs .t-tab:disabled { opacity: 0.4; cursor: not-allowed; }
+/* Narrow pages (a form, a widget) keep if-main's 760px column, with the same head */
+.if-main:not(.pg) > .pg-head { margin-bottom: var(--space-6); }
+/* Form wizards (create market, create proposal, verify) keep their 924px centred form under a left-aligned head */
+.if-main.pg-form { max-width: calc(924px + 2 * 40px); }
+
+/* The beta warning sits above the top bar's row, inside the fixed bar, and reports its height as
+   --if-beta. The kit's bar heights (64px, and 120px with the field row below 768px) grow by it, and so
+   does the offset of the field row the kit places under the bar's row. */
+body.if-app { --if-top: calc(64px + var(--if-beta, 0px)); }
+@media (max-width: 767px) {
+  body.if-app.if-has-fieldrow { --if-top: calc(120px + var(--if-beta, 0px)); }
+  .if-topbar .if-slot { top: calc(64px + var(--if-beta, 0px)); }
+}
+
+/* Markets list: the sort and the Grid / List / Chart switch take a second line where they do not fit beside each other */
+.mk .mk-controls { flex-wrap: wrap; }
+.mk-dir { flex: none; width: 36px; height: 36px; margin-left: calc(-1 * var(--space-2)); border: 1px solid var(--input-border); border-radius: var(--radius-row); background: var(--surface-2); }
+.mk-dir:disabled { color: var(--text-3); cursor: not-allowed; }

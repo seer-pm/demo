@@ -1,5 +1,6 @@
 import { Alert } from "@/components/Alert";
 import Button from "@/components/Form/Button";
+import { PageHead } from "@/components/Layout/PageHead";
 import { OutcomesFormValues, getImagesForVerification } from "@/components/MarketForm";
 import { ModalContentSucessMessage } from "@/components/MarketForm/PreviewForm";
 import { VerificationForm } from "@/components/MarketForm/VerificationForm";
@@ -66,7 +67,7 @@ function MarkeVerifyPage() {
 
   if (import.meta.env.VITE_VERIFICATION_DISABLED === "true") {
     return (
-      <div className="py-10 px-10">
+      <div className="if-main">
         <Alert type="error" className="mb-5">
           Market verifications are temporarily disabled. Please try again later.
         </Alert>
@@ -76,7 +77,7 @@ function MarkeVerifyPage() {
 
   if (isMarketError) {
     return (
-      <div className="py-10 px-10">
+      <div className="if-main">
         <Alert type="error" className="mb-5">
           Market not found
         </Alert>
@@ -86,7 +87,7 @@ function MarkeVerifyPage() {
 
   if (isMarketPending || !market) {
     return (
-      <div className="py-10 px-10">
+      <div className="if-main">
         <Spinner />
       </div>
     );
@@ -111,76 +112,83 @@ function MarkeVerifyPage() {
   };
 
   return (
-    <div className="w-[924px] max-w-[90%] mx-auto py-[65px] text-center">
-      {!chain && <Alert type="warning">Connect your wallet to a supported network.</Alert>}
+    <div className="if-main pg-form">
+      <PageHead
+        title="Verify a market"
+        lede="Submit this market to the verified markets registry. Anyone can challenge it during the review window."
+      />
+      <div className="text-center">
+        {!chain && <Alert type="warning">Connect your wallet to a supported network.</Alert>}
 
-      {(market.verification?.status === "verifying" || market.verification?.status === "verified") && (
-        <Alert type="success" title="This market has already been submitted for verification" className="mb-[24px]">
-          You can check the submission on the{" "}
-          <a
-            href={paths.curateVerifiedList(chainId, market.verification.itemID)}
-            className="text-purple-primary"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Curate List of Verified Markets
-          </a>
-        </Alert>
-      )}
+        {(market.verification?.status === "verifying" || market.verification?.status === "verified") && (
+          <Alert type="success" title="This market has already been submitted for verification" className="mb-[24px]">
+            You can check the submission on the{" "}
+            <a
+              href={paths.curateVerifiedList(chainId, market.verification.itemID)}
+              className="text-purple-primary"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Curate List of Verified Markets
+            </a>
+          </Alert>
+        )}
 
-      <Modal
-        title="Submitted for verification!"
-        content={
-          <div className="text-black-secondary text-center">
-            <ModalContentSucessMessage isVerified={true} chainId={chainId} />
+        <Modal
+          title="Submitted for verification!"
+          content={
+            <div className="text-black-secondary text-center">
+              <ModalContentSucessMessage isVerified={true} chainId={chainId} />
 
-            <div className="space-x-[12px]">
+              <div className="space-x-[12px]">
+                <Button
+                  type="button"
+                  text="Go to Market"
+                  onClick={() => {
+                    navigate(paths.market(id, chainId));
+                    queryClient.invalidateQueries({ queryKey: ["useMarketImages", id, chainId, currentUserAddress] });
+                  }}
+                />
+              </div>
+            </div>
+          }
+        />
+
+        {!hideForm && chain && (
+          <form onSubmit={onSubmit}>
+            <div className="text-[16px] text-purple-primary mb-[24px]">
+              Verify Market: <span className="font-semibold">{market.marketName}</span>
+            </div>
+
+            <div className="text-[14px] text-left text-black-secondary">
+              Verification requires the question and outcome images. Please upload a 1:1 aspect ratio PNG or JPEG image
+              for each field below. If there is a background, it should be transparent.
+            </div>
+
+            <VerificationForm useOutcomesFormReturn={useOutcomesFormReturn} showOnlyMissingImages={false} />
+
+            {marketReadyToVerify && !isUndefined(submissionDeposit) && (
+              <div className="text-purple-primary flex items-center justify-center space-x-2 my-[24px]">
+                <span>Verification deposit:</span>{" "}
+                <span className="text-[24px] font-semibold">
+                  {displayBalance(submissionDeposit, 18)}{" "}
+                  {getActiveCollateralProfile(chainId).secondary?.symbol ?? "DAI"}
+                </span>
+              </div>
+            )}
+
+            <div className="space-x-[24px]">
               <Button
-                type="button"
-                text="Go to Market"
-                onClick={() => {
-                  navigate(paths.market(id, chainId));
-                  queryClient.invalidateQueries({ queryKey: ["useMarketImages", id, chainId, currentUserAddress] });
-                }}
+                type="submit"
+                text="Verify Market"
+                className="whitespace-nowrap"
+                disabled={!marketReadyToVerify || verifyMarket.isPending}
+                isLoading={verifyMarket.isPending}
               />
             </div>
-          </div>
-        }
-      />
-
-      {!hideForm && chain && (
-        <form onSubmit={onSubmit}>
-          <div className="text-[16px] text-purple-primary mb-[24px]">
-            Verify Market: <span className="font-semibold">{market.marketName}</span>
-          </div>
-
-          <div className="text-[14px] text-left text-black-secondary">
-            Verification requires the question and outcome images. Please upload a 1:1 aspect ratio PNG or JPEG image
-            for each field below. If there is a background, it should be transparent.
-          </div>
-
-          <VerificationForm useOutcomesFormReturn={useOutcomesFormReturn} showOnlyMissingImages={false} />
-
-          {marketReadyToVerify && !isUndefined(submissionDeposit) && (
-            <div className="text-purple-primary flex items-center justify-center space-x-2 my-[24px]">
-              <span>Verification deposit:</span>{" "}
-              <span className="text-[24px] font-semibold">
-                {displayBalance(submissionDeposit, 18)} {getActiveCollateralProfile(chainId).secondary?.symbol ?? "DAI"}
-              </span>
-            </div>
-          )}
-
-          <div className="space-x-[24px]">
-            <Button
-              type="submit"
-              text="Verify Market"
-              className="whitespace-nowrap"
-              disabled={!marketReadyToVerify || verifyMarket.isPending}
-              isLoading={verifyMarket.isPending}
-            />
-          </div>
-        </form>
-      )}
+          </form>
+        )}
+      </div>
     </div>
   );
 }

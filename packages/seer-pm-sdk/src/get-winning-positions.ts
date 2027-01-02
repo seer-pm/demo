@@ -3,7 +3,7 @@ import type { Address, Client } from "viem";
 import { formatUnits } from "viem";
 import { readContract } from "viem/actions";
 import { generateWinningOutcomeIndexes } from "./conditional-tokens";
-import { getRedeemedPrice } from "./market";
+import { isParentBranchLost } from "./market";
 import type { Market } from "./market-types";
 import { getRouterAddress } from "./router-addresses";
 
@@ -25,6 +25,16 @@ interface GetWinningPositionsParams<TPosition extends WinningPositionInput = Win
   positions: TPosition[];
 }
 
+/**
+ * What a share redeems for in this market's own collateral. A child market pays in its parent's token, which
+ * can be claimed before the parent has an answer, and is worth nothing once the parent answered otherwise.
+ */
+function getOwnPayout(market: Market, tokenIndex: number): number {
+  if (!market.payoutReported || isParentBranchLost(market)) return 0;
+  const total = market.payoutNumerators.reduce((sum, numerator) => sum + Number(numerator), 0);
+  return total > 0 ? Number(market.payoutNumerators[tokenIndex]) / total : 0;
+}
+
 export const getWinningPositions = async <TPosition extends WinningPositionInput = WinningPositionInput>({
   client,
   market,
@@ -44,7 +54,7 @@ export const getWinningPositions = async <TPosition extends WinningPositionInput
     const positionCopy = { ...position };
 
     if (market.type === "Generic") {
-      const redeemPrice = getRedeemedPrice(market, i);
+      const redeemPrice = getOwnPayout(market, i);
       const redeemAmount = redeemPrice * Number(formatUnits(position.balance, position.decimals));
       if (redeemAmount < 0.01) {
         // Ignore this position if the amount to redeem is too small.

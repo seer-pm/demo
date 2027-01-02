@@ -7,11 +7,10 @@ export interface DrawerProps {
   onClose: () => void;
   children: React.ReactNode;
   title?: string;
-  tabs?: React.ReactNode;
   className?: string;
 }
 
-export function Drawer({ open, onClose, children, title, tabs, className }: DrawerProps) {
+export function Drawer({ open, onClose, children, title, className }: DrawerProps) {
   const [isMounted, setIsMounted] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -114,23 +113,7 @@ export function Drawer({ open, onClose, children, title, tabs, className }: Draw
           <div className="w-12 h-1 bg-black-medium rounded-full" />
         </div>
 
-        {/* Tabs or Title */}
-        {tabs ? (
-          <div className="px-6 pt-2 pb-4 border-b border-separator-100">
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex-1" />
-              <button
-                type="button"
-                onClick={onClose}
-                className="text-black-secondary hover:text-black-primary text-[24px] leading-none ml-2"
-                aria-label="Close drawer"
-              >
-                ×
-              </button>
-            </div>
-            {tabs}
-          </div>
-        ) : title ? (
+        {title ? (
           <div className="px-6 pb-4 border-b border-separator-100">
             <div className="flex items-center justify-between">
               <h3 className="text-[20px] font-semibold">{title}</h3>

@@ -1,0 +1,125 @@
+/* Verbatim from the Rebrand Part II winner, InfoFi (info-fin.netlify.app, designs/infofi/app/how.css). Do not edit by hand:
+   change the look in seer.css, so this stays diffable against the source. */
+/* How it works (SPEC-v4 §B.7): five tabs, each a figure then a short text */
+.hw-main { max-width: 1200px; }
+.hw-head { margin-bottom: var(--space-8); }
+.hw-sub { margin-top: var(--space-3); font-size: var(--fs-md); color: var(--text-2); }
+.hw-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.hw-tabs::-webkit-scrollbar { display: none; }
+.hw-tabs .t-tab { flex: none; }
+.hw-panel { margin-top: var(--space-8); scroll-margin-top: calc(var(--if-top, 64px) + 80px); }
+.hw-panel:focus { outline: none; }
+.hw-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-12); align-items: start; }
+.hw-fig { margin: 0; min-width: 0; padding: var(--space-6); border-radius: var(--radius-panel, 12px); background: var(--surface); box-shadow: var(--elev-1); }
+.hw-fig figcaption { margin-top: var(--space-4); font-size: var(--fs-xs); color: var(--text-2); }
+.hw-fig figcaption a { color: var(--link); text-decoration: none; }
+.hw-text { min-width: 0; max-width: 56ch; }
+.hw-text p { margin-top: var(--space-3); font-size: var(--fs-ui); line-height: 1.6; color: var(--text); }
+.hw-text .if-h2 { margin-bottom: var(--space-2); }
+.hw-h3 { margin-top: var(--space-6); font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-2); }
+.hw-text p.hw-note { font-size: var(--fs-sm); color: var(--text-2); }
+.hw-rules { margin: var(--space-2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); font-size: var(--fs-sm); color: var(--text-2); }
+.hw-rules b { color: var(--text); font-weight: var(--fw-medium); }
+.hw-text p.hw-links, .hw-quiet { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); margin-top: var(--space-6); }
+.hw-links a, .hw-quiet a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); text-decoration: none; font-size: var(--fs-ui); }
+@media (hover: hover) { .hw-links a:hover, .hw-quiet a:hover, .hw-fig figcaption a:hover { text-decoration: underline; } }
+.hw-quiet { margin-top: var(--space-16); align-items: center; gap: var(--space-2); font-size: var(--fs-ui); color: var(--text-2); }
+.hw-foot { margin-top: var(--space-16); }
+
+/* SVG figures */
+.hw-svg { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--font-sans); }
+.hw-trunk { stroke: var(--text); stroke-width: 2; fill: none; }
+.hw-lead { stroke: var(--btn-2-fg); stroke-width: 2.5; fill: none; }
+.hw-branch { stroke: var(--text-3, var(--text-2)); stroke-width: 1.5; fill: none; }
+.hw-invalid { stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 2 5; stroke-linecap: round; fill: none; }
+.hw-lbl { font-size: 15px; fill: var(--text); }
+.hw-lbl.is-lead { font-size: 19px; font-weight: 500; }
+.hw-lbl.is-dim { fill: var(--text-2); font-size: 13px; }
+.hw-lbl.is-small { font-size: 12px; fill: var(--text-2); }
+.hw-num { font: 500 15px var(--font-mono); fill: var(--text); font-variant-numeric: tabular-nums; }
+.hw-num.is-lead { font-size: 22px; }
+.hw-zone { opacity: 1; }
+.hw-zlbl { font: 500 11px var(--font-sans); letter-spacing: .04em; }
+.hw-tick { font: 400 11px var(--font-mono); fill: var(--chart-axis); }
+.hw-axis { stroke: var(--chart-axis); stroke-width: 1; }
+.hw-start { fill: var(--text); }
+.hw-pass { stroke: var(--pass); stroke-width: 2.5; fill: none; }
+.hw-fail { stroke: var(--fail); stroke-width: 2.5; fill: none; }
+.hw-gap { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 3 3; }
+
+/* Life of a market */
+.hw-life { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-6) 0 0; padding: 0; list-style: none; counter-reset: s; }
+.hw-life li { position: relative; display: grid; gap: 4px; padding-top: 20px; font-size: var(--fs-xs); color: var(--text-2); }
+.hw-life li::before { content: ""; position: absolute; top: 5px; left: 12px; right: -8px; height: 2px; background: var(--border-strong, var(--text-3)); }
+.hw-life li:last-child::before { display: none; }
+.hw-life li.is-optional::before, .hw-life li:has(+ .is-optional)::before { background: none; border-top: 2px dashed var(--text-3, var(--text-2)); height: 0; }
+.hw-life-dot { position: absolute; top: 0; left: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--btn-2-fg); }
+.hw-life li.is-optional .hw-life-dot { background: var(--bg); border: 2px dashed var(--text-2); }
+.hw-life b { color: var(--text); font-weight: var(--fw-medium); font-size: var(--fs-sm); }
+
+/* Deep: tree into paired bars */
+.hw-deep { display: grid; grid-template-columns: 80px minmax(0, 1fr); }
+.hw-tree { width: 80px; height: 100%; }
+.hw-bars, .hw-short { margin: 0; padding: 0; list-style: none; }
+.hw-bars li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); grid-template-rows: 22px 22px; column-gap: var(--space-3); height: 48px; align-content: center; }
+.hw-bars-name { grid-row: 1 / 3; align-self: center; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hw-bar { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hw-bar i { display: block; flex: 0 0 auto; width: calc(var(--v) * 0.78); min-width: 2px; height: 8px; border-radius: 4px; background: var(--chart-1); }
+.hw-bar b { font: 500 var(--fs-xs) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+.hw-bar.is-jury i { background: var(--jury); }
+.hw-bar.is-opp i { background: var(--opp); height: 10px; }
+.hw-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: var(--space-4); font-size: var(--fs-xs); color: var(--text-2); }
+.hw-key { display: inline-block; width: 16px; height: 8px; border-radius: 4px; background: var(--chart-1); }
+.hw-key.is-jury { background: var(--jury); }
+
+/* Opportunity: shortlist and cut line */
+.hw-short li { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; gap: var(--space-3); height: 44px; font-size: var(--fs-sm); color: var(--text-2); }
+.hw-short li.is-in { color: var(--text); }
+.hw-short-rank { font: 500 var(--fs-xs) var(--font-mono); color: var(--text-2); }
+.hw-short-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hw-short li.hw-cut { display: flex; height: 28px; gap: var(--space-3); color: var(--opp); font-size: var(--fs-xs); }
+.hw-short li.hw-cut::before, .hw-short li.hw-cut::after { content: ""; flex: 1; border-top: 1.5px dashed var(--opp); }
+.hw-short li.hw-cut::before { flex: 0 0 24px; }
+.hw-steps { display: grid; gap: var(--space-2); margin: var(--space-6) 0 0; padding: var(--space-4) 0 0; list-style: none; border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.hw-steps li { display: flex; align-items: center; gap: var(--space-3); }
+.hw-steps span { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--surface-2); font: 500 var(--fs-xs) var(--font-mono); }
+
+@media (max-width: 1023px) {
+  .hw-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+}
+@media (max-width: 767px) {
+  .hw-head { margin-bottom: var(--space-6); }
+  .hw-sub { font-size: var(--fs-ui); }
+  .hw-fig { padding: var(--space-4); }
+  .hw-life { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .hw-life li { padding: 0 0 var(--space-4) 24px; }
+  .hw-life li::before { top: 14px; bottom: -2px; left: 5px; right: auto; width: 2px; height: auto; }
+  .hw-life li.is-optional::before, .hw-life li:has(+ .is-optional)::before { border-top: 0; border-left: 2px dashed var(--text-3, var(--text-2)); width: 0; height: auto; }
+  .hw-life-dot { top: 2px; }
+  .hw-deep { grid-template-columns: 40px minmax(0, 1fr); }
+  .hw-tree { width: 40px; }
+  .hw-bars li { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 18px 18px; height: auto; padding: 6px 0; }
+  .hw-bars-name { grid-row: auto; }
+}
+
+/* Draw-in. Panels are [hidden] until their tab opens, and un-hiding restarts these animations, so each tab replays.
+   Start states live only in the keyframes: the resting style is the finished figure. */
+.hw-d { stroke-dasharray: 1; animation: hw-draw var(--dur, var(--dur-branch)) var(--ease-move) var(--d, 0ms) both; }
+.hw-f, .hw-life li { animation: hw-fade 250ms var(--ease-move) var(--d, 0ms) both; }
+.hw-o { animation: hw-o 300ms ease-out var(--d, 0ms) both; }
+.hw-p { transform-box: fill-box; transform-origin: center; animation: hw-pop 300ms var(--ease-move) var(--d, 0ms) both; }
+.hw-bar i { transform-origin: left center; animation: hw-grow 600ms var(--ease-move) var(--d, 0ms) both; }
+.hw-bar b { animation: hw-o 250ms ease-out calc(var(--d, 0ms) + 350ms) both; }
+.hw-life li::before { transform-origin: left center; animation: hw-grow 350ms var(--ease-move) calc(var(--d, 0ms) + 120ms) both; }
+@keyframes hw-draw { from { stroke-dashoffset: 1; } }
+@keyframes hw-fade { from { opacity: 0; transform: translateY(8px); } }
+@keyframes hw-o { from { opacity: 0; } }
+@keyframes hw-pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes hw-grow { from { transform: scaleX(0); } }
+@keyframes hw-grow-y { from { transform: scaleY(0); } }
+@media (max-width: 767px) {
+  .hw-life li::before { transform-origin: center top; animation-name: hw-grow-y; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hw-panel *, .hw-panel *::before { animation: none !important; }
+}

@@ -1,6 +1,6 @@
-import Breadcrumb from "@/components/Breadcrumb";
 import { ChainFilterChips } from "@/components/ChainFilterChips";
 import { EnsBadge } from "@/components/EnsBadge";
+import { PageHead } from "@/components/Layout/PageHead";
 import { TraderScoreBadge, type TraderScoreBreakdown } from "@/components/TraderScoreBadge";
 import { TraderScoreLegend } from "@/components/TraderScoreLegend";
 import {
@@ -443,45 +443,41 @@ function LeaderboardPage() {
     resetPaging();
   };
 
-  const chipClass = (active: boolean) =>
-    clsx("btn btn-sm", active ? "btn-primary" : "btn-ghost border border-separator-100");
+  const chipClass = (active: boolean) => clsx("ef-chip", active && "is-active");
 
   return (
-    <div className="container-fluid py-[24px] lg:py-[65px] space-y-[24px] lg:space-y-[32px]">
-      <Breadcrumb links={[{ title: "Leaderboard" }]} />
+    <div className="if-main pg">
+      <PageHead
+        title="Leaderboard"
+        lede={
+          <>
+            <p>
+              Rankings of wallets by trading P/L in USD. <strong>All</strong> covers every Seer market on a chain
+              (including markets not assigned to an app). App filters scope to that app&apos;s configured markets;
+              Deepfunding and Foresight also offer per-market boards.
+            </p>
+            <p>
+              <strong>Trader Score</strong> rates each wallet 0–100 on returns, profit factor, hit rate edge, loss burn
+              and breadth across the markets it traded, shrunk toward the middle when it traded few of them.{" "}
+              <a href={paths.leaderboardGuide()} target="_blank" rel="noopener noreferrer">
+                How it works
+              </a>
+              .
+            </p>
+          </>
+        }
+      />
 
-      <div className="space-y-2">
-        <h1 className="text-[28px] lg:text-[36px] font-semibold text-base-content">Profit &amp; Loss Leaderboard</h1>
-        <p className="text-black-secondary max-w-2xl">
-          Rankings of wallets by trading P/L in USD. <strong>All</strong> covers every Seer market on a chain (including
-          markets not assigned to an app). App filters scope to that app&apos;s configured markets; Deepfunding and
-          Foresight also offer per-market boards.
-        </p>
-        <p className="text-black-secondary max-w-2xl">
-          <strong className="font-semibold text-base-content">Trader Score</strong> rates each wallet 0–100 on returns,
-          profit factor, hit rate edge, loss burn and breadth across the markets it traded, shrunk toward the middle
-          when it traded few of them.{" "}
-          <a
-            className="text-purple-primary hover:underline"
-            href={paths.leaderboardGuide()}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            How it works
-          </a>
-          .
-        </p>
-      </div>
-
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap gap-2 items-center">
-          <fieldset className="join">
+      <div className="pg-tools">
+        <div className="pg-group">
+          <fieldset className="pg-group">
             <legend className="sr-only">Time period</legend>
             {(["1d", "1w", "1m", "all"] as const).map((p) => (
               <button
                 key={p}
                 type="button"
-                className={clsx("btn btn-sm join-item", period === p ? "btn-primary" : "btn-ghost")}
+                className="ef-chip"
+                aria-pressed={period === p}
                 onClick={() => {
                   setPeriod(p);
                   resetPaging();
@@ -494,7 +490,7 @@ function LeaderboardPage() {
 
           <button
             type="button"
-            className={clsx("btn btn-sm gap-2 border border-separator-100", filtersOpen ? "btn-primary" : "btn-ghost")}
+            className={clsx("ef-pill-btn mk-facet", (filtersOpen || filtersActive) && "is-on")}
             aria-expanded={filtersOpen}
             aria-controls="leaderboard-filters-panel"
             onClick={() => setFiltersOpen((open) => !open)}
@@ -502,16 +498,18 @@ function LeaderboardPage() {
             <Filter />
             {filtersSummary}
             {filtersActive && !filtersOpen ? (
-              <span className="w-2 h-2 rounded-full bg-error-primary" aria-hidden />
+              <span className="mk-facet-n" aria-hidden>
+                •
+              </span>
             ) : null}
           </button>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+        <div className="pg-group">
           {connectedAddress ? (
             <button
               type="button"
-              className="btn btn-sm btn-primary"
+              className="ef-btn ef-btn--secondary ef-btn--pill"
               disabled={rankStatus === "loading" || !hasMarketsForSelection}
               onClick={() => void jumpToMyRank()}
             >
@@ -520,7 +518,7 @@ function LeaderboardPage() {
           ) : null}
 
           <form
-            className="flex gap-2 grow sm:grow-0"
+            className="pg-search"
             onSubmit={(e) => {
               e.preventDefault();
               setSearch(searchInput.trim());
@@ -530,18 +528,18 @@ function LeaderboardPage() {
             <input
               type="search"
               aria-label="Search leaderboard by username or address"
-              className="input input-bordered input-sm w-full sm:w-72"
+              className="ef-input"
               placeholder="Search by username or address"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
             />
-            <button type="submit" className="btn btn-sm btn-primary">
+            <button type="submit" className="ef-btn ef-btn--primary ef-btn--pill">
               Search
             </button>
             {search ? (
               <button
                 type="button"
-                className="btn btn-sm btn-ghost border border-separator-100"
+                className="ef-btn ef-btn--secondary ef-btn--pill"
                 onClick={() => {
                   setSearch("");
                   setSearchInput("");
@@ -556,17 +554,12 @@ function LeaderboardPage() {
       </div>
 
       {rankStatus === "missing" ? (
-        <p className="text-sm text-black-secondary">
-          Your connected wallet is not on this leaderboard for the current filters.
-        </p>
+        <p className="pg-note">Your connected wallet is not on this leaderboard for the current filters.</p>
       ) : null}
       {rankStatus === "error" ? <p className="text-sm text-error">Could not look up your rank. Try again.</p> : null}
 
       {filtersOpen ? (
-        <div
-          id="leaderboard-filters-panel"
-          className="bg-base-100 border border-separator-100 rounded-[1px] p-4 space-y-4"
-        >
+        <div id="leaderboard-filters-panel" className="pg-panel space-y-4">
           <div className="flex flex-wrap gap-2 items-center">
             <span className="text-sm text-black-secondary mr-1">App</span>
             <button
@@ -641,16 +634,20 @@ function LeaderboardPage() {
       ) : null}
 
       {!hasMarketsForSelection ? (
-        <div className="bg-base-100 border border-separator-100 rounded-[1px] p-6 text-black-secondary">
+        <div className="pg-panel pg-note">
           No markets are available for this app
           {effectiveChainId === "all" ? "" : " on this chain"} yet. Try another app or chain filter.
         </div>
       ) : (
-        <div className="bg-base-100 border border-separator-100 rounded-[1px] shadow-[0_2px_3px_0_rgba(0,0,0,0.06)] overflow-x-auto">
+        <div className="pg-panel !p-0 overflow-x-auto">
           {query.error && rows.length > 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-separator-100">
               <p className="text-sm text-error">{(query.error as Error).message || "Failed to refresh leaderboard"}</p>
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => void query.refetch()}>
+              <button
+                type="button"
+                className="ef-btn ef-btn--primary ef-btn--pill"
+                onClick={() => void query.refetch()}
+              >
                 Retry
               </button>
             </div>
@@ -659,7 +656,7 @@ function LeaderboardPage() {
             {sortStatusText(sort, dir)}
             {isRefreshing ? " Updating…" : ""}
           </p>
-          <table className="table" aria-busy={query.isFetching} aria-describedby="leaderboard-sort-status">
+          <table className="ef-table" aria-busy={query.isFetching} aria-describedby="leaderboard-sort-status">
             <thead>
               <tr>
                 <th className="w-16" scope="col">
@@ -716,7 +713,11 @@ function LeaderboardPage() {
                   <td colSpan={7} className="text-center py-10">
                     <div className="space-y-3">
                       <p className="text-error">{(query.error as Error).message || "Failed to load leaderboard"}</p>
-                      <button type="button" className="btn btn-sm btn-primary" onClick={() => void query.refetch()}>
+                      <button
+                        type="button"
+                        className="ef-btn ef-btn--primary ef-btn--pill"
+                        onClick={() => void query.refetch()}
+                      >
                         Retry
                       </button>
                     </div>
@@ -789,7 +790,7 @@ function LeaderboardPage() {
               <div className="join">
                 <button
                   type="button"
-                  className="btn btn-sm join-item"
+                  className="ef-btn ef-btn--secondary ef-btn--pill"
                   disabled={page === 0}
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
                 >
@@ -797,7 +798,7 @@ function LeaderboardPage() {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-sm join-item"
+                  className="ef-btn ef-btn--secondary ef-btn--pill"
                   disabled={page + 1 >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                 >

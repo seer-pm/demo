@@ -58,7 +58,7 @@ This package expects the following peer dependencies in your project. Install th
 | `@tanstack/react-query` | `>=5.0.0` |
 | `@wagmi/core`           | `>=2.0.0` |
 | `react`                 | `>=18.0.0`|
-| `viem`                  | `>=2.0.0` |
+| `viem`                  | `>=2.26.0`|
 | `wagmi`                 | `>=2.0.0` |
 
 Example with npm (includes the SDK and its peers):

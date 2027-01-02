@@ -1,6 +1,6 @@
 {
   "name": "@seer-pm/order-book",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Uniswap V4 order book (limit orders + concentrated liquidity) for Seer prediction markets",
   "license": "MIT",
   "author": "Seer",

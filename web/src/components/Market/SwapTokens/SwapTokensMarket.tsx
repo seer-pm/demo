@@ -1,37 +1,39 @@
 import { useTrade } from "@/hooks/trade/useTrade";
 import useDebounce from "@/hooks/useDebounce";
-import { useModal } from "@/hooks/useModal";
+import { useReviewedOrder } from "@/hooks/useReviewedOrder";
 
+import { pickPoolForVolume } from "@/hooks/liquidity/pickPoolForVolume";
 import { usePriceFromVolume } from "@/hooks/liquidity/usePriceUntilVolume";
+import { LIVE_POOL, useTicksData } from "@/hooks/liquidity/useTicksData";
+import { useCollateralUsd } from "@/hooks/trade/useCollateralUsd";
 import { useMintToCover } from "@/hooks/trade/useMintToCover";
 import { useTradeConditions } from "@/hooks/trade/useTradeConditions";
 import { useGlobalState } from "@/hooks/useGlobalState";
 import { useMarketTradeDraft, useOnTradeDraftCleared } from "@/hooks/useTradeFormDraft";
 import { NOT_ENOUGH_BALANCE_ERROR } from "@/lib/form-errors";
-import { ArrowDown, Parameter, QuestionIcon } from "@/lib/icons";
+import { QuestionIcon, SwapIcon } from "@/lib/icons";
 import { formatLeftoverList, summarizeLeftovers } from "@/lib/leftovers";
-import { isDraftForOutcome } from "@/lib/trade-draft";
-import { displayBalance, displayNumber, isUndefined } from "@/lib/utils";
+import { getMaxPoolAmount, getQuoteErrorText, isPoolLimitError, isSwapTooLarge } from "@/lib/trade-widget";
+import { displayNumber, isUndefined, roundAmount } from "@/lib/utils";
 import { useQuoteTrade } from "@seer-pm/react";
 import { isMintToCoverEligible, isTradingCredits } from "@seer-pm/sdk";
-import { FUTARCHY_LP_PAIRS_MAPPING, Market } from "@seer-pm/sdk";
+import { Market } from "@seer-pm/sdk";
 import { type Token, getCollateralPerShare, getOutcomeTokenVolume } from "@seer-pm/sdk";
 import { getActivePrimaryCollateral } from "@seer-pm/sdk";
-import { type AmmTrade, TradeType } from "@seer-pm/sdk";
-import clsx from "clsx";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type CompleteSetQuoteResult, TradeType } from "@seer-pm/sdk";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Address, formatUnits, parseUnits } from "viem";
+import { formatUnits, parseUnits, zeroAddress } from "viem";
 import { Alert } from "../../Alert";
 import { BridgeWidget } from "../../BridgeWidget";
 import Button from "../../Form/Button";
 import Input from "../../Form/Input";
-import AltCollateralSwitch from "../AltCollateralSwitch";
 import { SwapTokensConfirmation } from "./SwapTokensConfirmation";
 import { TokenSelector } from "./TokenSelector";
 import { MintToCoverNotice } from "./components/MintToCoverNotice";
 import { PotentialReturn } from "./components/PotentialReturn";
 import SwapButtons from "./components/SwapButtons";
+import { AmountInput, BalanceText, QuickAmounts, SlippageRow, TradeField } from "./components/TradeFields";
 
 interface SwapFormValues {
   type: "buy" | "sell";
@@ -46,100 +48,65 @@ interface SwapTokensMarketProps {
   fixedCollateral: Token | undefined;
   collateralOptions?: Token[];
   onCollateralChange?: (collateral: Token) => void;
-  setShowMaxSlippage: (isShow: boolean) => void;
   outcomeImage?: string;
   isInvalidOutcome: boolean;
-  onOutcomeChange: (i: number, isClick: boolean) => void;
+  /** How the token and the review button name what is traded */
+  sideName: string;
+  /** What to trade, above the amounts */
+  renderTop?: (side: { swapType: "buy" | "sell"; setSwapType: (swapType: "buy" | "sell") => void }) => ReactNode;
+  /** What the trade pays, in place of the potential return */
+  renderSummary?: (summary: TradeSummary) => ReactNode;
 }
 
-export function FutarchyTokenSwitch({
-  market,
-  outcomeIndex,
-  onOutcomeChange,
-}: {
-  market: Market;
-  outcomeIndex: number;
-  onOutcomeChange: (i: number, isClick: boolean) => void;
-}) {
-  const collateralPair = [outcomeIndex, FUTARCHY_LP_PAIRS_MAPPING[outcomeIndex]]
-    .sort()
-    .map((collateralIndex) => market.wrappedTokens[collateralIndex]) as [Address, Address];
-
-  return (
-    <AltCollateralSwitch
-      key={collateralPair.join("-")}
-      onChange={() => onOutcomeChange(FUTARCHY_LP_PAIRS_MAPPING[outcomeIndex], true)}
-      collateralPair={collateralPair}
-      market={market}
-    />
-  );
-}
-
-function FutarchyPricePerShare({
-  swapType,
-  collateralPerShare,
-  buyToken,
-  sellToken,
-  outcomeIndex,
-}: {
+/** What the current amounts trade, for the summary each kind of market writes under them. */
+export interface TradeSummary {
   swapType: "buy" | "sell";
-  collateralPerShare: number;
-  buyToken: Token;
-  sellToken: Token;
-  outcomeIndex: number;
-}) {
-  const tokenPair = outcomeIndex <= 1 ? [buyToken.symbol, sellToken.symbol] : [sellToken.symbol, buyToken.symbol];
-  const swapTerms = swapType === "sell" ? `${tokenPair[1]} / ${tokenPair[0]}` : `${tokenPair[0]} / ${tokenPair[1]}`;
+  shares: number;
+  /** Paid on a buy, received on a sell */
+  collateral: number;
+  collateralSymbol: string;
+  /** What a share that wins everything pays, in the collateral of the trade */
+  payoutPerShare: number;
+  hasQuote: boolean;
+  isLoading: boolean;
+  /** On a child market, what has to happen in the markets above it for the shares to pay at all */
+  condition: string | undefined;
+}
 
-  return (
-    <div className="flex items-center gap-2">
-      {collateralPerShare > 0
-        ? displayNumber(
-            swapType === "sell"
-              ? outcomeIndex <= 1
-                ? collateralPerShare
-                : 1 / collateralPerShare
-              : outcomeIndex <= 1
-                ? 1 / collateralPerShare
-                : collateralPerShare,
-            3,
-          )
-        : 0}{" "}
-      {swapTerms}
-    </div>
-  );
+function getParentCondition(market: Market, parentMarkets: Market[] | undefined): string | undefined {
+  if (market.type !== "Generic" || market.parentMarket.id === zeroAddress) return undefined;
+  const outcome = parentMarkets?.[0]?.outcomes[Number(market.parentOutcome)];
+  const parent = outcome ? `the parent market resolves to ${outcome}` : "the parent market resolves to this branch";
+  return (parentMarkets?.length ?? 0) > 1 ? `${parent}, and so on up to the first market` : parent;
 }
 
 export function SwapTokensMarket({
   market,
   outcomeIndex,
   outcomeToken,
-  setShowMaxSlippage,
   fixedCollateral,
   collateralOptions,
   onCollateralChange,
   outcomeImage,
   isInvalidOutcome,
-  onOutcomeChange,
+  sideName,
+  renderTop,
+  renderSummary,
 }: SwapTokensMarketProps) {
+  const id = useId();
   const amountRef = useRef<HTMLInputElement | null>(null);
   const amountOutRef = useRef<HTMLInputElement | null>(null);
-  const { getDraft, setDraft, clearDraft } = useMarketTradeDraft(market);
+  const { getDraft, setDraft, setOutcomeDraft, clearDraft } = useMarketTradeDraft(market);
   // Read once: from here on this panel owns the values and writes them back to the draft.
-  // A draft typed against another outcome is ignored: the amounts would not mean the same thing.
-  const [draft] = useState(() => {
-    const marketDraft = getDraft()?.market;
-    return isDraftForOutcome(marketDraft, outcomeToken.address) ? marketDraft : undefined;
-  });
+  const [draft] = useState(() => getDraft()?.market?.[outcomeToken.address]);
   const [tradeType, setTradeType] = useState(draft?.tradeType ?? TradeType.EXACT_INPUT);
-  const [swapType, setSwapType] = useState<"buy" | "sell">(draft?.swapType ?? "buy");
-  const [focusContainer, setFocusContainer] = useState(0);
+  const [swapType, setSwapType] = useState<"buy" | "sell">(draft?.swapType ?? getDraft()?.swapType ?? "buy");
   const setPreferredCollateral = useGlobalState((state) => state.setPreferredCollateral);
   const primaryCollateral = getActivePrimaryCollateral(market.chainId);
   const useFormReturn = useForm<SwapFormValues>({
     mode: "all",
     defaultValues: {
-      type: draft?.swapType ?? "buy",
+      type: swapType,
       amount: draft?.amount ?? "",
       amountOut: draft?.amountOut ?? "",
     },
@@ -161,13 +128,12 @@ export function SwapTokensMarket({
 
   // Explicit values: the defaults were seeded from the draft, so a bare reset()
   // would put the traded amount back instead of clearing the form.
-  useOnTradeDraftCleared(market, "market", () => reset({ type: swapType, amount: "", amountOut: "" }));
-
-  const {
-    Modal: ConfirmSwapModal,
-    openModal: openConfirmSwapModal,
-    closeModal: closeConfirmSwapModal,
-  } = useModal("confirm-swap-modal");
+  useOnTradeDraftCleared(
+    market,
+    "market",
+    () => reset({ type: swapType, amount: "", amountOut: "" }),
+    outcomeToken.address,
+  );
 
   const {
     maxSlippage,
@@ -181,6 +147,7 @@ export function SwapTokensMarket({
     sellToken,
     showBridgeLink,
     isSecondaryCollateral,
+    isPsm3Collateral,
     amountErrorMessage,
     isFetchingBalance,
     balance,
@@ -194,6 +161,8 @@ export function SwapTokensMarket({
     tradeType,
     errors,
   });
+
+  const usdPerCollateral = useCollateralUsd(selectedCollateral, market.chainId);
 
   const debouncedAmount = useDebounce(amount, 500);
   const debouncedAmountOut = useDebounce(amountOut, 500);
@@ -265,31 +234,17 @@ export function SwapTokensMarket({
     effectiveQuote?.trade,
     isTradingCreditsCollateral,
     async () => {
-      clearDraft("market");
-      closeConfirmSwapModal();
+      clearDraft("market", outcomeToken.address);
+      dialog.close();
     },
     market,
     effectiveQuote?.psm3Leg,
     effectiveQuote?.completeSetLeg,
   );
 
-  const onSubmit = async (trade: AmmTrade) => {
-    await tradeTokens.mutateAsync({
-      trade,
-      account: account!,
-      isTradingCredits: isTradingCreditsCollateral,
-      psm3Leg: effectiveQuote?.psm3Leg,
-      completeSetLeg: effectiveQuote?.completeSetLeg,
-    });
-  };
-
-  // calculate price per share
-  const receivedAmount =
-    tradeType === TradeType.EXACT_INPUT
-      ? quoteData
-        ? Number(formatUnits(quoteData.value, quoteData.decimals))
-        : 0
-      : Number(amountOut);
+  // What the quote answers: the amount received for an exact input, the amount paid for an exact output
+  const quotedAmount = quoteData && quoteData.value > 0n ? formatUnits(quoteData.value, quoteData.decimals) : "";
+  const receivedAmount = Number(tradeType === TradeType.EXACT_INPUT ? quotedAmount : amountOut);
 
   const collateralPerShare = useMemo(() => {
     if (!quoteData) {
@@ -307,11 +262,37 @@ export function SwapTokensMarket({
     return getCollateralPerShare(quoteData, swapType);
   }, [quoteData, swapType]);
 
+  // The quote answers the debounced amount, so it is not the order on screen until that catches up
+  const isSettling =
+    tradeType === TradeType.EXACT_INPUT ? amount !== debouncedAmount : amountOut !== debouncedAmountOut;
+
+  const dialog = useReviewedOrder<{ quote: CompleteSetQuoteResult; collateral: Token; isTradingCredits: boolean }>(
+    "confirm-swap-modal",
+    [
+      selectedCollateral.address,
+      swapType,
+      tradeType,
+      tradeType === TradeType.EXACT_INPUT ? amount : amountOut,
+      // What is minted is the shortfall of the balance, so another balance makes it another order
+      mintToCover.kind === "ready" ? String(mintToCover.quote.completeSetLeg?.splitAmount) : undefined,
+    ],
+    tradeTokens.isPending,
+    (order) => {
+      // The direct quote stands in for the best route while that one loads
+      if (isSettling || quoteIsLoading) return undefined;
+      if (effectiveQuote?.route !== order.quote.route) return null;
+      return { ...order, quote: effectiveQuote };
+    },
+  );
+  const reviewed = dialog.order;
+
   const outcomeText = market.outcomes[outcomeIndex];
+  // These are worth the primary collateral's assets, not its shares, which is what an outcome redeems for
+  const isAssetCollateral = isSecondaryCollateral || isPsm3Collateral;
   // check if current token price higher than 1 (primary) collateral per token
   const isPriceTooHigh =
     market.type === "Generic" &&
-    collateralPerShare * (isSecondaryCollateral ? assetsToShares : 1) > 1 &&
+    collateralPerShare * (isAssetCollateral ? assetsToShares : 1) > 1 &&
     swapType === "buy";
 
   const limitPriceFromVolume = usePriceFromVolume(
@@ -321,11 +302,54 @@ export function SwapTokensMarket({
     getOutcomeTokenVolume(quoteData, swapType),
     selectedCollateral.address,
   );
+  const { data: ticksByPool } = useTicksData(market, outcomeIndex, selectedCollateral.address, LIVE_POOL);
+  const getPoolLimitMessage = () => {
+    const pool = ticksByPool && pickPoolForVolume(ticksByPool);
+    // A futarchy pool's price has no ceiling to measure up to
+    if (!pool || market.type !== "Generic") return undefined;
+    const isExactInput = tradeType === TradeType.EXACT_INPUT;
+    const isCollateralTyped = isExactInput === (swapType === "buy");
+    const max =
+      (getMaxPoolAmount(pool, outcomeToken.address, swapType, tradeType) ?? 0) *
+      (isCollateralTyped && isAssetCollateral ? sharesToAssets : 1);
+    if (!(max > 0) || Number(isExactInput ? debouncedAmount : debouncedAmountOut) <= max) return undefined;
+    const unit = isCollateralTyped ? selectedCollateral.symbol : `${outcomeText} shares`;
+    return `This pool can ${isExactInput ? "take" : "give"} up to ${roundAmount(String(max), "down")} ${unit} right now. Try a smaller amount.`;
+  };
+  // Going over the limit fails in several ways, depending on the collateral and on which amount was typed
+  const poolLimitMessage = quoteError && isPoolLimitError(quoteError) ? getPoolLimitMessage() : undefined;
+
   const resetInputs = () => {
     // defaultValue "": the form defaults were seeded from the draft, so resetting a
     // field to its default would bring the restored amount back instead of clearing it.
     resetField("amount", { defaultValue: "" });
     resetField("amountOut", { defaultValue: "" });
+  };
+
+  const shares = swapType === "buy" ? receivedAmount : Number(amount) || 0;
+  const summary: TradeSummary = {
+    swapType,
+    shares,
+    collateral: swapType === "sell" ? receivedAmount : collateralPerShare * shares,
+    collateralSymbol: selectedCollateral.symbol,
+    payoutPerShare: isAssetCollateral ? sharesToAssets : 1,
+    hasQuote: !!quoteData && quoteData.value > 0n && Number(amount) > 0,
+    isLoading: quoteIsLoading || isFetching,
+    condition: getParentCondition(market, parentMarkets),
+  };
+
+  const isBusy =
+    tradeTokens.isPending || isSettling || (!!quotedAmount && quoteIsLoading) || isFetching || isLoadingApprovals;
+  const isUnavailable =
+    !effectiveQuote?.value || !account || !isValid || isPriceTooHigh || (hasShortfall && !isMintToCover);
+  const openReview = () => {
+    // Enter submits the form whatever its button shows
+    if (!effectiveQuote || isBusy || isUnavailable || missingApprovals.length > 0) return;
+    dialog.open({
+      quote: effectiveQuote,
+      collateral: selectedCollateral,
+      isTradingCredits: isTradingCreditsCollateral,
+    });
   };
 
   const renderButtons = () => {
@@ -335,25 +359,11 @@ export function SwapTokensMarket({
     if (effectiveQuote?.trade) {
       return (
         <SwapButtons
-          account={account}
           trade={effectiveQuote.trade}
-          isDisabled={
-            isUndefined(effectiveQuote?.value) ||
-            effectiveQuote?.value === 0n ||
-            !account ||
-            !isValid ||
-            tradeTokens.isPending ||
-            isPriceTooHigh ||
-            (hasShortfall && !isMintToCover)
-          }
-          text={isMintToCover ? "Mint & Sell" : undefined}
+          isDisabled={isUnavailable}
+          text={`Review order: ${isMintToCover ? "mint and sell" : swapType} ${sideName}`}
           missingApprovals={missingApprovals}
-          isLoading={
-            tradeTokens.isPending ||
-            (!isUndefined(quoteData?.value) && quoteData.value > 0n && quoteIsLoading) ||
-            isFetching ||
-            isLoadingApprovals
-          }
+          isLoading={isBusy}
         />
       );
     }
@@ -376,13 +386,24 @@ export function SwapTokensMarket({
   }, [balance, isFetchingBalance, collateralBalance, canMintShortfall]);
 
   useEffect(() => {
-    setDraft({ market: { outcomeToken: outcomeToken.address, swapType, tradeType, amount, amountOut } });
-  }, [outcomeToken.address, swapType, tradeType, amount, amountOut, setDraft]);
+    setDraft({ swapType });
+    const collateral = selectedCollateral.address;
+    setOutcomeDraft("market", outcomeToken.address, { swapType, tradeType, amount, amountOut, collateral });
+  }, [
+    outcomeToken.address,
+    selectedCollateral.address,
+    swapType,
+    tradeType,
+    amount,
+    amountOut,
+    setDraft,
+    setOutcomeDraft,
+  ]);
 
-  // Clear the inputs when the traded pair changes, but never on the first render:
-  // that would throw away the draft we just restored.
-  const pairKey = `${swapType}-${selectedCollateral.address}-${outcomeToken.address}`;
-  const pairKeyRef = useRef(pairKey);
+  // Clear the inputs when the traded pair changes. On the first render that is only when the restored draft was
+  // typed against another collateral.
+  const pairKey = `${swapType}-${selectedCollateral.address}`;
+  const pairKeyRef = useRef(draft?.collateral ? `${swapType}-${draft.collateral}` : pairKey);
   useEffect(() => {
     if (pairKeyRef.current === pairKey) {
       return;
@@ -399,244 +420,220 @@ export function SwapTokensMarket({
       return;
     }
     hasQuotedRef.current = true;
-    if (tradeType === TradeType.EXACT_INPUT) {
-      setValue("amountOut", receivedAmount ? receivedAmount.toString() : "", {
-        shouldValidate: true,
-        shouldDirty: true,
-      });
-    } else {
-      setValue("amount", quoteData ? formatUnits(quoteData.value, quoteData.decimals) : "", {
-        shouldValidate: true,
-        shouldDirty: true,
-      });
-    }
+    setValue(tradeType === TradeType.EXACT_INPUT ? "amountOut" : "amount", quotedAmount, {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
   }, [quoteData?.value]);
 
   return (
     <>
-      <ConfirmSwapModal
-        title="Confirm Swap"
-        content={
-          <SwapTokensConfirmation
-            trade={effectiveQuote?.trade}
-            quoteData={effectiveQuote}
-            closeModal={closeConfirmSwapModal}
-            reset={() => reset()}
-            isLoading={tradeTokens.isPending}
-            onSubmit={onSubmit}
-            collateral={selectedCollateral}
-            originalAmount={amount}
-            isTradingCredits={isTradingCreditsCollateral}
-            outcomeToken={outcomeToken}
-          />
-        }
-      />
-      <form onSubmit={handleSubmit(openConfirmSwapModal)} className="space-y-5">
+      {reviewed && (
+        <dialog.Modal
+          title="Confirm Swap"
+          content={
+            <SwapTokensConfirmation
+              trade={reviewed.quote.trade}
+              quoteData={reviewed.quote}
+              closeModal={dialog.close}
+              isLoading={tradeTokens.isPending}
+              onSubmit={async (trade) => {
+                await tradeTokens.mutateAsync({
+                  trade,
+                  account: account!,
+                  isTradingCredits: reviewed.isTradingCredits,
+                  psm3Leg: reviewed.quote.psm3Leg,
+                  completeSetLeg: reviewed.quote.completeSetLeg,
+                });
+              }}
+              collateral={reviewed.collateral}
+              isTradingCredits={reviewed.isTradingCredits}
+              outcomeToken={outcomeToken}
+            />
+          }
+        />
+      )}
+      <form onSubmit={handleSubmit(openReview)} className="space-y-5">
+        {renderTop?.({ swapType, setSwapType })}
         <div>
-          <div
-            onClick={() => {
-              setFocusContainer(0);
-              setFocus("amount");
-            }}
-            className={clsx(
-              "rounded-[12px] p-4 space-y-2 cursor-pointer h-[137px]",
-              focusContainer === 0 ? "border border-[#2222220d]" : "bg-base-200/80 hover:bg-base-300/60",
-            )}
-          >
-            <p className="text-base-content/70">You pay</p>
-            <div className="flex justify-between items-start">
-              <div>
-                <Input
-                  autoComplete="off"
-                  type="number"
-                  step="any"
-                  min="0"
-                  {...register("amount", {
-                    required: "This field is required.",
-                    validate: (v) => {
-                      if (Number.isNaN(Number(v)) || Number(v) < 0) {
-                        return "Amount must be greater than 0.";
-                      }
-
-                      const val = parseUnits(v, sellToken.decimals);
-
-                      if (val > balance && !canMintShortfallRef.current) {
-                        return NOT_ENOUGH_BALANCE_ERROR;
-                      }
-
-                      return true;
-                    },
-                  })}
-                  ref={(el) => {
-                    amountRef.current = el;
-                    register("amount").ref(el);
-                  }}
-                  onWheel={(event) => {
-                    event.currentTarget.blur();
-                    requestAnimationFrame(() => {
-                      amountRef.current?.focus({ preventScroll: true });
-                    });
-                  }}
-                  onChange={(e) => {
-                    setTradeType(TradeType.EXACT_INPUT);
-                    register("amount").onChange(e);
-                  }}
-                  className="w-full min-w-[50px] p-0 h-auto text-[24px] !bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-0 focus:outline-transparent focus:ring-0 focus:border-0"
-                  placeholder="0"
-                  useFormReturn={useFormReturn}
-                  errorClassName="hidden"
-                />
-              </div>
-              <TokenSelector
-                type="sell"
-                {...{
-                  sellToken,
-                  buyToken,
-                  selectedCollateral,
-                  market,
-                  fixedCollateral,
-                  setPreferredCollateral,
-                  collateralOptions,
-                  onCollateralChange,
-                  parentMarket,
-                  outcomeIndex,
-                  outcomeImage,
-                  isInvalidOutcome,
-                  outcomeText,
-                  onOutcomeChange,
-                }}
+          <TradeField
+            label="You pay"
+            htmlFor={`${id}-amount`}
+            aside={
+              <BalanceText
+                token={swapType === "sell" ? { ...sellToken, symbol: "shares" } : sellToken}
+                balance={balance}
+                isLoading={isFetchingBalance}
               />
-            </div>
-            <div className="flex justify-end">
-              {isFetchingBalance ? (
-                <div className="shimmer-container w-[80px] h-[13px]" />
-              ) : (
-                <div className="flex items-center gap-1">
-                  <p className="text-[14px] font-semibold text-base-content/70">
-                    {displayBalance(balance, sellToken.decimals)} {sellToken.symbol}
-                  </p>
-                  <button
-                    type="button"
-                    className="text-[14px] font-semibold text-base-content/70 rounded-[12px] border border-[#2222220d] py-1 px-[6px] bg-base-200/80 hover:bg-base-300/60"
-                    onClick={() => {
-                      setTradeType(TradeType.EXACT_INPUT);
-                      setValue("amount", formatUnits(balance, sellToken.decimals), {
-                        shouldValidate: true,
-                        shouldDirty: true,
-                      });
-                      requestAnimationFrame(() => {
-                        if (amountRef.current) {
-                          amountRef.current.scrollLeft = 0;
-                        }
-                      });
-                    }}
-                  >
-                    Max
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-          <div className="my-1 relative">
+            }
+            onBoxClick={() => setFocus("amount")}
+            footer={
+              <QuickAmounts
+                amount={amount}
+                onChange={(value) => {
+                  setTradeType(TradeType.EXACT_INPUT);
+                  setValue("amount", value, { shouldValidate: true, shouldDirty: true });
+                  requestAnimationFrame(() => {
+                    if (amountRef.current) {
+                      amountRef.current.scrollLeft = 0;
+                    }
+                  });
+                }}
+                token={sellToken}
+                balance={balance}
+                usdPerToken={swapType === "buy" ? usdPerCollateral : undefined}
+              />
+            }
+          >
+            <AmountInput amount={amount} round={tradeType === TradeType.EXACT_OUTPUT ? "up" : undefined}>
+              <Input
+                id={`${id}-amount`}
+                autoComplete="off"
+                type="number"
+                step="any"
+                min="0"
+                {...register("amount", {
+                  required: "This field is required.",
+                  validate: (v) => {
+                    if (Number.isNaN(Number(v)) || Number(v) < 0) {
+                      return "Amount must be greater than 0.";
+                    }
+
+                    const val = parseUnits(v, sellToken.decimals);
+
+                    if (account && val > balance && !canMintShortfallRef.current) {
+                      return NOT_ENOUGH_BALANCE_ERROR;
+                    }
+
+                    return true;
+                  },
+                })}
+                ref={(el) => {
+                  amountRef.current = el;
+                  register("amount").ref(el);
+                }}
+                onWheel={(event) => {
+                  event.currentTarget.blur();
+                  requestAnimationFrame(() => {
+                    amountRef.current?.focus({ preventScroll: true });
+                  });
+                }}
+                onChange={(e) => {
+                  setTradeType(TradeType.EXACT_INPUT);
+                  register("amount").onChange(e);
+                }}
+                className="mk-tamount"
+                placeholder="0"
+                useFormReturn={useFormReturn}
+                errorClassName="hidden"
+              />
+            </AmountInput>
+            <TokenSelector
+              type="sell"
+              {...{
+                sellToken,
+                buyToken,
+                selectedCollateral,
+                market,
+                fixedCollateral,
+                setPreferredCollateral,
+                collateralOptions,
+                onCollateralChange,
+                parentMarket,
+                outcomeIndex,
+                outcomeImage,
+                isInvalidOutcome,
+                outcomeText,
+                sideName,
+              }}
+            />
+          </TradeField>
+          <div className="mk-tflip-row">
             <button
               type="button"
               onClick={() => {
                 setSwapType((state) => (state === "buy" ? "sell" : "buy"));
-                setFocusContainer(0);
                 setFocus("amount");
               }}
-              className="absolute border-[4px] border-base-100 rounded-[16px] p-2 bg-base-200/80 hover:bg-base-300/60 top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2"
+              className="mk-tflip"
+              aria-label="Switch between buy and sell"
             >
-              <ArrowDown fill="currentColor" />
+              <SwapIcon />
             </button>
           </div>
-          <div
-            onClick={() => {
-              setFocusContainer(1);
-              setFocus("amountOut");
-            }}
-            className={clsx(
-              "rounded-[12px] p-4 space-y-2 h-[137px] cursor-pointer",
-              focusContainer === 1 ? "border border-[#2222220d]" : "bg-base-200/80 hover:bg-base-300/60",
-            )}
+          <TradeField
+            label="You will get"
+            htmlFor={`${id}-amountOut`}
+            aside="≈"
+            onBoxClick={() => setFocus("amountOut")}
+            footer={
+              isMintToCover &&
+              mintToCoverLeftovers.length > 0 && (
+                // One summary line: the full breakdown is in the notice below and in the confirmation
+                <p className="mk-tview truncate" title={formatLeftoverList(mintToCoverLeftovers)}>
+                  + {summarizeLeftovers(mintToCoverLeftovers, market.id)}
+                </p>
+              )
+            }
           >
-            <p className="text-base-content/70">You will get</p>
-            <div className="flex justify-between items-start">
-              <div>
-                <Input
-                  autoComplete="off"
-                  type="number"
-                  step="any"
-                  min="0"
-                  {...register("amountOut")}
-                  onChange={(e) => {
-                    setTradeType(TradeType.EXACT_OUTPUT);
-                    register("amountOut").onChange(e);
-                  }}
-                  ref={(el) => {
-                    amountOutRef.current = el;
-                    register("amountOut").ref(el);
-                  }}
-                  onWheel={(event) => {
-                    event.currentTarget.blur();
-                    requestAnimationFrame(() => {
-                      amountOutRef.current?.focus({ preventScroll: true });
-                    });
-                  }}
-                  className="w-full p-0 h-auto text-[24px] !bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none border-0 focus:outline-transparent focus:ring-0 focus:border-0"
-                  placeholder="0"
-                  useFormReturn={useFormReturn}
-                />
-              </div>
-              <TokenSelector
-                type="buy"
-                {...{
-                  sellToken,
-                  buyToken,
-                  selectedCollateral,
-                  market,
-                  fixedCollateral,
-                  setPreferredCollateral,
-                  collateralOptions,
-                  onCollateralChange,
-                  parentMarket,
-                  outcomeIndex,
-                  outcomeImage,
-                  isInvalidOutcome,
-                  outcomeText,
-                  onOutcomeChange,
+            <AmountInput amount={amountOut} round={tradeType === TradeType.EXACT_INPUT ? "down" : undefined}>
+              <Input
+                id={`${id}-amountOut`}
+                autoComplete="off"
+                type="number"
+                step="any"
+                min="0"
+                {...register("amountOut")}
+                onChange={(e) => {
+                  setTradeType(TradeType.EXACT_OUTPUT);
+                  register("amountOut").onChange(e);
                 }}
+                ref={(el) => {
+                  amountOutRef.current = el;
+                  register("amountOut").ref(el);
+                }}
+                onWheel={(event) => {
+                  event.currentTarget.blur();
+                  requestAnimationFrame(() => {
+                    amountOutRef.current?.focus({ preventScroll: true });
+                  });
+                }}
+                className="mk-tamount"
+                placeholder="0"
+                useFormReturn={useFormReturn}
               />
-            </div>
-            {isMintToCover && mintToCoverLeftovers.length > 0 && (
-              // The card is a fixed height, so this one stays a single summary line; the full
-              // breakdown is in the notice below and in the confirmation.
-              <p className="text-[12px] text-black-secondary truncate" title={formatLeftoverList(mintToCoverLeftovers)}>
-                + {summarizeLeftovers(mintToCoverLeftovers, market.id)}
-              </p>
-            )}
-          </div>
+            </AmountInput>
+            <TokenSelector
+              type="buy"
+              {...{
+                sellToken,
+                buyToken,
+                selectedCollateral,
+                market,
+                fixedCollateral,
+                setPreferredCollateral,
+                collateralOptions,
+                onCollateralChange,
+                parentMarket,
+                outcomeIndex,
+                outcomeImage,
+                isInvalidOutcome,
+                outcomeText,
+                sideName,
+              }}
+            />
+          </TradeField>
         </div>
         {showBridgeLink && <BridgeWidget toChainId={market.chainId} />}
-        <div className="space-y-1">
-          <div className="flex justify-between text-[#828282] text-[14px]">
+        <div className="mk-tquote">
+          <div className="mk-trow">
             Avg price
             {quoteIsLoading || isFetching ? (
               <div className="shimmer-container ml-2 w-[100px]" />
-            ) : market.type === "Futarchy" ? (
-              <FutarchyPricePerShare
-                {...{
-                  swapType,
-                  collateralPerShare,
-                  buyToken,
-                  sellToken,
-                  outcomeIndex,
-                }}
-              />
             ) : (
               <div className="flex items-center gap-2">
-                {displayNumber(collateralPerShare)} {selectedCollateral.symbol}
-                {isSecondaryCollateral && (
+                {displayNumber(collateralPerShare, 3)} {selectedCollateral.symbol}
+                {isAssetCollateral && (
                   <span className="tooltip">
                     <p className="tooltiptext">
                       {(collateralPerShare * assetsToShares).toFixed(3)} {primaryCollateral.symbol}
@@ -649,15 +646,15 @@ export function SwapTokensMarket({
           </div>
 
           {!!limitPriceFromVolume && (
-            <div className="flex justify-between text-[#828282] text-[14px]">
+            <div className="mk-trow">
               Price after {swapType}
               {quoteIsLoading || isFetching ? (
                 <div className="shimmer-container ml-2 w-[100px]" />
               ) : (
                 <div className="flex items-center gap-2">
-                  {(isSecondaryCollateral ? limitPriceFromVolume * sharesToAssets : limitPriceFromVolume).toFixed(3)}{" "}
+                  {(isAssetCollateral ? limitPriceFromVolume * sharesToAssets : limitPriceFromVolume).toFixed(3)}{" "}
                   {selectedCollateral.symbol}
-                  {isSecondaryCollateral && (
+                  {isAssetCollateral && (
                     <span className="tooltip">
                       <p className="tooltiptext">
                         {limitPriceFromVolume.toFixed(3)} {primaryCollateral.symbol}
@@ -670,61 +667,51 @@ export function SwapTokensMarket({
             </div>
           )}
 
-          <PotentialReturn
-            {...{
-              swapType,
-              isSecondaryCollateral,
-              selectedCollateral,
-              sharesToAssets,
-              assetsToShares,
-              outcomeText,
-              outcomeToken,
-              market,
-              quoteIsLoading,
-              isFetching,
-              amount,
-              receivedAmount,
-              collateralPerShare,
-              tradeType,
-            }}
-          />
+          {renderSummary ? (
+            renderSummary(summary)
+          ) : (
+            <PotentialReturn
+              {...{
+                swapType,
+                isSecondaryCollateral: isAssetCollateral,
+                selectedCollateral,
+                sharesToAssets,
+                assetsToShares,
+                outcomeText,
+                outcomeToken,
+                market,
+                quoteIsLoading,
+                isFetching,
+                amount,
+                receivedAmount,
+                collateralPerShare,
+                tradeType,
+              }}
+            />
+          )}
         </div>
 
         <MintToCoverNotice status={mintToCover} collateral={selectedCollateral} outcomeText={outcomeText} />
         {isPriceTooHigh && (
           <Alert type="warning">
-            Price exceeds 1 {isSecondaryCollateral ? primaryCollateral.symbol : selectedCollateral.symbol} per share.
-            Try to reduce the input amount.
+            Price exceeds 1 {isAssetCollateral ? primaryCollateral.symbol : selectedCollateral.symbol} per share. Try to
+            reduce the input amount.
           </Alert>
         )}
         {quoteError && (
           <Alert type="error">
-            {quoteError.message
-              ? quoteError.message === "No route found"
+            {poolLimitMessage ??
+              (quoteError.message === "No route found"
                 ? swapType === "sell"
                   ? `Not enough liquidity to sell ${outcomeText} right now.`
                   : "Not enough liquidity. Try to reduce the input amount."
-                : quoteError.message
-              : "Error when quoting price"}
+                : isSwapTooLarge(quoteError)
+                  ? "This pool cannot take that much right now. Try a smaller amount."
+                  : getQuoteErrorText(quoteError))}
           </Alert>
         )}
 
-        <div className="flex justify-between flex-wrap gap-4">
-          {market.type === "Futarchy" && (
-            <FutarchyTokenSwitch market={market} outcomeIndex={outcomeIndex} onOutcomeChange={onOutcomeChange} />
-          )}
-          <div className="w-full text-[12px] text-black-secondary flex items-center gap-2">
-            Parameters:{" "}
-            <div
-              className="flex items-center gap-2 cursor-pointer text-purple-primary hover:opacity-50"
-              onClick={() => setShowMaxSlippage(true)}
-            >
-              <p>Max slippage {maxSlippage}%</p>
-
-              <Parameter width="16px" height="16px" />
-            </div>
-          </div>
-        </div>
+        <SlippageRow />
         {renderButtons()}
       </form>
     </>

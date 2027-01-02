@@ -2,7 +2,7 @@ import { isTwoStringsEqual } from "@/lib/utils";
 import { Market, getVolumeUntilPrice, tickToPrice } from "@seer-pm/sdk";
 import { Address } from "viem";
 import { pickPoolForVolume } from "./pickPoolForVolume";
-import { useTicksData } from "./useTicksData";
+import { LIVE_POOL, useTicksData } from "./useTicksData";
 
 export { getVolumeUntilPrice } from "@seer-pm/sdk";
 
@@ -17,6 +17,7 @@ export function useVolumeUntilPrice(
     market,
     market.wrappedTokens.findIndex((x) => isTwoStringsEqual(x, outcome)),
     collateral,
+    LIVE_POOL,
   );
   if (!ticksByPool || !targetPrice || targetPrice > 1 || targetPrice < 0) {
     return;

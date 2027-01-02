@@ -1,18 +1,20 @@
 import Button from "@/components/Form/Button";
 import Input from "@/components/Form/Input";
-import AltCollateralSwitch from "@/components/Market/AltCollateralSwitch";
-import { getSplitMergeRedeemCollateral, useSelectedCollateral } from "@/hooks/useSelectedCollateral";
+import { useCollateralUsd } from "@/hooks/trade/useCollateralUsd";
+import { getSplitMergeRedeemCollateral } from "@/hooks/useSelectedCollateral";
 import { useSplitPosition } from "@/hooks/useSplitPosition";
 import { NOT_ENOUGH_BALANCE_ERROR } from "@/lib/form-errors";
-import { displayBalance } from "@/lib/utils";
+import { parseAmount } from "@/lib/utils";
 import { useTokenBalance } from "@seer-pm/react";
-import { Market } from "@seer-pm/sdk";
+import type { Market, Token } from "@seer-pm/sdk";
 import { NATIVE_TOKEN, getRouterAddress } from "@seer-pm/sdk";
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { useForm } from "react-hook-form";
-import { Address, formatUnits, parseUnits } from "viem";
+import type { Address } from "viem";
 import { ApproveButton } from "../Form/ApproveButton";
 import { SwitchChainButtonWrapper } from "../Form/SwitchChainButtonWrapper";
+import { AltCollateralSelect } from "./AltCollateralSelect";
+import { AmountError, BalanceText, QuickAmounts, TradeField } from "./SwapTokens/components/TradeFields";
 
 export interface SplitFormValues {
   amount: string;
@@ -22,9 +24,13 @@ export interface SplitFormValues {
 interface SplitFormProps {
   account?: Address;
   market: Market;
+  /** The main collateral of a set and the other one it can be made of */
+  collaterals: [Token, Token];
+  onCollateralChange: (useAltCollateral: boolean) => void;
 }
 
-export function SplitForm({ account, market }: SplitFormProps) {
+export function SplitForm({ account, market, collaterals, onCollateralChange }: SplitFormProps) {
+  const id = useId();
   const router = getRouterAddress(market);
 
   const useFormReturn = useForm<SplitFormValues>({
@@ -37,24 +43,26 @@ export function SplitForm({ account, market }: SplitFormProps) {
 
   const {
     register,
-    reset,
-    formState: { isValid, dirtyFields },
+    resetField,
+    formState: { isValid, dirtyFields, errors },
     handleSubmit,
     watch,
     trigger,
     setValue,
+    setFocus,
   } = useFormReturn;
 
   const [useAltCollateral, amount] = watch(["useAltCollateral", "amount"]);
 
-  const selectedCollateral = useSelectedCollateral(market, useAltCollateral);
+  const selectedCollateral = collaterals[useAltCollateral ? 1 : 0];
   const { data: balance = BigInt(0), isFetching: isFetchingBalance } = useTokenBalance(
     account,
-    selectedCollateral?.address,
+    selectedCollateral.address,
     market.chainId,
   );
 
-  const parsedAmount = parseUnits(amount ?? "0", selectedCollateral.decimals);
+  const usdPerCollateral = useCollateralUsd(selectedCollateral, market.chainId);
+  const parsedAmount = parseAmount(amount, selectedCollateral.decimals);
 
   useEffect(() => {
     dirtyFields["amount"] && trigger("amount");
@@ -72,7 +80,7 @@ export function SplitForm({ account, market }: SplitFormProps) {
       chainId: market.chainId,
     },
     () => {
-      reset();
+      resetField("amount");
     },
   );
 
@@ -87,59 +95,57 @@ export function SplitForm({ account, market }: SplitFormProps) {
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-      <div>
-        <div className="flex justify-between items-center">
-          <div className="text-[14px]">Amount</div>
-          <div
-            className="text-purple-primary cursor-pointer"
-            onClick={() => {
-              setValue("amount", formatUnits(balance, selectedCollateral.decimals), {
-                shouldValidate: true,
-                shouldDirty: true,
-              });
-            }}
-          >
-            Max
-          </div>
-        </div>
-        <div className="text-[12px] text-black-secondary mb-2 flex items-center gap-1">
-          Balance:{" "}
-          <div>
-            {isFetchingBalance ? (
-              <div className="shimmer-container w-[80px] h-[13px]" />
-            ) : (
-              <>
-                {displayBalance(balance, selectedCollateral.decimals)} {selectedCollateral.symbol}
-              </>
-            )}
-          </div>
-        </div>
-        <Input
-          autoComplete="off"
-          type="number"
-          min="0"
-          step="any"
-          {...register("amount", {
-            required: "This field is required.",
-            // valueAsNumber: true,
-            validate: (v) => {
-              if (Number.isNaN(Number(v)) || Number(v) < 0) {
-                return "Amount must be greater than 0.";
-              }
-              if (parseUnits(String(v), selectedCollateral.decimals) > balance) {
-                return NOT_ENOUGH_BALANCE_ERROR;
-              }
+    <form onSubmit={handleSubmit(onSubmit)} className="mk-tform">
+      <TradeField
+        label="Amount"
+        htmlFor={id}
+        aside={<BalanceText token={selectedCollateral} balance={balance} isLoading={isFetchingBalance} />}
+        onBoxClick={() => setFocus("amount")}
+        footer={
+          <QuickAmounts
+            {...{ amount, balance }}
+            token={selectedCollateral}
+            usdPerToken={usdPerCollateral}
+            onChange={(value) => setValue("amount", value, { shouldValidate: true, shouldDirty: true })}
+          />
+        }
+      >
+        <div className="min-w-0 flex-1">
+          <Input
+            id={id}
+            autoComplete="off"
+            type="number"
+            min="0"
+            step="any"
+            placeholder="0"
+            {...register("amount", {
+              required: "This field is required.",
+              validate: (v) => {
+                if (Number.isNaN(Number(v)) || Number(v) < 0) {
+                  return "Amount must be greater than 0.";
+                }
+                if (account && parseAmount(v, selectedCollateral.decimals) > balance) {
+                  return NOT_ENOUGH_BALANCE_ERROR;
+                }
 
-              return true;
-            },
-          })}
-          className="w-full"
-          useFormReturn={useFormReturn}
+                return true;
+              },
+            })}
+            className="mk-tamount"
+            useFormReturn={useFormReturn}
+            errorClassName="hidden"
+          />
+        </div>
+        <AltCollateralSelect
+          market={market}
+          selected={selectedCollateral}
+          onChange={(value) => {
+            setValue("useAltCollateral", value, { shouldDirty: true });
+            onCollateralChange(value);
+          }}
         />
-      </div>
-
-      <AltCollateralSwitch {...register("useAltCollateral")} market={market} />
+      </TradeField>
+      <AmountError message={errors.amount?.message} />
 
       {missingApprovals && (
         <SwitchChainButtonWrapper chainId={market.chainId}>
@@ -149,7 +155,7 @@ export function SplitForm({ account, market }: SplitFormProps) {
               type="submit"
               disabled={!isValid || parsedAmount === 0n || splitPosition.isPending || !account}
               isLoading={splitPosition.isPending || isLoadingApprovals}
-              text="Mint"
+              text={parsedAmount > 0n ? "Mint" : "Enter an amount"}
             />
           ) : (
             <ApproveButton

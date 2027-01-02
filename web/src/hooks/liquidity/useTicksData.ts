@@ -7,12 +7,23 @@ import { useConfig } from "wagmi";
 import { getPoolAndTicksData } from "./getTicksData";
 
 /**
+ * For orders sized from the pool to stop at a price: as often as the quotes, so other people's trades do not make
+ * them overshoot it.
+ */
+export const LIVE_POOL = { refetchInterval: 30_000 };
+
+/**
  * Ticks of the pool the outcome trades in. `collateral` selects the pair: a child outcome may be swapped
  * against the main collateral instead of the parent token, and the price impact must come from that pool.
  * Anything else resolves to the market pair, so every caller on a root market (where the swap collateral
  * can be xDAI or DAI, which have no pool of their own) shares one query and one GetTicks fetch per pool.
  */
-export const useTicksData = (market: Market, outcomeTokenIndex: number, collateral?: Address) => {
+export const useTicksData = (
+  market: Market,
+  outcomeTokenIndex: number,
+  collateral?: Address,
+  options?: { refetchInterval: number },
+) => {
   const config = useConfig();
   const isChildMarket = market.type === "Generic" && market.parentMarket.id !== zeroAddress;
   const pairCollateral =
@@ -32,12 +43,13 @@ export const useTicksData = (market: Market, outcomeTokenIndex: number, collater
     | undefined,
     Error
   >({
-    queryKey: ["useTicksData", market.id, outcomeTokenIndex, pairCollateral],
+    queryKey: ["useTicksData", market.chainId, market.id, outcomeTokenIndex, pairCollateral],
     queryFn: async () => {
       const { token0, token1 } = pairCollateral
         ? getToken0Token1(market.wrappedTokens[outcomeTokenIndex], pairCollateral)
         : getLiquidityPair(market, outcomeTokenIndex);
       return await getPoolAndTicksData(market.chainId, token0, token1, config);
     },
+    ...options,
   });
 };

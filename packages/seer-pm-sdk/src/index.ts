@@ -305,6 +305,7 @@ export { tickToPrice } from "./tick-math";
 export {
   getVolumeUntilPrice,
   getPriceFromVolume,
+  clampOutcomePoolPrice,
   type PoolVolumeInfo,
   type PoolTick,
 } from "./pool-volume";
@@ -342,12 +343,15 @@ export {
   buildFillToEstimateCalls7702,
   executeFillToEstimate,
   getFillToEstimateApprovalTokens,
+  quoteFillToEstimateWithin,
+  requoteWithinLimit,
 } from "./fill-to-estimate-trade";
 export type {
   FillToEstimateExecutionOptions,
   FillToEstimateLegExecutionStatus,
   FillToEstimateLegTrade,
   FillToEstimateTradeParams,
+  QuotedFillToEstimate,
 } from "./fill-to-estimate-trade";
 export {
   configureCredits,

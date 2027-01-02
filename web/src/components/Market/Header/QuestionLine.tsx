@@ -108,16 +108,19 @@ function DisputeLink({ questionId, chainId }: { questionId: `0x${string}`; chain
   );
 }
 
-function ExecuteActions({
+/** Reopen a question answered too soon, or report the answer. `buttonClass` styles the buttons without the arrow */
+export function ExecuteActions({
   question,
   questionIndex,
   market,
   isMultiScalar,
+  buttonClass,
 }: {
   question: Question;
   questionIndex: number;
   market: Market;
   isMultiScalar: boolean;
+  buttonClass?: string;
 }) {
   const resolveMarket = useResolveMarket();
 
@@ -143,18 +146,18 @@ function ExecuteActions({
     <>
       {question.best_answer === ANSWERED_TOO_SOON && (
         <>
-          <button className="text-purple-primary" type="button" onClick={reopenHandler(questionIndex)}>
+          <button className={buttonClass ?? "text-purple-primary"} type="button" onClick={reopenHandler(questionIndex)}>
             Reopen question
           </button>
-          <RightArrow />
+          {!buttonClass && <RightArrow />}
         </>
       )}
       {question.best_answer !== ANSWERED_TOO_SOON && (!isMultiScalar || questionIndex === 0) && (
         <>
-          <button className="text-purple-primary" type="button" onClick={resolveHandler}>
+          <button className={buttonClass ?? "text-purple-primary"} type="button" onClick={resolveHandler}>
             {isMultiScalar ? "Report Answers" : "Report Answer"}
           </button>
-          <RightArrow />
+          {!buttonClass && <RightArrow />}
         </>
       )}
     </>

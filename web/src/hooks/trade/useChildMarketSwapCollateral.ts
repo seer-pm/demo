@@ -33,11 +33,10 @@ export function useChildMarketSwapCollateral(market: Market, outcomeIndex: numbe
 
   const { data: optionTokens } = useTokensInfo(isChildMarket ? options : undefined, market.chainId);
 
-  // A choice belongs to one outcome of one market: a choice keyed on another is ignored, so switching
-  // either starts over from the default without waiting for an effect to clear the state.
+  // A choice belongs to one outcome of one market, and it is still there on the way back to that outcome
   const selectionKey = `${market.id}-${outcomeIndex}`;
-  const [selection, setSelection] = useState<{ key: string; address: Address } | undefined>();
-  const selected = selection?.key === selectionKey ? selection.address : undefined;
+  const [selections, setSelections] = useState<Record<string, Address>>({});
+  const selected = selections[selectionKey];
 
   const tokens = optionTokens ?? [];
   const selectedToken =
@@ -47,6 +46,6 @@ export function useChildMarketSwapCollateral(market: Market, outcomeIndex: numbe
   return {
     collateral: isChildMarket ? selectedToken : undefined,
     options: tokens,
-    setCollateral: (token) => setSelection({ key: selectionKey, address: token.address }),
+    setCollateral: (token) => setSelections((current) => ({ ...current, [selectionKey]: token.address })),
   };
 }

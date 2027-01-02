@@ -1,0 +1,94 @@
+/* Verbatim from the Rebrand Part II winner, InfoFi (info-fin.netlify.app, designs/infofi/deep/kit.css (standalone app shell)). Do not edit by hand:
+   change the look in the app or in a later file, so this stays diffable against the source. */
+/* Standalone app kit: shell, footer, fallback trade panel. Same file in deep/ and opportunity/. Prefix sa-. */
+
+body.sa-app-body { padding-top: 64px; background: var(--bg); }
+.sa-top { position: fixed; z-index: 30; top: 0; left: 0; right: 0; height: 64px; background: var(--bg); box-shadow: 0 1px 0 transparent; transition: box-shadow var(--dur-state, 150ms) ease-out; }
+.sa-top.is-scrolled { box-shadow: 0 1px 0 var(--border); }
+.sa-row { display: flex; align-items: center; gap: var(--space-6); height: 64px; max-width: 1280px; margin: 0 auto; padding: 0 24px; }
+.sa-lock { display: inline-flex; align-items: center; gap: 10px; flex: none; color: var(--text); text-decoration: none; border-radius: var(--radius-row); min-height: 44px; }
+.sa-lock svg { flex: none; }
+.sa-name { font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.sa-by { font-size: var(--fs-xs); color: var(--text-2); margin-left: -4px; }
+.sa-nav ul { display: flex; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
+.sa-nav a { position: relative; display: inline-flex; align-items: center; height: 40px; padding: 0 var(--space-3); border-radius: var(--radius-pill); color: var(--text-2); font-size: var(--fs-ui); font-weight: var(--fw-medium); text-decoration: none; transition: color var(--dur-state, 150ms) ease-out, background-color var(--dur-state, 150ms) ease-out; }
+.sa-nav a[aria-current="page"] { color: var(--text); background: var(--accent-soft); }
+.sa-nav a[aria-current="page"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 6px; height: 2px; border-radius: 1px; background: var(--accent); }
+@media (hover: hover) { .sa-nav a:not([aria-current]):hover { color: var(--text); background: var(--surface-2); } }
+.sa-actions { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; flex: none; }
+.sa-iconbtn { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-pill); color: var(--text-2); }
+.sa-iconbtn .ef-icon { width: 20px; height: 20px; }
+.sa-seer { display: inline-flex; align-items: center; height: 40px; padding: 0 var(--space-3); color: var(--text-2); font-size: var(--fs-ui); text-decoration: none; border-radius: var(--radius-row); }
+@media (hover: hover) { .sa-seer:hover { color: var(--text); background: var(--surface-2); } }
+@media (hover: hover) { .sa-iconbtn:hover { color: var(--text); background: var(--surface-2); } }
+.sa-only-sm { display: none !important; }
+.sa-menu-list, .sa-menu-apps { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: grid; gap: 2px; }
+.sa-menu-list a, .sa-menu-apps a { display: flex; align-items: center; min-height: 48px; padding: 0 var(--space-3); border-radius: var(--radius-row); color: var(--text); text-decoration: none; font-size: var(--fs-md); }
+.sa-menu-list a[aria-current="page"], .sa-menu-apps a[aria-current="page"] { background: var(--accent-soft); }
+.sa-menu-label { margin: var(--space-4) 0 var(--space-2); }
+.sa-menu-apps a { font-size: var(--fs-ui); color: var(--text-2); min-height: 44px; }
+@media (max-width: 1023px) {
+  .sa-row { padding: 0 16px; gap: var(--space-3); }
+  .sa-nav { display: none; }
+  .sa-hide-sm { display: none !important; }
+  .sa-only-sm { display: inline-grid !important; }
+}
+@media (min-width: 1024px) { .sa-menu { display: none !important; } }
+
+/* Page frame */
+.sa-main { width: 100%; max-width: 1280px; margin: 0 auto; padding: var(--space-8) 24px var(--space-16); }
+@media (max-width: 767px) { .sa-main { padding: var(--space-6) 16px var(--space-12); } }
+.sa-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--text-2); font-size: var(--fs-sm); text-decoration: none; }
+@media (hover: hover) { .sa-back:hover { color: var(--text); } }
+.sa-h1 { font-size: var(--fs-4xl); font-weight: var(--fw-medium); letter-spacing: var(--track-heading); line-height: var(--lh-heading); }
+.sa-h2 { font-size: var(--fs-xl); font-weight: var(--fw-medium); line-height: var(--lh-heading); }
+@media (max-width: 767px) { .sa-h1 { font-size: var(--fs-3xl); } .sa-h2 { font-size: var(--fs-lg); } }
+.sa-lede { color: var(--text-2); font-size: var(--fs-md); max-width: 60ch; margin-top: var(--space-2); }
+.sa-link { color: var(--btn-2-fg); text-decoration: none; font-weight: var(--fw-medium); display: inline-flex; align-items: center; gap: 4px; min-height: 32px; }
+@media (hover: hover) { .sa-link:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.sa-notice { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-sm); }
+
+/* Footer */
+.sa-foot { max-width: 1280px; margin-inline: auto; padding-inline: 24px; }
+@media (max-width: 767px) { .sa-foot { padding-inline: 16px; } }
+
+/* Fallback trade panel (only the local one carries data-stub) */
+.if-trade[data-stub] { display: grid; gap: var(--space-4); padding: var(--space-4); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--elev-1); }
+.sa-trade-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.sa-trade-title { font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.sa-trade-meta { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-xs); color: var(--text-2); }
+.sa-trade-note { font-size: var(--fs-sm); color: var(--text-2); }
+.sa-outs { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; min-width: 0; }
+.sa-outs legend { margin-bottom: 6px; padding: 0; }
+.sa-out { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius-row); background: var(--surface-2); cursor: pointer; min-width: 0; }
+.sa-out:has(input:checked) { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
+.sa-out input { accent-color: var(--violet); flex: none; }
+.sa-out-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-out-p { font-variant-numeric: tabular-nums; color: var(--text-2); font-size: var(--fs-sm); }
+.sa-select { position: relative; display: block; }
+.sa-select select { width: 100%; appearance: none; padding-right: 36px; }
+.sa-select::after { content: ""; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px; border-right: 1.5px solid var(--text-2); border-bottom: 1.5px solid var(--text-2); transform: translateY(-70%) rotate(45deg); pointer-events: none; }
+.sa-side { width: 100%; }
+.sa-side .t-tab { flex: 1 1 0; }
+.sa-amount { position: relative; display: block; }
+.sa-amount .ef-input { width: 100%; padding-right: 72px; font-variant-numeric: tabular-nums; }
+.sa-unit { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--text-2); font-size: var(--fs-sm); pointer-events: none; }
+.sa-err { display: flex; gap: 6px; align-items: center; color: var(--neg); font-size: var(--fs-sm); }
+.sa-quote { display: grid; gap: 6px; margin: 0; font-size: var(--fs-sm); }
+.sa-quote div { display: flex; justify-content: space-between; gap: var(--space-3); }
+.sa-quote dt { color: var(--text-2); }
+.sa-quote dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+.sa-pos { color: var(--pos); }
+.sa-est { font-size: var(--fs-xs); color: var(--text-3); }
+.sa-trade-foot { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; font-size: var(--fs-xs); color: var(--text-2); }
+
+.sa-panel-note { margin-top: var(--space-3); font-size: var(--fs-sm); color: var(--text-2); }
+
+/* Phone trade button and sheet */
+.sa-tradebar { display: none; }
+@media (max-width: 1023px) {
+  .sa-tradebar { position: fixed; z-index: 25; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; }
+  .sa-tradebar .ef-btn { width: 100%; height: 56px; box-shadow: var(--elev-overlay); min-width: 0; }
+  .sa-tradebar .ef-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.sa-has-tradebar { padding-bottom: 88px; }
+}

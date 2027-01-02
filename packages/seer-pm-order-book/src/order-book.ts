@@ -611,48 +611,21 @@ export function getValidLimitOrderBoundaryPrice(
   return { tick, price: getOutcomePriceAtTick(tick, outcomeIsToken0) };
 }
 
-export function getLimitOrderPriceRule(
-  swapType: "buy" | "sell",
-  outcomeIsToken0: boolean,
-): { direction: "at_or_below" | "above"; side: "buy" | "sell" } {
-  const zeroForOne = resolveLimitOrderZeroForOne(swapType, outcomeIsToken0);
-  return {
-    direction: zeroForOne ? "above" : "at_or_below",
-    side: swapType,
-  };
-}
+/** Which side of the market a limit sits on, in the outcome's own price whatever its place in the pool. */
+const LIMIT_PRICE_SIDE = { buy: "at or below", sell: "at or above" } as const;
 
 export function formatLimitOrderPriceError(
   swapType: "buy" | "sell",
-  outcomeIsToken0: boolean,
   boundaryPrice: number,
   marketPrice?: number,
 ): string {
-  const boundary = boundaryPrice.toFixed(3);
-  const { direction } = getLimitOrderPriceRule(swapType, outcomeIsToken0);
   const marketSuffix = marketPrice !== undefined ? ` (market ${marketPrice.toFixed(3)})` : "";
-
-  if (direction === "at_or_below") {
-    return `For a ${swapType} order, set a limit price at or below ${boundary}${marketSuffix}.`;
-  }
-
-  return `For a ${swapType} order, set a limit price at or above ${boundary}${marketSuffix}.`;
+  return `For a ${swapType} order, set a limit price ${LIMIT_PRICE_SIDE[swapType]} ${boundaryPrice.toFixed(3)}${marketSuffix}.`;
 }
 
-export function formatLimitOrderPriceHint(
-  swapType: "buy" | "sell",
-  outcomeIsToken0: boolean,
-  boundaryPrice: number,
-): string {
-  const price = boundaryPrice.toFixed(3);
-  const { direction, side } = getLimitOrderPriceRule(swapType, outcomeIsToken0);
-  const action = side === "buy" ? "Buy" : "Sell";
-
-  if (direction === "at_or_below") {
-    return `${action} when the price drops — set a limit at or below ${price}.`;
-  }
-
-  return `${action} when the price rises — set a limit at or above ${price}.`;
+export function formatLimitOrderPriceHint(swapType: "buy" | "sell", boundaryPrice: number): string {
+  const action = swapType === "buy" ? "Buy when the price drops" : "Sell when the price rises";
+  return `${action}: set a limit ${LIMIT_PRICE_SIDE[swapType]} ${boundaryPrice.toFixed(3)}.`;
 }
 
 export function resolveLimitOrderZeroForOne(swapType: "buy" | "sell", outcomeIsToken0: boolean): boolean {
@@ -686,7 +659,7 @@ function validateLimitOrderTickPlacement(
 
   const marketPrice = getOutcomePriceAtTick(currentTick, outcomeIsToken0);
   const { price: boundaryPrice } = getValidLimitOrderBoundaryPrice(swapType, outcomeIsToken0, currentTick, tickSpacing);
-  throw new Error(formatLimitOrderPriceError(swapType, outcomeIsToken0, boundaryPrice, marketPrice));
+  throw new Error(formatLimitOrderPriceError(swapType, boundaryPrice, marketPrice));
 }
 
 /**

@@ -1,4 +1,4 @@
-import { formatUnits, getAddress } from "viem";
+import { formatUnits, getAddress, parseUnits } from "viem";
 import SEER_ENV from "./env";
 
 export function shortenAddress(address: string): string {
@@ -65,6 +65,31 @@ export function formatBigNumbers(amount: number): string {
   const significantDecimalPart = decimalPart.slice(leadingZeroCount, leadingZeroCount + zerosCount);
   return `${integerPart}.${decimalPart.slice(0, 1)}(${leadingZeroCount})${significantDecimalPart}`;
 } */
+
+/** Units of a typed amount. Text a number field accepts but viem does not, such as "1e-7", counts as zero. */
+export function parseAmount(amount: string, decimals: number): bigint {
+  try {
+    return parseUnits(amount || "0", decimals);
+  } catch {
+    return 0n;
+  }
+}
+
+/**
+ * A computed amount short enough for its field: 4 decimals, 2 from 10,000 up, 4 significant digits below 1.
+ * What is received rounds down and what is paid rounds up, so neither looks better than it is.
+ */
+export function roundAmount(amount: string, direction: "up" | "down"): string {
+  const number = Number(amount);
+  if (!number) return amount;
+  const decimals = number >= 10_000 ? 2 : number >= 1 ? 4 : 3 - Math.floor(Math.log10(number));
+  const PRECISION = 36;
+  // Small numbers print as "1e-7", which has no digits to cut
+  const units = parseAmount(amount.includes("e") ? number.toFixed(decimals + 6) : amount, PRECISION);
+  const step = 10n ** BigInt(PRECISION - decimals);
+  const steps = direction === "up" ? (units + step - 1n) / step : units / step;
+  return formatUnits(steps * step, PRECISION);
+}
 
 export function displayBalance(amount: bigint, decimals: number, formatAmount = false) {
   const number = Number(formatUnits(amount, decimals));

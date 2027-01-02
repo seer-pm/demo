@@ -8,9 +8,19 @@ import {
   buildCompleteSetTradeCalls7702,
   countCompleteSetBatches,
   getCompleteSetApprovalTokens,
+  tradeTokens,
 } from "@seer-pm/sdk";
-import type { Address } from "viem";
-import { decodeFunctionData, erc20Abi, zeroAddress } from "viem";
+import type { Address, Client } from "viem";
+import {
+  createClient,
+  custom,
+  decodeFunctionData,
+  encodeFunctionResult,
+  erc20Abi,
+  multicall3Abi,
+  zeroAddress,
+} from "viem";
+import { gnosis } from "viem/chains";
 import { describe, expect, it } from "vitest";
 
 const account = "0x0000000000000000000000000000000000000001" as Address;
@@ -105,6 +115,52 @@ describe("validateCompleteSetTradeProps via buildCompleteSetTradeCalls7702", () 
     await expect(buildCompleteSetTradeCalls7702(props)).rejects.toThrow(
       "Complete-set trade requires a positive maximum amount in",
     );
+  });
+});
+
+describe("tradeTokens without batches", () => {
+  /** A wallet with every approval in place, whose transactions all end with `status`. */
+  function createWallet(status: "0x0" | "0x1") {
+    const sent: string[] = [];
+    const hash = `0x${"1".repeat(64)}` as const;
+    const allowance = encodeFunctionResult({
+      abi: multicall3Abi,
+      functionName: "aggregate3",
+      result: [{ success: true, returnData: `0x${"f".repeat(64)}` }],
+    });
+    const client = createClient({
+      chain: gnosis,
+      pollingInterval: 1,
+      transport: custom({
+        request: async ({ method }: { method: string }) => {
+          if (method === "eth_chainId") return "0x64";
+          if (method === "eth_sendTransaction") {
+            sent.push(method);
+            return hash;
+          }
+          if (method === "eth_blockNumber") return "0x2";
+          if (method === "eth_call") return allowance;
+          if (method === "eth_getTransactionReceipt") {
+            return { transactionHash: hash, blockNumber: "0x1", status, logs: [], type: "0x0" };
+          }
+          return null;
+        },
+      }),
+    }) as Client;
+    return { client, sent };
+  }
+  const props = createProps(createBaseCompleteSetLeg("mintSell", { splitAmount: 1_000n }));
+
+  it("does not sell what a reverted mint did not leave in the wallet", async () => {
+    const { client, sent } = createWallet("0x0");
+    await expect(tradeTokens(props, { client })).rejects.toThrow("Transaction reverted");
+    expect(sent.length).toBe(1);
+  });
+
+  it("sells once the mint is confirmed", async () => {
+    const { client, sent } = createWallet("0x1");
+    await tradeTokens(props, { client });
+    expect(sent.length).toBe(2);
   });
 });
 

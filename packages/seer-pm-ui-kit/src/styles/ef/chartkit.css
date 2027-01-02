@@ -1,0 +1,22 @@
+/* Verbatim from the Rebrand Part II winner, InfoFi (info-fin.netlify.app, designs/infofi/chartkit.css). Do not edit by hand:
+   change the look in the app or in a later file, so this stays diffable against the source. */
+/* ChartKit (chartkit.js): zoom buttons, the ⌘-scroll hint, the drag cursor and the floating readout */
+.ck-box { position: relative; touch-action: pan-y; }
+.ck-box:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: 6px; }
+.ck-box.is-zoomed { cursor: grab; }
+.ck-box.is-dragging { cursor: grabbing; user-select: none; }
+.ck-bar { position: absolute; z-index: 3; top: 6px; right: 6px; display: flex; align-items: center; gap: 4px; opacity: 0.55; transition: opacity 150ms var(--ease-out); }
+.ck-box:hover .ck-bar, .ck-box:focus-within .ck-bar, .ck-box.is-zoomed .ck-bar { opacity: 1; }
+.ck-btn { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--text-2); cursor: pointer; }
+.ck-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+@media (hover: hover) { .ck-btn:hover { color: var(--text); border-color: var(--text-3); } }
+.ck-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ck-btn[hidden] { display: none; }
+.ck-hint { padding: 3px 8px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); font-size: var(--fs-xs); white-space: nowrap; opacity: 0; transform: translateX(4px); transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); pointer-events: none; }
+.ck-box.is-hinting .ck-hint { opacity: 1; transform: none; }
+@media (hover: none) { .ck-hint { display: none; } }
+.ck-tip { position: absolute; z-index: 4; left: 0; top: 0; display: grid; gap: 2px; min-width: 120px; max-width: 260px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: var(--elev-overlay, 0 8px 24px rgba(0, 0, 0, .25)); color: var(--text); font-size: var(--fs-xs); line-height: 1.4; pointer-events: none; opacity: 0; transition: opacity 120ms var(--ease-out); }
+.ck-tip.is-on { opacity: 1; }
+.ck-tip b { font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
+.ck-tip .ck-k { color: var(--text-2); }
+@media (prefers-reduced-motion: reduce) { .ck-bar, .ck-hint, .ck-tip { transition: none; } }

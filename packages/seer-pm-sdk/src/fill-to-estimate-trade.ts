@@ -3,23 +3,24 @@
  * Uses primary ERC20 collateral only (e.g. sDAI) — splitPosition + AMM swaps.
  */
 
-import type { Address, Client } from "viem";
-import { sendTransaction, waitForTransactionReceipt } from "viem/actions";
+import { type Address, type Client, zeroAddress } from "viem";
 import type { AmmTrade } from "./amm-trade";
 import { fetchNeededApprovals, getApprovals7702 } from "./approvals";
 import type { SupportedChain } from "./chains";
+import { getActivePrimaryCollateral } from "./collateral";
 import { buildAmmTradeExecution, getTradeApprovals7702 } from "./execute-trade";
 import type { Execution } from "./execution";
-import type { FillToEstimateLeg, FillToEstimatePlan } from "./fill-to-estimate-plan";
+import { type FillToEstimateLeg, type FillToEstimatePlan, getCollateralDrawdown } from "./fill-to-estimate-plan";
 import type { Market } from "./market-types";
 import { getRouterAddress } from "./router-addresses";
+import { sendAndWait } from "./send-and-wait";
 import { getSplitExecution } from "./split-position";
-import { getMaximumAmountIn } from "./trade-utils";
+import { getMaximumAmountIn, getMinimumAmountOut, getTradeAmountIn, getTradeAmountOut } from "./trade-utils";
 import { isTradingCredits } from "./trading-credits";
 
 export interface FillToEstimateLegTrade {
   kind: "sell" | "buy";
-  outcomeIndex: 0 | 1;
+  outcomeIndex: number;
   trade: AmmTrade;
 }
 
@@ -35,13 +36,123 @@ export type FillToEstimateLegExecutionStatus = "pending" | "awaiting_wallet" | "
 
 export interface FillToEstimateExecutionOptions {
   onLegStatusChange?: (legIndex: number, status: FillToEstimateLegExecutionStatus) => void;
+  /** Quotes a swap again when its turn comes: a quote expires in minutes, and the steps before it can take longer. */
+  refreshLegTrade?: (legTrade: FillToEstimateLegTrade) => Promise<FillToEstimateLegTrade>;
 }
 
-function findLegTrade(legTrades: FillToEstimateLegTrade[], leg: FillToEstimateLeg): FillToEstimateLegTrade | undefined {
-  if (leg.kind === "split") {
-    return undefined;
+function getLegTrade(legTrades: FillToEstimateLegTrade[], leg: FillToEstimateLeg): FillToEstimateLegTrade {
+  const legTrade = legTrades.find((item) => item.kind === leg.kind && item.outcomeIndex === leg.outcomeIndex);
+  if (!legTrade) {
+    throw new Error(`Missing quoted trade for ${leg.kind} leg on outcome ${leg.outcomeIndex}`);
   }
-  return legTrades.find((item) => item.kind === leg.kind && item.outcomeIndex === leg.outcomeIndex);
+  return legTrade;
+}
+
+/** A plan with the swaps it was quoted at, and what it takes from the wallet if every one fills at its limit. */
+export interface QuotedFillToEstimate {
+  plan: FillToEstimatePlan;
+  legTrades: FillToEstimateLegTrade[];
+  /** Negative when even at the limits the order brings collateral back. */
+  maxNetSpend: bigint;
+  maxPeakCollateralUse: bigint;
+}
+
+const MAX_SIZING_ATTEMPTS = 5;
+
+/**
+ * Sizes an order so that `limit` holds at the worst prices its swaps accept, not only at the estimated ones.
+ * Fees and slippage are known once the legs are quoted, so an order that goes over is planned smaller and
+ * quoted again.
+ */
+export async function quoteFillToEstimateWithin(
+  limit: bigint,
+  buildPlan: (maxCollateralToUse: bigint) => FillToEstimatePlan | undefined,
+  quoteLegs: (legs: FillToEstimateLeg[]) => Promise<FillToEstimateLegTrade[]>,
+): Promise<QuotedFillToEstimate> {
+  let cap = limit;
+  for (let attempt = 0; attempt < MAX_SIZING_ATTEMPTS; attempt++) {
+    const plan = buildPlan(cap);
+    if (!plan || plan.legs.length === 0) {
+      throw new Error(plan?.error ?? "That amount is too small to trade.");
+    }
+    const legTrades = await quoteLegs(plan.legs);
+    const drawdown = (spend: (leg: FillToEstimateLeg, trade: AmmTrade) => bigint) =>
+      getCollateralDrawdown(
+        plan.legs.map((leg) => (leg.kind === "split" ? leg.amount : spend(leg, getLegTrade(legTrades, leg).trade))),
+      );
+    const worst = drawdown((leg, trade) =>
+      leg.kind === "sell" ? -getMinimumAmountOut(trade) : getMaximumAmountIn(trade),
+    );
+
+    if (worst.peak <= limit) {
+      const quoted = drawdown((leg, trade) =>
+        leg.kind === "sell" ? -getTradeAmountOut(trade) : getTradeAmountIn(trade),
+      );
+      return {
+        plan: {
+          ...plan,
+          userMaxCollateralToUse: limit,
+          estimatedNetSpend: quoted.net > 0n ? quoted.net : 0n,
+          estimatedPeakCollateralUse: quoted.peak,
+          legEstimates: plan.legs.map((leg) => {
+            if (leg.kind === "split") return { leg, estimatedSpend: leg.amount };
+            const { trade } = getLegTrade(legTrades, leg);
+            return leg.kind === "sell"
+              ? { leg, estimatedProceeds: getTradeAmountOut(trade) }
+              : { leg, estimatedSpend: getTradeAmountIn(trade) };
+          }),
+        },
+        legTrades,
+        maxNetSpend: worst.net,
+        maxPeakCollateralUse: worst.peak,
+      };
+    }
+
+    // The plan may use less than the cap it was given, so shrink from what it does use
+    const planned = plan.estimatedPeakCollateralUse < cap ? plan.estimatedPeakCollateralUse : cap;
+    cap = (planned * limit * 999n) / (worst.peak * 1000n);
+  }
+  throw new Error("At these prices and slippage the order goes over your limit. Raise it or lower the slippage.");
+}
+
+/**
+ * Quotes a reviewed swap again without loosening its limit: a sale still brings back at least the reviewed
+ * minimum, and a buy still costs at most the reviewed maximum. `quote` takes the slippage as a percentage.
+ */
+export async function requoteWithinLimit(
+  reviewed: FillToEstimateLegTrade,
+  maxSlippage: string,
+  quote: (maxSlippage: string) => Promise<AmmTrade>,
+): Promise<FillToEstimateLegTrade> {
+  const isSell = reviewed.kind === "sell";
+  const limit = isSell ? getMinimumAmountOut(reviewed.trade) : getMaximumAmountIn(reviewed.trade);
+  const holdsLimit = (trade: AmmTrade) =>
+    isSell ? getMinimumAmountOut(trade) >= limit : getMaximumAmountIn(trade) <= limit;
+
+  let trade = await quote(maxSlippage);
+  const amount = isSell ? getTradeAmountOut(trade) : getTradeAmountIn(trade);
+  const room = isSell ? amount - limit : limit - amount;
+  if (!holdsLimit(trade) && room >= 0n) {
+    trade = await quote(String(Number((room * 10_000n) / amount) / 100));
+  }
+  if (!holdsLimit(trade)) {
+    throw new Error("The price moved past the limit you reviewed.");
+  }
+  return { ...reviewed, trade };
+}
+
+/**
+ * Mints full sets. The router derives a child market's positions from the base collateral and takes the
+ * parent's token from the wallet, so the token to approve is not always the one it is called with.
+ */
+function getSplitLegExecution(market: Market, collateralToken: Address, amount: bigint): Execution {
+  const isChild = market.parentMarket.id !== zeroAddress;
+  return getSplitExecution({
+    router: getRouterAddress(market),
+    market,
+    collateralToken: isChild ? getActivePrimaryCollateral(market.chainId).address : collateralToken,
+    amount,
+  });
 }
 
 async function getSwapExecution(
@@ -76,21 +187,11 @@ export async function buildFillToEstimateCalls7702(params: FillToEstimateTradePa
           chainId,
         }),
       );
-      calls.push(
-        getSplitExecution({
-          router,
-          market,
-          collateralToken,
-          amount: leg.amount,
-        }),
-      );
+      calls.push(getSplitLegExecution(market, collateralToken, leg.amount));
       continue;
     }
 
-    const legTrade = findLegTrade(legTrades, leg);
-    if (!legTrade) {
-      throw new Error(`Missing quoted trade for ${leg.kind} leg on outcome ${leg.outcomeIndex}`);
-    }
+    const legTrade = getLegTrade(legTrades, leg);
 
     const { trade } = legTrade;
     const swapSpender = trade.approveAddress as Address;
@@ -126,19 +227,6 @@ export async function buildFillToEstimateCalls7702(params: FillToEstimateTradePa
 
 type LegStatusReporter = (status: FillToEstimateLegExecutionStatus) => void;
 
-async function sendAndWait(
-  client: Client,
-  account: Address,
-  call: Execution,
-  reportStatus: LegStatusReporter,
-): Promise<`0x${string}`> {
-  reportStatus("awaiting_wallet");
-  const hash = await sendTransaction(client, { ...call, account, chain: client.chain });
-  reportStatus("confirming");
-  await waitForTransactionReceipt(client, { hash });
-  return hash;
-}
-
 async function sendApprovalCalls(
   client: Client,
   account: Address,
@@ -156,7 +244,7 @@ export async function executeFillToEstimate(
   options?: FillToEstimateExecutionOptions,
 ): Promise<`0x${string}`> {
   const { plan, market, account, collateralToken, legTrades } = params;
-  const { onLegStatusChange } = options ?? {};
+  const { onLegStatusChange, refreshLegTrade } = options ?? {};
 
   if (isTradingCredits(market.chainId, collateralToken)) {
     throw new Error("Fill-to-estimate is not supported with Seer Credits");
@@ -191,22 +279,15 @@ export async function executeFillToEstimate(
         lastHash = await sendAndWait(
           client,
           account,
-          getSplitExecution({
-            router,
-            market,
-            collateralToken,
-            amount: leg.amount,
-          }),
+          getSplitLegExecution(market, collateralToken, leg.amount),
           reportStatus,
         );
         onLegStatusChange?.(legIndex, "complete");
         continue;
       }
 
-      const legTrade = findLegTrade(legTrades, leg);
-      if (!legTrade) {
-        throw new Error(`Missing quoted trade for ${leg.kind} leg on outcome ${leg.outcomeIndex}`);
-      }
+      const reviewed = getLegTrade(legTrades, leg);
+      const legTrade = refreshLegTrade ? await refreshLegTrade(reviewed) : reviewed;
 
       const { trade } = legTrade;
       const swapSpender = trade.approveAddress as Address;
@@ -287,10 +368,7 @@ export function getFillToEstimateApprovalTokens(params: FillToEstimateTradeParam
       continue;
     }
 
-    const legTrade = findLegTrade(legTrades, leg);
-    if (!legTrade) {
-      throw new Error(`Missing quoted trade for ${leg.kind} leg on outcome ${leg.outcomeIndex}`);
-    }
+    const legTrade = getLegTrade(legTrades, leg);
 
     const outcomeToken = market.wrappedTokens[leg.outcomeIndex] as Address;
     const swapSpender = legTrade.trade.approveAddress as Address;

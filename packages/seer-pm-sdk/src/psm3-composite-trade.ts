@@ -13,6 +13,7 @@ import type { Execution } from "./execution";
 import { buildPsm3SwapExecution } from "./psm3";
 import type { Psm3Leg } from "./quote";
 import { isTwoStringsEqual } from "./quote-utils";
+import { sendAndWait } from "./send-and-wait";
 import type { TradeTokensProps } from "./trade-utils";
 import { getMaximumAmountIn } from "./trade-utils";
 
@@ -128,13 +129,13 @@ export async function executePsm3CompositeTrade(client: Client, props: TradeToke
         chainId: chainId as SupportedChain,
       });
       if (approvalCall) {
-        await sendTransaction(client, { ...approvalCall, account, chain: client.chain });
+        await sendAndWait(client, account, approvalCall);
       }
     }
 
-    await sendTransaction(client, { ...psm3Execution, account, chain: client.chain });
-
     const sUsdsAmount = assertAmmInputWithinPsm3Output(trade, psm3Leg);
+    await sendAndWait(client, account, psm3Execution);
+
     const neededSUsds = await fetchNeededApprovals(client, [psm3Leg.assetOut], account, ammSpender, [sUsdsAmount]);
     for (const approval of neededSUsds) {
       const [approvalCall] = getApprovals7702({
@@ -145,7 +146,7 @@ export async function executePsm3CompositeTrade(client: Client, props: TradeToke
         chainId: chainId as SupportedChain,
       });
       if (approvalCall) {
-        await sendTransaction(client, { ...approvalCall, account, chain: client.chain });
+        await sendAndWait(client, account, approvalCall);
       }
     }
 
@@ -164,11 +165,11 @@ export async function executePsm3CompositeTrade(client: Client, props: TradeToke
       chainId: chainId as SupportedChain,
     });
     if (approvalCall) {
-      await sendTransaction(client, { ...approvalCall, account, chain: client.chain });
+      await sendAndWait(client, account, approvalCall);
     }
   }
 
-  await sendTransaction(client, { ...ammExecution, account, chain: client.chain });
+  await sendAndWait(client, account, ammExecution);
 
   const sUsdsAmount = psm3Leg.tradeType === "exactIn" ? psm3Leg.amountIn : psm3Leg.limitAmount;
   const neededPsm3 = await fetchNeededApprovals(client, [psm3Leg.assetIn], account, psm3Address, [sUsdsAmount]);

@@ -1,0 +1,8 @@
+/* Kit additions on top of the winner's reset (ef/base.css). Loaded in the `base` layer. */
+
+/* The page behind an open Sheet does not scroll */
+html:has(dialog[open]:modal) { overflow: hidden; }
+
+/* Kept for apps that put .seer-glow on a wrapper: the winner paints the glow on body::before
+   (ef/infofi.css), so this class only isolates stacking now. */
+.seer-glow { position: relative; isolation: isolate; }

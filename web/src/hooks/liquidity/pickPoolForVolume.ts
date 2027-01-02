@@ -8,7 +8,7 @@ export type PoolTicksEntry = {
   poolInfo: PoolInfo;
 };
 
-function hasTicks(entry: PoolTicksEntry): boolean {
+export function hasTicks(entry: PoolTicksEntry): boolean {
   return entry.ticks.some((tick) => tick.liquidityNet !== "0");
 }
 

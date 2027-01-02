@@ -47,6 +47,8 @@ export interface UseMarketsProps {
   showMarketsWithRewards?: boolean;
   showFutarchyMarkets?: boolean;
   minLiquidity?: number;
+  /** Only markets whose pools ever held at least this much, in USD */
+  minMaxLiquidity?: number;
   orderDirection?: "asc" | "desc";
   marketIds?: string[];
   disabled?: boolean;
@@ -63,6 +65,7 @@ export const useMarkets = ({
   showConditionalMarkets,
   showMarketsWithRewards,
   minLiquidity,
+  minMaxLiquidity,
   chainsList = [],
   creator = "",
   participant = "",
@@ -86,6 +89,7 @@ export const useMarkets = ({
       showConditionalMarkets,
       showMarketsWithRewards,
       minLiquidity,
+      minMaxLiquidity,
       creator,
       participant,
       orderBy,

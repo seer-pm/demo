@@ -37,7 +37,7 @@ export function SwitchChainButtonWrapper({
         switchChain({ chainId });
       }}
       isLoading={isPending}
-      text={`Switch to ${SUPPORTED_CHAINS?.[chainId]?.name}`}
+      text={connectedChainId ? `Switch to ${SUPPORTED_CHAINS?.[chainId]?.name}` : "Connect wallet"}
       className="w-full"
     />
   );
